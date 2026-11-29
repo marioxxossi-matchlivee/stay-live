@@ -35,7 +35,7 @@ test("partita iniziata: la quota pre-partita non vale; astensione del modello: E
 });
 test("soglie: EV basso, quota bassa, affidabilità bassa, scarto dal mercato, Challenger senza affidabilità alta", () => {
   assert.equal(evaluateBet(m(), pred({ p1: 0.62 }), { now: NOW }).verdict, "EVITA");                       // EV < 4%
-  assert.match(evaluateBet(m({ oddsSources: [{ book: "Pinnacle", p1: 1.3, p2: 3.6 }] }), pred({ p1: 0.85 }), { now: NOW }).reasons.join(" "), /sotto il minimo/);
+  assert.doesNotMatch(evaluateBet(m({ oddsSources: [{ book: "Pinnacle", p1: 1.3, p2: 3.6 }] }), pred({ p1: 0.85 }), { now: NOW }).reasons.join(" "), /sotto il minimo/, "nessuna quota minima imposta");
   assert.equal(evaluateBet(m(), pred({ reliability: "bassa" }), { now: NOW }).verdict, "EVITA");
   assert.match(evaluateBet(m(), pred({ p1: 0.9 }), { now: NOW }).reasons.join(" "), /discosta troppo/);
   assert.equal(evaluateBet(m(), pred({ reliability: "media" }), { now: NOW, category: "challenger" }).verdict, "EVITA");
@@ -45,9 +45,9 @@ test("il pronostico sul giocatore 2 usa la quota del giocatore 2", () => {
   const v = evaluateBet(m({ oddsSources: [{ book: "Pinnacle", p1: 1.4, p2: 3.2 }] }), pred({ pick: 2, p1: 0.4, p2: 0.6 }), { now: NOW });
   assert.equal(v.odds, 3.2); assert.ok(Math.abs(v.ev - (0.6 * 3.2 - 1)) < 1e-4);
 });
-test("configurazione dichiarata", () => { assert.ok(TENNIS_BET.minOdds >= 1.5 && TENNIS_BET.minEv > 0); });
+test("configurazione dichiarata", () => { assert.ok(TENNIS_BET.minOdds === 1 && TENNIS_BET.minEv > 0); });
 
-test("anchorToMarket: probabilità dal consenso di mercato, favorito di mercato, quota del favorito > 1,30, nessun pronostico senza quote fresche", async () => {
+test("anchorToMarket: probabilità dal consenso di mercato, favorito di mercato, quota del favorito > 1,30, nessuna quota minima, nessun pronostico senza quote fresche", async () => {
   const { anchorToMarket } = await import("../functions/api/_tennis-bet.js");
   const now = Date.parse("2026-11-26T10:00:00Z"), fresh = new Date(now - 3600e3).toISOString();
   const pred = { published: true, pick: 2, p1: 0.45, p2: 0.55, reliability: "media", reasons: [], components: {}, modelVersion: "tennis-v2" };
@@ -55,7 +55,7 @@ test("anchorToMarket: probabilità dal consenso di mercato, favorito di mercato,
   const a = anchorToMarket(pred, m([{ book: "A", p1: 1.55, p2: 2.55 }]), { now });
   assert.equal(a.published, true); assert.equal(a.pick, 1, "il pronostico diventa il favorito di mercato");
   assert.ok(Math.abs(a.p1 + a.p2 - 1) < 1e-3 && a.p1 > 0.6); assert.match(a.modelVersion, /\+mkt1$/);
-  assert.equal(anchorToMarket(pred, m([{ book: "A", p1: 1.2, p2: 4.5 }]), { now }).published, false, "favorito con quota fino a 1,30: nessun pronostico");
+  assert.equal(anchorToMarket(pred, m([{ book: "A", p1: 1.2, p2: 4.5 }]), { now }).published, true, "nessuna quota minima: anche un favorito a 1,20 si pronostica");
   assert.equal(anchorToMarket(pred, m([]), { now }).published, false, "senza quote nessun pronostico");
   assert.equal(anchorToMarket(pred, m([{ book: "A", p1: 1.55, p2: 2.55 }], new Date(now - 5 * 3600e3).toISOString()), { now }).published, false, "quote vecchie");
   assert.equal(anchorToMarket(pred, m([{ book: "A", p1: 1.92, p2: 1.95 }]), { now }).published, false, "partita equilibrata");

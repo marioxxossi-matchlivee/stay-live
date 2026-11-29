@@ -25,7 +25,7 @@ test("evaluateBet su pronostico ancorato: BET solo con probabilità >= 70%, quot
   const pred = { published: true, anchored: true, pick: 1, p1: 0.75, p2: 0.25, reliability: "media" };
   const m = (o) => ({ status: "scheduled", startsAt: new Date(now + 3600e3).toISOString(), oddsSources: [{ book: "A", p1: o, p2: 3.2 }], oddsFetchedAt: new Date(now - 600e3).toISOString() });
   assert.equal(evaluateBet(m(1.4), pred, { now }).verdict, "BET");
-  assert.equal(evaluateBet(m(1.28), pred, { now }).verdict, "EVITA", "quota fino a 1,30");
+  assert.equal(evaluateBet(m(1.28), pred, { now }).verdict, "EVITA", "valore atteso negativo (la quota bassa da sola non esclude)");
   assert.equal(evaluateBet(m(1.34), pred, { now }).verdict, "EVITA", "valore atteso sotto il 3%");
   assert.equal(evaluateBet(m(1.5), { ...pred, p1: 0.66, p2: 0.34 }, { now }).verdict, "EVITA", "probabilità sotto il 70%");
 });
