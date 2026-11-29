@@ -2,7 +2,7 @@
 import { esc, pct, num, dayKey, fmtTime, dayParts } from "../format.js";
 
 /** Per le multiple si usano solo gambe molto probabili: tre gambe al 75% valgono circa il 42%, per questo massimo tre e probabilità congiunta almeno 50%. */
-export const VALUE = { multiMinProb: 0.75, maxLegs: 3, minJointProb: 0.5, minTotalOdds: 1.7, minEv: 0.03, horizonH: 30, poolSize: 7 };
+export const VALUE = { multiMinProb: 0.75, maxLegs: 3, minJointProb: 0.5, minTotalOdds: 1.0, minEv: 0.03, horizonH: 30, poolSize: 7 };
 
 const slotName = (m) => (m.prediction?.pick === 1 ? m.p1.name : m.p2.name);
 const slotProb = (m) => (m.prediction?.pick === 1 ? m.prediction.p1 : m.prediction.p2);
@@ -38,7 +38,7 @@ const legHtml = (l) => `<li><span>${esc(l.name)} <small>contro ${esc(l.vs)} · $
 /** Scheda «Giocate di valore» (in cima alla scheda Strategia). */
 export function valueCardHtml(matches, now = Date.now()) {
   const singles = valueSingles(matches, now), multi = valueMultiples(singles, now);
-  const empty = `<p class="sd-p">Nessuna giocata di valore al momento. Compaiono solo con probabilità almeno del 70%, quota sopra 1,30 e valore atteso positivo; si aggiornano a ogni giro.</p>`;
+  const empty = `<p class="sd-p">Nessuna giocata di valore al momento. Compaiono solo con probabilità almeno del 70% e valore atteso positivo; si aggiornano a ogni giro.</p>`;
   const singlesHtml = singles.length ? `<h4>Singole</h4><ul class="sd-rows">${singles.slice(0, 8).map(legHtml).join("")}</ul>` : "";
   const multiHtml = multi.map((c) => `<h4>${esc(c.kind)} consigliata</h4><ul class="sd-rows">${c.legs.map(legHtml).join("")}</ul><p class="sd-meta">Probabilità che escano tutte <b>${pct(c.joint)}</b> · quota totale <b>${num(c.odds)}</b> · valore atteso <b>+${(c.ev * 100).toFixed(1).replace(".", ",")}%</b>${c.sameTournament ? " · gambe dello stesso torneo" : ""}</p>`).join("");
   const note = singles.length && !multi.length ? `<p class="sd-meta">Nessuna multipla: servono gambe almeno al 75% con probabilità congiunta almeno del 50%.</p>` : "";
