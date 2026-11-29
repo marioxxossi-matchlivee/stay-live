@@ -4,7 +4,7 @@
 
 export const TENNIS_BET = {
   version: "tennis-bet-v1",
-  minOdds: 1.5,            // sotto questa quota una gamba non vale il rischio (anche in multipla)
+  minOdds: 1.0,            // nessuna quota minima imposta (prima 1,5)
   minEv: 0.04,             // EV minimo: +4% sulla puntata
   maxModelGap: 0.15,       // scarto massimo tra modello e mercato (senza margine): oltre, il modello è quasi certamente senza informazioni che il mercato ha
   maxOddsAgeMs: 3 * 3600e3, // quote più vecchie di 3 ore (il giro le rinnova ogni 30 minuti) = non aggiornate
@@ -16,7 +16,7 @@ export const TENNIS_BET = {
  * Evidenza (partite 13–26/11/2026): favoriti con probabilità di mercato 70–80% vincono l'81,9% (321 partite) e quelli sopra 80% oltre il 90%: il mercato li sottostima.
  * Con favorito almeno al 70% e quota migliore sopra 1,30: 62 partite, 82,3% azzeccati, ROI +10%: campione ancora piccolo, da riconfermare.
  */
-export const TENNIS_VALUE = { minProb: 0.70, minOdds: 1.30, minEv: 0.03 };
+export const TENNIS_VALUE = { minProb: 0.70, minOdds: 1.0, minEv: 0.03 };   // nessuna quota minima imposta: contano probabilità e valore atteso
 
 const valid = (o) => Number.isFinite(o) && o > 1;
 const round = (x, d = 4) => (x == null ? null : Math.round(x * 10 ** d) / 10 ** d);
@@ -89,7 +89,8 @@ export function evaluateBet(match, prediction, { now = Date.now(), cfg = TENNIS_
  * (favorito 60–70%: reale 63–68% contro 65% atteso; 70–80%: reale 81–82% contro 74–75%), e il modello non aggiunge informazione al mercato.
  */
 export const TENNIS_ANCHOR = {
-  version: "mkt1", minPickOdds: 1.3, maxOddsAgeMs: TENNIS_BET.maxOddsAgeMs,
+  version: "mkt1", minPickOdds: 1.0,   // nessun vincolo di quota (prima 1,30); serve solo una quota reale
+  maxOddsAgeMs: TENNIS_BET.maxOddsAgeMs,
   // Soglia del favorito (probabilità di mercato senza margine): 0,60. Sulle partite 13–26/11 con quota del favorito > 1,30: da 0,55 → 65,1% azzeccati (496 partite); da 0,60 → 69,2% (347); da 0,65 → 75,0% (204).
   // Tra 50% e 60% il favorito vince il 54%: è il punto in cui escono più pronostici sbagliati.
   minFavorite: 0.60,

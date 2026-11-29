@@ -27,7 +27,7 @@ export const MODEL = {
   edgeMode: "points",     // "points" (attuale): vantaggio in punti sulla media del campionato; "ratio": vantaggio relativo (solo per il backtest delle regole)
   minEdgeRatio: 0.145,    // con edgeMode "ratio": pLow almeno il 14,5% sopra la media (= +8 punti per un esito al 55%)
   maxUsefulProb: 0.80,    // oltre: quota equa < 1,25, esito non interessante
-  minPlayOdds: 1.2,       // quota minima per giocare (singola o gamba di multipla). Si cambia dalle Impostazioni dell'app; sotto, il rischio non è ripagato
+  minPlayOdds: 1.0,       // nessuna quota minima imposta (prima 1,2): il verdetto BET chiede solo che la quota superi il pareggio tra probabilità prudente e margine (edgeMargin/pLow). Resta regolabile solo come filtro opzionale
   requireRealOdds: true,  // true = un BET nasce solo con quota reale di mercato e valore atteso prudente positivo (value bet); false = anche senza quota (probabilità + vantaggio sulla media, "non verificato")
   edgeMargin: 1.03,       // valore atteso minimo: prob. prudente x quota >= 1,03
   longshotFloor: 0.40,    // con quota inserita non si consiglia sotto questa prob. prudente
@@ -46,13 +46,13 @@ export const MODEL = {
   weights: { storico: 0.10, api: 0.05, mercato: 0.85 },   // validato su quote reali: il Brier 1X2 migliora al crescere del peso del mercato (football-data, 2634 partite: 0,597 con 58% -> 0,5895 con 87%) e sulle 958 partite con tutte e tre le fonti registrate (prediction_leg_results, 7-26/11/2026) la combinazione migliore è il solo mercato (0,5716); le percentuali 1X2 di API-Football peggiorano la stima (pareggio dato in media al 44,5% contro 21% reale): peso minimo
   // PRONOSTICO PER OGNI PARTITA: sempre l'esito più probabile tra 1X2 e doppia chance. La quota minima NON lo cambia: se la sua quota (solo reale: mai stimata)
   // manca o è sotto forecastMinOdds la partita non viene selezionata (nessun pronostico), invece di ripiegare su un esito meno probabile.
-  forecastMinOdds: 1.2,
+  forecastMinOdds: 1.0,   // nessun vincolo di quota: serve solo una quota reale di mercato (senza, la partita non si pronostica)
   marketMargin: 0.03,     // sulla probabilità del mercato si tolgono 3 punti per la probabilità prudente
   spreadPenalty: 0.30,    // se le fonti sono in disaccordo, la probabilità prudente cala del 30% della distanza tra la più alta e la più bassa
   injPenalty: 0.008,      // ogni assente confermato (max 8) toglie 0,8 punti alla probabilità prudente: più incertezza, non una previsione sul singolo giocatore
   // Multiple: una gamba per partita, SOLO con quote reali di mercato e valore atteso prudente non negativo (pLow x quota >= legMinEv).
   // La multipla è proposta solo se anche la probabilità congiunta prudente x quota totale >= edgeMargin. Nessuna quota stimata: mai.
-  legMinP: 0.50, legMinOdds: 1.15, legMinEv: 1.0,   // gambe: quota reale >= max(legMinOdds, minPlayOdds) e probabilità prudente >= 50%
+  legMinP: 0.50, legMinOdds: 1.0, legMinEv: 1.0,   // gambe: quota reale e probabilità prudente >= 50% con valore atteso positivo (nessuna quota minima imposta)
   maxLegsPerLeague: 2,    // vincolo di rischio: al massimo 2 gambe dello stesso campionato nella stessa multipla
   maxCandidates: 12,      // partite considerate dalla ricerca esaustiva (ognuna con le sue 2 gambe migliori)
   multiTiers: [
