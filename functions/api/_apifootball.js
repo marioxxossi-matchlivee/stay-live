@@ -76,15 +76,20 @@ export function planFor({ fixtureId, leagueId, season, homeId, awayId, kickoff, 
     { section: "odds1x2", endpoint: "odds", params: { fixture: fixtureId, bet: betIds.winner ?? 1 }, ttl: ttlFor("odds", c), emptyFresh },
     { section: "coverage", endpoint: "leagues", params: { id: leagueId, season }, ttl: ttlFor("coverage", c) },
   ];
+  // Contesto della partita (allenatori, classifica): servono sempre per le partite da giocare; allenatori in cache 30 giorni, classifica 1 giorno.
+  if (!finished) plan.push({ section: "standings", endpoint: "standings", params: { league: leagueId, season }, ttl: ttlFor("standings", c) });
+  if (!finished && homeId && awayId) {
+    plan.push({ section: "coachHome", endpoint: "coachs", params: { team: homeId }, ttl: ttlFor("h2h", c) });
+    plan.push({ section: "coachAway", endpoint: "coachs", params: { team: awayId }, ttl: ttlFor("h2h", c) });
+  }
   if (extra) {
     if (FEATURES.corners) plan.push({ section: "oddsCorners", endpoint: "odds", params: { fixture: fixtureId, bet: betIds.corners }, ttl: ttlFor("odds", c), emptyFresh });
-    plan.push({ section: "standings", endpoint: "standings", params: { league: leagueId, season }, ttl: ttlFor("standings", c) });
+    if (finished) plan.push({ section: "standings", endpoint: "standings", params: { league: leagueId, season }, ttl: ttlFor("standings", c) });
     if (homeId && awayId) {
       plan.push({ section: "h2h", endpoint: "fixtures/headtohead", params: { h2h: `${homeId}-${awayId}`, last: 10 }, ttl: ttlFor("h2h", c) });
       plan.push({ section: "teamHome", endpoint: "teams/statistics", params: { league: leagueId, season, team: homeId }, ttl: ttlFor("team-stats", c) });
       plan.push({ section: "teamAway", endpoint: "teams/statistics", params: { league: leagueId, season, team: awayId }, ttl: ttlFor("team-stats", c) });
-      plan.push({ section: "coachHome", endpoint: "coachs", params: { team: homeId }, ttl: ttlFor("h2h", c) });
-      plan.push({ section: "coachAway", endpoint: "coachs", params: { team: awayId }, ttl: ttlFor("h2h", c) });
+      if (finished) { plan.push({ section: "coachHome", endpoint: "coachs", params: { team: homeId }, ttl: ttlFor("h2h", c) }); plan.push({ section: "coachAway", endpoint: "coachs", params: { team: awayId }, ttl: ttlFor("h2h", c) }); }
     }
   }
   return plan.map((r) => ({ ...r, tier }));

@@ -63,7 +63,7 @@ export async function loadBrainInputs(env, matches, now = Date.now(), { live = t
   const reqs = [
     ...mapped.map((m) => ({ section: `${m.game_id}|pred`, endpoint: "predictions", params: { fixture: fx(m) }, ttl: ttl("predictions", m), fresh: fresh("predictions", m), tier: tierFor(m) })),
     ...(market ? mapped.flatMap((m) => [
-      ...(FEATURES.goalMarkets ? [{ section: `${m.game_id}|goals`, endpoint: "odds", params: { fixture: fx(m), bet: bets.goals }, ttl: ttl("odds", m), fresh: fresh("odds", m), emptyFresh: emptyOf("odds", m), tier: tierFor(m) }] : []),
+      ...(FEATURES.goalMarkets || FEATURES.goalLines ? [{ section: `${m.game_id}|goals`, endpoint: "odds", params: { fixture: fx(m), bet: bets.goals }, ttl: ttl("odds", m), fresh: fresh("odds", m), emptyFresh: emptyOf("odds", m), tier: tierFor(m) }] : []),
       { section: `${m.game_id}|x12`, endpoint: "odds", params: { fixture: fx(m), bet: bets.winner }, ttl: ttl("odds", m), fresh: fresh("odds", m), emptyFresh: emptyOf("odds", m), tier: tierFor(m) },
     ]) : []),
     ...extra.flatMap((m) => [

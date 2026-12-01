@@ -8,6 +8,7 @@ export const MODEL = {
   priorHome: 1.5, priorAway: 1.2, priorWeight: 30, // media gol di partenza (casa/trasferta) e peso in "partite"
   minLeagueMatches: 20,   // sotto questa soglia il campionato usa la media di tutti i campionati
   decay: 0.97,            // peso della k-esima partita più vecchia = decay^k (0,97: backtest walk-forward su 6.334 partite, Brier 1X2 0,6124 contro 0,6198 con 0,92 e 8 partite)
+  ouWeight: 0.8,          // peso della quota Over/Under 2,5 nei gol attesi quando c'è (0 = solo storico)
   recentN: 24,            // partite recenti considerate per squadra (plateau da 24 in su; con 8 il Brier 1X2 era 0,6198)
   shrinkK: 4,             // "partite fittizie" mescolate ai gol attesi stagionali del provider (afProbabilities)
   formShrinkK: 24,        // "partite fittizie" di valore medio mescolate alla forma recente della squadra (teamForm). Era 4: sui dati reali
@@ -90,9 +91,9 @@ export const VISIBLE_KEYS = ["home", "draw", "away", "dc1x", "dcx2", "dc12"];
 /** Fasce Multigol (gol totali, estremi inclusi). */
 export const MULTIGOL_BANDS = [[1, 3], [1, 4], [2, 4], [2, 5], [3, 6]];
 /**
- * Multigol dai gol attesi: con gol indipendenti i gol totali sono Poisson(lh + la), esatto. `pick` = fascia che il modello si aspetta:
- * quella con la probabilità più alta PER GOL COPERTO (p / ampiezza), a parità la più stretta. Non è la più probabile in assoluto
- * (le fasce larghe lo sono sempre): è quella più concentrata attorno ai gol attesi. Stessa regola della funzione SQL `mg_bands`.
+ * Multigol dai gol attesi: con gol indipendenti i gol totali sono Poisson(lh + la), esatto. `pick` = la fascia PIÙ PROBABILE (a parità la più stretta):
+ * il Multigol non ha quote, quindi non c'è un prezzo da confrontare e conta quanto è probabile che esca. Prima si sceglieva la fascia con più probabilità
+ * per gol coperto (quasi sempre 1-3 o 2-4, circa 60%); la più probabile è quasi sempre 1-4 (circa 76% nei dati reali). Stessa regola della funzione SQL `mg_bands`.
  */
 export function multigolOf(lh, la) {
   if (!Number.isFinite(lh) || !Number.isFinite(la) || lh + la <= 0) return null;
@@ -101,10 +102,29 @@ export function multigolOf(lh, la) {
   const bands = MULTIGOL_BANDS.map(([lo, hi]) => ({ lo, hi, key: `mg${lo}${hi}`, p: pmf.slice(lo, hi + 1).reduce((t, v) => t + v, 0) }));
   let pick = null;
   for (const b of bands) {
-    const w = b.hi - b.lo + 1, dens = b.p / w;
-    if (!pick || dens > pick.dens + 1e-12 || (Math.abs(dens - pick.dens) <= 1e-12 && w < pick.w)) pick = { band: b, dens, w };
+    const w = b.hi - b.lo + 1;
+    if (!pick || b.p > pick.p + 1e-12 || (Math.abs(b.p - pick.p) <= 1e-12 && w < pick.w)) pick = { ...b, w };
   }
-  return { lambda: lam, bands, pick: pick.band };
+  return { lambda: lam, bands, pick: bands.find((b) => b.key === pick.key) };
+}
+
+/** Gol totali attesi (Poisson) coerenti con la probabilità di mercato di Over 2,5: P(X >= 3) = pOver. null se la quota non è utilizzabile. */
+export function lambdaFromOver(pOver) {
+  if (!(pOver > 0.03 && pOver < 0.97)) return null;
+  const over = (l) => 1 - Math.exp(-l) * (1 + l + (l * l) / 2);
+  let lo = 0.3, hi = 7;
+  for (let i = 0; i < 60; i += 1) { const mid = (lo + hi) / 2; if (over(mid) < pOver) lo = mid; else hi = mid; }
+  return (lo + hi) / 2;
+}
+/**
+ * Aggancio dei gol attesi alla quota Over/Under 2,5 (su 2.634 partite: Brier del Multigol 0,2211 → 0,2190, fascia scelta centrata 61,9% → 63,6%).
+ * Il mercato sa già di cambi di allenatore, assenti e rotazioni. Ritorna i gol totali da usare, oppure null senza quota Over/Under.
+ */
+export function ouAnchorOf(market, lamModel, w = MODEL.ouWeight) {
+  if (!market?.hasOu || !(lamModel > 0)) return null;
+  const lamMkt = lambdaFromOver(market.p?.over25);
+  if (lamMkt == null) return null;
+  return { lamModel: round(lamModel, 3), lamMarket: round(lamMkt, 3), w, lamTotal: (1 - w) * lamModel + w * lamMkt };
 }
 /** Perimetro dei mercati dell'app: entra nella versione del modello, così le statistiche prima e dopo la restrizione restano separate. */
 export const MARKET_SCOPE = "1x2+dc";
@@ -390,7 +410,7 @@ export function teamForm(teamId, before, ctx, n) {
     defenseRaw: round(defRaw, 3),
     attack: round((w * attRaw + MODEL.formShrinkK) / (w + MODEL.formShrinkK), 3),
     defense: round((w * defRaw + MODEL.formShrinkK) / (w + MODEL.formShrinkK), 3),
-    last: rows.slice(0, 5).map((r) => ({ date: new Date(r.t).toISOString().slice(0, 10), opp: r.opp, venue: r.venue, gf: r.gf, ga: r.ga })),
+    last: rows.slice(0, 5).map((r) => ({ date: new Date(r.t).toISOString().slice(0, 10), opp: r.opp, venue: r.venue, gf: r.gf, ga: r.ga, lg: r.league ?? null })),
   };
 }
 
@@ -456,8 +476,12 @@ export function analyzeMatch(match, ctx, { n = MODEL.recentN, af = null, market 
   const neutral = Boolean(match.neutral_site);
   const muH = neutral ? base.perTeam : base.home;
   const muA = neutral ? base.perTeam : base.away;
-  const lh = clamp(muH * home.attack * away.defense, MODEL.lambdaMin, MODEL.lambdaMax);
-  const la = clamp(muA * away.attack * home.defense, MODEL.lambdaMin, MODEL.lambdaMax);
+  const lh0 = clamp(muH * home.attack * away.defense, MODEL.lambdaMin, MODEL.lambdaMax);
+  const la0 = clamp(muA * away.attack * home.defense, MODEL.lambdaMin, MODEL.lambdaMax);
+  const ou = ouAnchorOf(market, lh0 + la0);                                      // gol totali agganciati alla quota Over/Under (se c'è), stessa ripartizione casa/trasferta
+  const kOu = ou ? ou.lamTotal / (lh0 + la0) : 1;
+  const lh = clamp(lh0 * kOu, MODEL.lambdaMin, MODEL.lambdaMax);
+  const la = clamp(la0 * kOu, MODEL.lambdaMin, MODEL.lambdaMax);
   const m = scoreMatrix(lh, la);
   const p = calibrateStorico(marketsFromMatrix(m), lh, la);
   const recent = Math.min(home.n, away.n);
@@ -537,6 +561,8 @@ export function analyzeMatch(match, ctx, { n = MODEL.recentN, af = null, market 
       neutral, home, away, delta: round(delta, 3), sd: { home: round(sdH, 3), away: round(sdA, 3) }, pLowMethod: MODEL.pLowMethod, rho: MODEL.rho,
     },
     lambda: { home: round(lh, 3), away: round(la, 3), total: round(lh + la, 3) },
+    ou,                                                                  // aggancio alla quota Over/Under: { lamModel, lamMarket, w, lamTotal } o null
+    zeroGoals: round(Math.exp(-(lh + la)), 4),                           // probabilità di 0 gol (Poisson): l'unico caso in cui perdono tutte le fasce Multigol
     selections, legs, pick, skipped, betPick, alternatives: ranked.filter((x) => x.key !== pick?.key).slice(0, 3), topScores: scores.slice(0, 3),
     recommended: ranked.filter((s) => s.verdict === "BET").slice(0, 3).map((s) => s.key),      // solo ciò che si consiglia di giocare (max 3), in ordine
   };

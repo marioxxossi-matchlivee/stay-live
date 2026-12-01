@@ -5,5 +5,6 @@
  */
 export const FEATURES = {
   corners: false,        // quote corner, corner storici (fixtures/statistics), giro notturno dei corner
-  goalMarkets: false,    // quote Over/Under e Gol/NoGol
+  goalMarkets: false,    // quote Over/Under (nel dettaglio) e Gol/NoGol
+  goalLines: true,       // solo la quota Over/Under 2,5 del giro dei pronostici: aggancia i gol attesi al mercato (1 richiesta per partita, in cache)
 };
