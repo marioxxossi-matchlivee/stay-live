@@ -36,9 +36,9 @@ test("TTL: piu' frequente vicino al match, stabile a partita finita", () => {
   assert.equal(ttlFor("odds-bets", {}), 30 * 86400e3);
 });
 
-test("piano richieste: essenziale 5 sezioni, 11 con i dati extra (6 senza squadre note); niente quote Over/Under né corner", () => {
+test("piano richieste: essenziale 8 sezioni (con classifica e allenatori), 11 con i dati extra (6 senza squadre note); niente quote Over/Under né corner", () => {
   const base = { fixtureId: 99, leagueId: 135, season: 2026, kickoff: Date.parse("2026-10-31T19:45:00Z"), now: Date.parse("2026-10-30T12:00:00Z") };
-  assert.deepEqual(planFor({ ...base, homeId: 489, awayId: 505 }).map((r) => r.section), ["fixture", "injuries", "predictions", "odds1x2", "coverage"]);
+  assert.deepEqual(planFor({ ...base, homeId: 489, awayId: 505 }).map((r) => r.section), ["fixture", "injuries", "predictions", "odds1x2", "coverage", "standings", "coachHome", "coachAway"]);
   const full = planFor({ ...base, homeId: 489, awayId: 505, extra: true });
   assert.deepEqual(full.map((r) => r.section).sort(), ["coachAway", "coachHome", "coverage", "fixture", "h2h", "injuries", "odds1x2", "predictions", "standings", "teamAway", "teamHome"]);
   assert.deepEqual(full.find((r) => r.section === "h2h").params, { h2h: "489-505", last: 10 });
@@ -51,7 +51,7 @@ test("piano richieste: riattivando i flag tornano quote gol e corner (interrutto
   const old = { ...FEATURES };
   try {
     FEATURES.goalMarkets = true; FEATURES.corners = true;
-    assert.deepEqual(planFor(base).map((r) => r.section), ["fixture", "injuries", "predictions", "oddsGoals", "odds1x2", "coverage"]);
+    assert.deepEqual(planFor(base).map((r) => r.section), ["fixture", "injuries", "predictions", "oddsGoals", "odds1x2", "coverage", "standings", "coachHome", "coachAway"]);
     const full = planFor({ ...base, extra: true });
     assert.deepEqual(full.find((r) => r.section === "oddsCorners").params, { fixture: 99, bet: 45 });
     assert.equal(full.length, 13);
