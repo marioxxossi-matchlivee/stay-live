@@ -1,7 +1,7 @@
 // Edge function: avvisa quando cambia il pronostico di una partita che hai salvato nelle Giocate.
 // Si chiama da GitHub Actions (notifiche-pronostici.yml) ogni 15 minuti con l'intestazione x-notify-secret.
 // Deploy: supabase functions deploy pick-change-notify --no-verify-jwt
-// Segreti: NOTIFY_SECRET, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (es. mailto:tu@esempio.it). SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY sono già presenti.
+// Configurazione: NOTIFY_SECRET, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (es. mailto:tu@esempio.it), come segreti della funzione oppure nel Vault di Supabase (get_notify_config). SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY sono già presenti.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 
@@ -15,12 +15,16 @@ const romeHour = () => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Euro
 const isNight = (h: number) => h >= 23 || h < 7;
 
 Deno.serve(async (req) => {
-  const secret = Deno.env.get("NOTIFY_SECRET");
-  if (!secret || req.headers.get("x-notify-secret") !== secret) return json({ error: "non autorizzato" }, 401);
-  const pub = Deno.env.get("VAPID_PUBLIC_KEY"), priv = Deno.env.get("VAPID_PRIVATE_KEY"), subject = Deno.env.get("VAPID_SUBJECT");
+  const given = req.headers.get("x-notify-secret");
+  if (!given) return json({ error: "non autorizzato" }, 401);
+  const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  // Configurazione: prima le variabili d'ambiente della funzione (se impostate), altrimenti il Vault di Supabase (get_notify_config).
+  const cfg: Record<string, string | undefined> = { NOTIFY_SECRET: Deno.env.get("NOTIFY_SECRET"), VAPID_PUBLIC_KEY: Deno.env.get("VAPID_PUBLIC_KEY"), VAPID_PRIVATE_KEY: Deno.env.get("VAPID_PRIVATE_KEY"), VAPID_SUBJECT: Deno.env.get("VAPID_SUBJECT") };
+  if (Object.values(cfg).some((v) => !v)) { const { data } = await sb.rpc("get_notify_config"); for (const k of Object.keys(cfg)) cfg[k] ??= (data as Record<string, string> | null)?.[k]; }
+  if (!cfg.NOTIFY_SECRET || given !== cfg.NOTIFY_SECRET) return json({ error: "non autorizzato" }, 401);
+  const pub = cfg.VAPID_PUBLIC_KEY, priv = cfg.VAPID_PRIVATE_KEY, subject = cfg.VAPID_SUBJECT;
   if (!pub || !priv || !subject) return json({ error: "chiavi VAPID mancanti" }, 503);
   webpush.setVapidDetails(subject, pub, priv);
-  const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 
   // Giocate attive di partite non ancora iniziate.
   const { data: picks, error } = await sb.from("saved_picks").select("*, push_devices(id,endpoint,p256dh,auth,failures,night_enabled)").eq("active", true).gt("kickoff_at", new Date().toISOString()).limit(2000);
