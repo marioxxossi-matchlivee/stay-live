@@ -104,7 +104,19 @@ export function savePlays(plays, storage = store()) {
 export function addPlay(plays, play, now = Date.now()) {
   if (plays.some((p) => signature(p) === signature(play))) return { plays, added: false };
   const id = `${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  return { plays: [{ ...play, id, savedAt: new Date(now).toISOString() }, ...plays].slice(0, MAX_PLAYS), added: true };
+  const fresh = { ...play, id, savedAt: new Date(now).toISOString() };
+  // Una sola giocata singola in attesa per partita: se ce n'è già una con un altro esito, la nuova la sostituisce (niente stessa partita due volte con pronostici diversi).
+  if (play.kind === "single" && play.legs.length === 1) {
+    const old = plays.find((p) => p.kind === "single" && p.legs.length === 1 && p.legs[0].matchId === play.legs[0].matchId && !p.legs[0].res);
+    if (old) return { plays: [fresh, ...plays.filter((p) => p !== old)].slice(0, MAX_PLAYS), added: true, replaced: old };
+  }
+  return { plays: [fresh, ...plays].slice(0, MAX_PLAYS), added: true };
+}
+/** Partite con più giocate singole in attesa ed esiti diversi (restano solo dai salvataggi fatti prima di questa regola). */
+export function duplicateMatchIds(plays) {
+  const by = new Map();
+  for (const p of plays) if (p.kind === "single" && p.legs.length === 1 && !p.legs[0].res) { const k = p.legs[0].matchId; (by.get(k) ?? by.set(k, new Set()).get(k)).add(p.legs[0].key); }
+  return new Set([...by].filter(([, keys]) => keys.size > 1).map(([id]) => id));
 }
 export const removePlay = (plays, id) => plays.filter((p) => p.id !== id);
 

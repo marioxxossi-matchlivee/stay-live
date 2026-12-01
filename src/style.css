@@ -1018,3 +1018,21 @@ details.more .mk,details.more .form,details.more .kv div{background:var(--soft)}
 .lr-more{margin-top:10px}
 .lr-more summary{cursor:pointer;font-size:13px;color:var(--ink-2);margin-bottom:8px}
 .lr-card .ef-val small{display:block}
+
+/* Contesto della partita (scheda partita) */
+.ctx-list{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:8px}
+.ctx-list li{background:var(--card);border:1px solid var(--soft-line,var(--line));border-radius:14px;padding:10px 12px}
+.ctx-list li.warn{border-color:#e0a63a;background:rgba(224,166,58,.08)}
+.ctx-list b{display:block;font-size:.95rem}
+.ctx-list p{margin:4px 0 6px;font-size:.88rem;line-height:1.4;color:var(--ink-2)}
+.ctx-flag{display:inline-block;font-size:.72rem;font-weight:700;border-radius:999px;padding:2px 8px;background:var(--soft-line,#e6ebf3);color:var(--ink-2)}
+.ctx-flag.on{background:rgba(31,157,85,.14);color:#167a43}
+.ctx-flag.off{background:rgba(214,69,69,.12);color:#b3392f}
+.ctx-flag.mid{background:rgba(224,166,58,.18);color:#9a6a12}
+
+/* Giocate salvate: ricerca rapida, campionato/torneo, esito doppio */
+.pl-search{margin:10px 0 4px}
+.pl-search input{width:100%;box-sizing:border-box;border:1px solid var(--soft-line,var(--line));background:var(--card);color:var(--ink);border-radius:12px;padding:10px 12px;font:inherit}
+.pl-lg{display:flex;align-items:center;justify-content:space-between;margin:12px 4px 4px;font-size:.78rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2)}
+.pl-lg small{font-weight:600;background:var(--soft-line,#e6ebf3);border-radius:999px;padding:1px 8px}
+.pl-dup{display:inline-block;margin-right:6px;font-size:.7rem;font-weight:700;border-radius:999px;padding:2px 8px;background:rgba(224,166,58,.18);color:#9a6a12}

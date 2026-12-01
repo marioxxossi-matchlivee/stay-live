@@ -80,3 +80,22 @@ export function filterRows(rows, f) {
   if (f === "done") return rows.filter((r) => r.status !== "pending");
   return rows;
 }
+
+/** Testo normalizzato per la ricerca: minuscolo e senza accenti. */
+export const normText = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Ricerca rapida: tutte le parole digitate devono comparire nel testo della giocata (squadre, campionato, esito). */
+export function searchRows(rows, query, textOf) {
+  const words = normText(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return rows;
+  return rows.filter((r) => { const t = normText(textOf(r)); return words.every((w) => t.includes(w)); });
+}
+
+/** Per giorno e, dentro ogni giorno, per campionato (i campionati in ordine di primo calcio d'inizio, le righe per ora). leagueOf(r) = { key, label }. */
+export function groupByDayLeague(rows, leagueOf, today) {
+  return groupByDay(rows, today).map((g) => {
+    const m = new Map();
+    for (const r of g.rows) { const l = leagueOf(r); if (!m.has(l.key)) m.set(l.key, { key: l.key, label: l.label, rows: [] }); m.get(l.key).rows.push(r); }
+    return { ...g, leagues: [...m.values()] };
+  });
+}

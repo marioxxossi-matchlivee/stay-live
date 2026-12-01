@@ -15,17 +15,18 @@ import { efficiency, efficiencyHtml, reliabilityHtml } from "./efficiency.js";
 import { leagueReliabilityHtml } from "./leaguereliability.js";
 import { budgetHtml } from "./budgetview.js";
 import { dqChipHtml, dqDetailHtml, saveDayState } from "./dataquality.js";
-import { absorbCorners, absorbResults, addPlay, evaluate, legFromItem, loadPlays, pendingCornerIds, pendingMatchIds, playFromItem, savePlays, signature } from "./plays.js";
+import { absorbCorners, absorbResults, addPlay, evaluate, legFromItem, loadPlays, pendingCornerIds, pendingMatchIds, playFromItem, savePlays, signature, duplicateMatchIds } from "./plays.js";
 import { cornerBarHtml, cornerHtml, cornerShort } from "./corners.js";
 import { icon, iconFill } from "./icons.js";
 import { enableSwipe } from "./gestures.js";
-import { accordionHtml, filterRows, groupByDay, playHeadHtml } from "./playlist.js";
+import { accordionHtml, filterRows, groupByDay, playHeadHtml, searchRows, groupByDayLeague } from "./playlist.js";
 import { showToast } from "./toast.js";
 import { enableSheet } from "./sheet.js";
 import { marketsHtml } from "./markets.js";
 import { SHOW_CORNERS, VISIBLE_GROUPS } from "./modelview.js";
 import { restoreBoardPayload } from "./snapshot.js";
 import { initNotifyUi, startAutoSync } from "./notify.js";
+import { contextItems, contextHtml } from "./matchcontext.js";
 
 hideBrokenCrests();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -436,6 +437,13 @@ function recCard(s, a, matchId, i) {
     <div class="rec-q"><label>Hai la quota? <input inputmode="decimal" data-odds="${s.key}" value="${esc(stored)}" placeholder="es. 1,85" aria-label="Quota per ${esc(s.label)}" /></label>
       <span class="res ${s.verdict === "BET" ? "bet" : "skip"}" data-res="${s.key}" title="${esc(s.reason)}">${s.verdict}</span></div></article>`;
 }
+/** Contesto della partita: parte subito con i dati dell'analisi e si arricchisce quando arrivano allenatori, classifica e assenti da API-Football. */
+function showContext() {
+  const el = $("#ctx-sec");
+  if (!el || !detailState?.data) return;
+  const { match, analysis } = detailState.data;
+  el.innerHTML = contextHtml(contextItems({ match, analysis, af: detailState.af ?? null, leagueName }));
+}
 function renderDetail() {
   const { match, analysis: a } = detailState.data;
   const p = a.pick;
@@ -451,6 +459,7 @@ function renderDetail() {
       centre: played ? `<strong class="af-big">${esc(match.homeScore)}<i>–</i>${esc(match.awayScore)}</strong>` : `<strong class="af-big">${esc(fmtTime.format(new Date(match.kickoffAt)))}</strong>`,
       sub: played ? kick : dayParts(dayKey(match.kickoffAt)).long })}
     <section class="rec-sec"><h4>Cosa giocare <small>affidabilità ${esc(a.confidence)}</small></h4>${recs.length ? recs.map((x, i) => recCard(x, a, match.id, i)).join("") : noPlay}</section>
+    <section class="rec-sec" id="ctx-sec"></section>
     ${SHOW_CORNERS ? `<section class="rec-sec" id="detail-corner" hidden></section>` : ""}
     ${quotesBlock(a, match, detailState.data.afStatus)}
     ${apiBlock(a, detailState.data.afStatus)}
@@ -473,6 +482,7 @@ function renderDetail() {
     </details>`;
   $("#detail-body").innerHTML = `<div id="pane-analysis">${body}</div>`;
   for (const s of a.selections) applyOdds(s.key);
+  showContext();
   showDetailCorner();
   if (detailState.af) { showAf(detailState.af, detailState.id); scheduleAfRetry(); }       // l'analisi si ridisegna (ricalcolo): i dati già scaricati tornano subito
   else if (!detailState.afStarted) { detailState.afStarted = true; loadAf(detailState.id, 0); }
@@ -510,7 +520,7 @@ const MAX_AF_TRIES = 8;
 let afTimer = null;
 /** Linee consigliate dall'analisi (max 3), con etichetta e quota minima: servono a mostrare solo quelle nella scheda dati. */
 const recommended = () => { const a = detailState?.data?.analysis; return (a?.recommended ?? []).map((k) => a.selections.find((x) => x.key === k)).filter(Boolean).map((x) => ({ key: x.key, label: x.label, minOdds: x.minOdds })); };
-function showAf(data, id) { if (detailState?.id === id && $("#pane-data")) $("#pane-data").innerHTML = renderAfDetail(data, { lean: true, unified: true, hidePrediction: Boolean(detailState.data?.analysis?.api?.used), rec: recommended(), extra: Boolean(data.extra) }); }
+function showAf(data, id) { if (detailState?.id === id) showContext(); if (detailState?.id === id && $("#pane-data")) $("#pane-data").innerHTML = renderAfDetail(data, { lean: true, unified: true, hidePrediction: Boolean(detailState.data?.analysis?.api?.used), rec: recommended(), extra: Boolean(data.extra) }); }
 
 /**
  * Scarica i dati API-Football. Il server scarica solo ciò che manca (il resto sta in cache) e, se il provider limita le richieste,
@@ -764,8 +774,10 @@ const snapOfMulti = (m) => ({ label: m.label, p: m.p, source: m.source, minOdds:
 const singleOf = (item) => ({ ...playFromItem(item, quoteOfRow(item.id)), snap: snapOfSingle(item) });
 const multiOf = (m) => ({ kind: "multiple", label: m.label, odds: m.eff?.odds ?? m.plan?.odds ?? null, stake: m.eff?.stake ?? null, oddsSource: m.plan?.source ?? null, legs: m.legs.map((l) => legFromItem(l.item, l.sel)), snap: snapOfMulti(m) });
 const isSaved = (cand) => plays.some((p) => signature(p) === signature(cand));
+let lastReplaced = null;
 function commitPlay(cand) {
   const r = addPlay(plays, cand);
+  lastReplaced = r.replaced ?? null;
   if (r.added) { plays = r.plays; savePlays(plays); }
   updatePlaysBadge();
   return r.added;
@@ -812,13 +824,18 @@ function playBody({ play, legs, status, profit }) {
 }
 /** Una giocata nell'elenco: riga compatta (squadre, scudetti, esito) + pannello a fisarmonica con tutti i dettagli. */
 const playItemHtml = (r) => accordionHtml({ id: `p:${r.play.id}`, open: openAcc.has(`p:${r.play.id}`), cls: `pl st-${r.status}`, headCls: "pl-head", head: playHeadHtml(r), body: `<div class="pl-pane">${playBody(r)}</div>` });
-const playUi = { filter: "all" };
+const playUi = { filter: "all", q: "" };
 const PL_FILTERS = [["all", "Tutte"], ["pending", "In attesa"], ["done", "Concluse"]];
 function playListHtml(ev) {
   if (!plays.length) return `<div class="empty"><p>Nessuna giocata salvata. Salvale dal segnalibro nella lista delle partite o dal preview: il giorno dopo le troverai qui, confrontate con i risultati.</p><button class="primary" type="button" data-goto="matches">Vai alle partite</button></div>`;
-  const rows = filterRows(ev.rows, playUi.filter);
-  if (!rows.length) return `<p class="empty">${playUi.filter === "pending" ? "Nessuna giocata in attesa." : "Nessuna giocata conclusa."}</p>`;
-  return groupByDay(rows).map((g) => `<section class="pl-day"><h3 class="grp">${esc(g.label)}</h3>${g.rows.map(playItemHtml).join("")}</section>`).join("");
+  const byState = filterRows(ev.rows, playUi.filter);
+  const textOf = (r) => r.legs.map((l) => `${l.home} ${l.away} ${leagueName(l.league)} ${l.label}`).join(" ");
+  const rows = searchRows(byState, playUi.q, textOf);
+  if (!rows.length) return `<p class="empty">${playUi.q.trim() ? `Nessuna giocata trovata per «${esc(playUi.q.trim())}».` : playUi.filter === "pending" ? "Nessuna giocata in attesa." : "Nessuna giocata conclusa."}</p>`;
+  const dups = duplicateMatchIds(plays);
+  const leagueOf = (r) => (r.play.kind === "single" && r.legs[0] ? { key: r.legs[0].league, label: leagueName(r.legs[0].league) } : { key: "multi", label: "Multiple" });
+  const item = (r) => { const html = playItemHtml(r); return r.play.kind === "single" && dups.has(r.legs[0]?.matchId) ? html.replace('<span class="pl-end">', '<span class="pl-end"><span class="pl-dup" title="Hai salvato questa partita con due esiti diversi">esito doppio</span>') : html; };
+  return groupByDayLeague(rows, leagueOf).map((g) => `<section class="pl-day"><h3 class="grp">${esc(g.label)}</h3>${g.leagues.map((l) => `<h4 class="pl-lg">${esc(l.label)}<small>${l.rows.length}</small></h4>${l.rows.map(item).join("")}`).join("")}</section>`).join("");
 }
 const anyPlayOpen = () => [...openAcc].some((k) => k.startsWith("p:"));
 function renderPlays(note = "") {
@@ -830,6 +847,7 @@ function renderPlays(note = "") {
     head: `<span class="stats-t"><b>Statistiche e affidabilità</b><small>Efficienza dei pronostici e dei BET dell'app</small></span>`,
     body: `<div class="pl-pane"><div id="reliability">${reliabilityState.html}</div>${plays.length ? efficiencyHtml(efficiency(plays, playResults), { esc, pct }) : ""}${t.staked ? `<p class="pl-note">Esito netto calcolato sulle ${eur(t.staked)} puntate delle giocate già concluse (con puntata e quota salvate).</p>` : ""}</div>` });
   $("#plays-body").innerHTML = `<h2 class="d-title">Le mie giocate</h2>${strip}${seg}
+    ${plays.length ? `<div class="pl-search"><input id="pl-q" type="search" placeholder="Cerca squadra o campionato…" value="${esc(playUi.q)}" autocomplete="off" enterkeyhint="search" aria-label="Cerca nelle giocate salvate"></div>` : ""}
     <div class="pl-meta"><span class="pl-status" id="plays-status" aria-live="polite">${esc(note)}</span><button class="link" type="button" data-collapse-all${anyPlayOpen() ? "" : " hidden"}>Comprimi tutte</button></div>
     <div class="pl-list${ev.rows.length > 40 ? " long" : ""}" id="pl-list">${playListHtml(ev)}</div>
     ${stats}
@@ -842,6 +860,12 @@ function setPlayFilter(f) {
   const seg = $("#pl-seg");
   seg?.style.setProperty("--i", String(PL_FILTERS.findIndex(([k]) => k === f)));
   for (const b of seg?.querySelectorAll("[data-plf]") ?? []) b.setAttribute("aria-pressed", String(b.dataset.plf === f));
+  const list = $("#pl-list"); if (list) list.innerHTML = playListHtml(evaluate(plays, playResults));
+  syncCollapseBtn();
+}
+/** Ricerca rapida nelle giocate salvate: aggiorna solo l'elenco (la casella non viene ricreata, la tastiera resta aperta). */
+function setPlayQuery(q) {
+  playUi.q = q;
   const list = $("#pl-list"); if (list) list.innerHTML = playListHtml(evaluate(plays, playResults));
   syncCollapseBtn();
 }
@@ -1000,7 +1024,7 @@ document.addEventListener("click", (e) => {
     const m = state.matches.find((x) => x.id === rs.dataset.rowSave), cand = m && playOfList(m);
     if (cand && commitPlay(cand)) {
       rs.classList.add("done"); rs.innerHTML = iconFill("bookmark"); rs.disabled = true; rs.setAttribute("aria-pressed", "true"); rs.setAttribute("aria-label", `Giocata salvata: ${cand.label}`);
-      showToast(`Giocata salvata: ${cand.label}`, { action: "Vedi", onAction: () => showView("plays") });
+      showToast(lastReplaced ? `Esito aggiornato: ${cand.label} al posto di ${lastReplaced.legs[0].label}` : `Giocata salvata: ${cand.label}`, { action: "Vedi", onAction: () => showView("plays") });
     }
   }
   const del = t.closest("[data-del-play]");
@@ -1019,6 +1043,7 @@ document.addEventListener("change", (e) => {
 });
 document.addEventListener("input", (e) => {
   const t = e.target;
+  if (t.id === "pl-q") { setPlayQuery(t.value); return; }
   if (t.id === "bankroll") { const v = parsePos(t.value); if (v) { bankroll = v; try { localStorage.setItem(BANK_KEY, String(v)); } catch { /* storage non disponibile */ } updatePlan(); } return; }
   if (t.matches("[data-pv-odds]")) { const v = parsePos(t.value); v > 1 ? pvOdds.set(t.dataset.pvOdds, v) : pvOdds.delete(t.dataset.pvOdds); updatePlan(); return; }
   if (!t.matches("[data-odds]") || !detailState) return;
