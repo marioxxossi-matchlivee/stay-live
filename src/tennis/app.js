@@ -43,7 +43,7 @@ const writeCache = (data) => { try { localStorage.setItem(CACHE_KEY, JSON.string
 export function mountTennis(root) {
   const state = {
     matches: [], history: null, diagnostics: null, builtAt: null, filters: { ...DEFAULT_FILTERS }, day: null, onlyBet: false, fOpen: false,
-    tab: "matches", sTab: DEFAULT_STRATEGY.tab, plays: loadTPlays(), playFilter: "all", open: new Set(), mnTab: "live", lo: { ...DEFAULT_LO, f: { ...DEFAULT_LO.f } },
+    tab: "matches", sTab: DEFAULT_STRATEGY.tab, plays: loadTPlays(), playFilter: "all", plQuery: "", open: new Set(), mnTab: "live", lo: { ...DEFAULT_LO, f: { ...DEFAULT_LO.f } },
     loading: false, error: null, fromCache: false, lastLoad: 0, animate: true,
   };
 
@@ -163,7 +163,7 @@ export function mountTennis(root) {
     if (!seg) return renderPlays();
     seg.style.setProperty("--i", String(PL_FILTERS.findIndex(([k]) => k === f)));
     for (const b of seg.querySelectorAll("[data-plf]")) b.setAttribute("aria-pressed", String(b.dataset.plf === f));
-    const list = $("#tn-pl-list"); if (list) list.innerHTML = playsListHtml(evaluated().rows, f, state.open);
+    const list = $("#tn-pl-list"); if (list) list.innerHTML = playsListHtml(evaluated().rows, f, state.open, state.plQuery);
   }
   function renderStrategy() {
     const pane = $("#tn-pane-strategy"), y = window.scrollY;
@@ -171,7 +171,7 @@ export function mountTennis(root) {
     pane.innerHTML = strategyHtml(dash, { tab: sanitizeTab(state.sTab) }, { loading: state.lo.loading, error: state.lo.error }, valueCardHtml(state.matches));
     window.scrollTo({ top: y });
   }
-  function renderPlays() { $("#tn-pane-plays").innerHTML = playsViewHtml(evaluated(), { filter: state.playFilter, open: state.open, history: state.history }); }
+  function renderPlays() { $("#tn-pane-plays").innerHTML = playsViewHtml(evaluated(), { filter: state.playFilter, open: state.open, history: state.history, query: state.plQuery }); }
   /** LIVE OBSERVATION: sola lettura da /api/tennis-observation, a pagine (cursore). Si carica solo all'apertura; «Carica altre»/«Carica tutto» recuperano il resto dello storico. */
   /** Ridisegna le schede che leggono il registro LIVE OBSERVATION (Strategia e Affidabilità), solo se visibili. */
   function renderObservationViews() { if (state.tab === "strategy") renderStrategy(); else if (state.tab === "reliability") renderReliability(); }
@@ -324,6 +324,7 @@ export function mountTennis(root) {
     if (e.target.id === "tn-tournament") { state.filters.tournament = e.target.value; state.animate = true; render(); } });
   let qTimer;
   root.addEventListener("input", (e) => {
+    if (e.target.id === "tn-pl-q") { state.plQuery = e.target.value; const list = $("#tn-pl-list"); if (list) list.innerHTML = playsListHtml(evaluated().rows, state.playFilter, state.open, state.plQuery); return; }
     if (e.target.id !== "tn-q") return;
     clearTimeout(qTimer); const v = e.target.value;
     qTimer = setTimeout(() => { state.filters.q = v; state.animate = true; renderMatches(); }, 200);

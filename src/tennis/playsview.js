@@ -2,7 +2,7 @@
 import { icon } from "../icons.js";
 import { esc, pct, num, eur, dayKey, fmtTime, dayParts } from "../format.js";
 import { crest } from "../ui.js";
-import { accordionHtml, statusPill, groupByDay, filterRows } from "../playlist.js";
+import { accordionHtml, statusPill, groupByDayLeague, filterRows, searchRows } from "../playlist.js";
 import { diagnosticsHtml } from "./view.js";
 import { betSummaryHtml, statOf } from "./monitor.js";
 import { groupCard } from "../monitor-view.js";
@@ -27,14 +27,16 @@ function bodyHtml(r) {
 
 const itemHtml = (r, open) => accordionHtml({ id: `p:${r.play.id}`, open: open.has(`p:${r.play.id}`), cls: `pl st-${r.status}`, headCls: "pl-head", head: headHtml(r), body: bodyHtml(r) });
 
-export function listHtml(rows, filter, open) {
+export function listHtml(rows, filter, open, query = "") {
   if (!rows.length) return `<div class="empty"><p>Nessuna giocata salvata. Salvale dal segnalibro nella lista delle partite o dalla scheda: a partita finita le troverai qui, confrontate con il risultato.</p><button class="primary" type="button" data-goto="matches">Vai alle partite</button></div>`;
-  const shown = filterRows(rows.map((r) => ({ ...r, legs: [{ kickoffAt: r.play.startsAt }] })), filter);
-  if (!shown.length) return `<p class="empty">${filter === "pending" ? "Nessuna giocata in attesa." : "Nessuna giocata conclusa."}</p>`;
-  return groupByDay(shown).map((g) => `<section class="pl-day"><h3 class="grp">${esc(g.label)}</h3>${g.rows.map((r) => itemHtml(r, open)).join("")}</section>`).join("");
+  const byState = filterRows(rows.map((r) => ({ ...r, legs: [{ kickoffAt: r.play.startsAt }] })), filter);
+  const shown = searchRows(byState, query, (r) => `${r.play.p1?.name ?? ""} ${r.play.p2?.name ?? ""} ${r.play.tournament ?? ""} ${pickName(r.play)}`);
+  if (!shown.length) return `<p class="empty">${query.trim() ? `Nessuna giocata trovata per «${esc(query.trim())}».` : filter === "pending" ? "Nessuna giocata in attesa." : "Nessuna giocata conclusa."}</p>`;
+  const leagueOf = (r) => ({ key: r.play.tournament ?? "?", label: r.play.tournament ?? "Altro torneo" });
+  return groupByDayLeague(shown, leagueOf).map((g) => `<section class="pl-day"><h3 class="grp">${esc(g.label)}</h3>${g.leagues.map((l) => `<h4 class="pl-lg">${esc(l.label)}<small>${l.rows.length}</small></h4>${l.rows.map((r) => itemHtml(r, open)).join("")}`).join("")}</section>`).join("");
 }
 
-export function playsViewHtml(ev, { filter = "all", open = new Set(), history = null } = {}) {
+export function playsViewHtml(ev, { filter = "all", open = new Set(), history = null, query = "" } = {}) {
   const t = ev.total, has = ev.rows.length;
   const tile = (k, v, cls = "") => `<div class="${cls}"><small>${k}</small><b>${v}</b></div>`;
   const strip = has ? `<div class="pl-sum pl-strip">${tile("Centrate", t.won + t.lost ? `${t.won} su ${t.won + t.lost}${t.rate != null ? ` · ${pct(t.rate)}` : ""}` : "—", t.won + t.lost && t.rate >= 0.5 ? "good" : "")}${tile("In attesa", String(t.pending))}${tile("Con 1 € a giocata", t.priced ? eur(t.profit) : "—", t.priced ? (t.profit >= 0 ? "good" : "bad") : "")}</div>` : "";
@@ -44,7 +46,7 @@ export function playsViewHtml(ev, { filter = "all", open = new Set(), history = 
   const stats = accordionHtml({ id: "stats", open: open.has("stats"), cls: "stats-acc", headCls: "stats-head",
     head: `<span class="stats-t"><b>Statistiche e affidabilità</b><small>Efficienza dei pronostici e dei BET dell'app</small></span>`,
     body: `<div class="pl-pane">${betSummaryHtml(history)}${mine}</div>` });
-  return `<h2 class="d-title">Le mie giocate</h2>${strip}${seg}<div class="pl-list${ev.rows.length > 40 ? " long" : ""}" id="tn-pl-list">${listHtml(ev.rows, filter, open)}</div>${stats}
+  return `<h2 class="d-title">Le mie giocate</h2>${strip}${seg}${has ? `<div class="pl-search"><input id="tn-pl-q" type="search" placeholder="Cerca giocatore o torneo…" value="${esc(query)}" autocomplete="off" enterkeyhint="search" aria-label="Cerca nelle giocate salvate"></div>` : ""}<div class="pl-list${ev.rows.length > 40 ? " long" : ""}" id="tn-pl-list">${listHtml(ev.rows, filter, open, query)}</div>${stats}
     <p class="foot">Le giocate restano salvate in questo dispositivo. Si aggiornano da sole con i risultati del tabellone: se una partita finita risulta ancora «in attesa», riprova tra qualche minuto.</p>`;
 }
 
