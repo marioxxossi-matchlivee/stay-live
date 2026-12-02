@@ -21,6 +21,7 @@ import { icon, iconFill } from "./icons.js";
 import { enableSwipe } from "./gestures.js";
 import { accordionHtml, filterRows, groupByDay, playHeadHtml, searchRows, groupByDayLeague } from "./playlist.js";
 import { showToast } from "./toast.js";
+import { changedPicks, detectNew, dismissNew, freshCount, isFreshPick, loadNewPicks, saveNewPicks } from "./newpicks.js";
 import { enableSheet } from "./sheet.js";
 import { marketsHtml } from "./markets.js";
 import { SHOW_CORNERS, VISIBLE_GROUPS } from "./modelview.js";
@@ -43,6 +44,14 @@ const state = {
 const MINODDS_KEY = "stayLive.minOdds";
 try { localStorage.removeItem(MINODDS_KEY); } catch { /* nessuna quota minima: il valore salvato in passato non si usa più */ }
 state.rules = null;            // regole del motore (soglie) inviate con l'elenco, per spiegare i verdetti
+state.onlyNew = false;         // filtro «Nuovi»: solo i pronostici comparsi dopo l'ultima visita
+/** «Nuovo pronostico»: partite con un pronostico mai visto su questo dispositivo (di solito generato ad app chiusa). Stato in localStorage. */
+let np = loadNewPicks();
+function noteNew({ announce = true } = {}) {
+  const r = detectNew(np, state.matches);
+  np = r.state; saveNewPicks(np);
+  if (announce && r.added.length) showToast(r.added.length === 1 ? "1 nuovo pronostico" : `${r.added.length} nuovi pronostici`);
+}
 const leagueName = (id, short = false) => state.leagues.find((l) => l.id === id)?.[short ? "short" : "name"] ?? id;
 globalThis.stayLiveLeagueName = leagueName;      // usato dalla scheda Affidabilità
 /** Filtro campionato: "all", id campionato oppure "n:<country>" per tutta una nazione. */
@@ -84,7 +93,9 @@ async function fetchBoard() {
 function applyData(data, board = null) {
   Object.assign(state, { matches: data.matches, leagues: data.leagues, continents: data.continents ?? [], updatedAt: data.updatedAt, board, rules: data.rules ?? state.rules });
   writeCache(data, board);
+  noteNew();
   if (data.needsCrests?.length) fillCrests(data.needsCrests);
+  if (document.body.dataset.view === "plays" && document.activeElement?.id !== "pl-q") renderPlays();   // i pronostici attuali possono essere cambiati rispetto alle giocate salvate
 }
 
 async function load({ sync = true, fresh = false } = {}) {
@@ -174,6 +185,7 @@ function visibleMatches() {
   return state.matches.filter((m) => {
     if (!inScope(m.league)) return false;
     if (!matchesQuery(m)) return false;
+    if (state.onlyNew) return isOpen(m) && isFreshPick(np, m.id);
     if (state.day === "results") return m.status === "final";
     if (!isOpen(m) || dayKey(m.kickoffAt) !== state.day) return false;
     return !state.onlyBet || isBetM(m);
@@ -218,7 +230,7 @@ function rowHtml(m, k = 0) {
   // Le due modalità condividono lo stesso motore e gli stessi dati: «Solo BET» mostra, delle partite di «Tutte», solo i mercati BET.
   const body = open ? `<div class="mc-body">${marketsHtml({ ...m, corner: m.corner ?? cornerCache.get(m.id) ?? null }, { visible: VISIBLE_GROUPS, mode: state.onlyBet ? "bet" : "all", rules: state.rules ?? undefined, open: openAcc.has(`mk:${m.id}`) })}${dqDetailHtml(m.dq, { esc, updatedAt: state.updatedAt ?? null, time: (v) => fmtTime.format(new Date(v)) })}</div>` : "";
   return `<div class="row mc ${state.selected.has(m.id) ? "sel" : ""}${isBetM(m) && m.pick.confidence !== "insufficiente" ? " is-bet" : ""}" style="--i:${Math.min(k, 9)}">${check}
-    <span class="mc-league">${esc(leagueName(m.league, true))}${open ? dqChipHtml(m.dq, esc) : ""}</span>${rowSaveHtml(m)}
+    <span class="mc-league">${esc(leagueName(m.league, true))}${open && isFreshPick(np, m.id) ? `<i class="np-tag" title="Nuovo pronostico: generato dopo la tua ultima visita" aria-label="Nuovo pronostico">${iconFill("lightning")}Nuovo</i>` : ""}${open ? dqChipHtml(m.dq, esc) : ""}</span>${rowSaveHtml(m)}
     <button class="mc-vs" type="button" data-open="${esc(m.id)}" aria-label="Apri la scheda ${esc(m.home)} – ${esc(m.away)}">${versusHtml(m)}</button>${body}</div>`;
 }
 function renderDays() {
@@ -287,11 +299,13 @@ function render() {
   segEl.style.setProperty("--i", String(["all", "bet"].indexOf(seg)));
   for (const b of segEl.querySelectorAll("[data-seg]")) b.setAttribute("aria-pressed", String(b.dataset.seg === seg));
   const long = state.day && state.day !== "results" ? dayParts(state.day).long : "";
-  $("#day-title").textContent = state.day === "results" ? "Ultimi risultati" : long ? long[0].toUpperCase() + long.slice(1) : "Partite";
+  const nNew = freshCount(np, state.matches);
+  if (state.onlyNew && !nNew) state.onlyNew = false;
+  $("#day-title").textContent = state.onlyNew ? "Nuovi pronostici" : state.day === "results" ? "Ultimi risultati" : long ? long[0].toUpperCase() + long.slice(1) : "Partite";
   const n = list.length, one = n === 1;
   $("#summary").innerHTML = (state.loading && !state.matches.length ? `<span class="stat">Caricamento…</span>`
     : state.error ? `<span class="stat">Dati non disponibili</span>`
-    : `<span class="stat"><b>${n}</b> ${one ? "partita" : "partite"}</span>${state.day === "results" ? "" : `<span class="stat bet"><b>${bets}</b> con BET</span>`}`)
+    : `<span class="stat"><b>${n}</b> ${one ? "partita" : "partite"}</span>${state.day === "results" || state.onlyNew ? "" : `<span class="stat bet"><b>${bets}</b> con BET</span>`}${nNew ? `<button class="stat np-chip" type="button" data-np-filter aria-pressed="${state.onlyNew}" title="${state.onlyNew ? "Torna a tutte le partite" : "Mostra solo i pronostici nuovi"}">${iconFill("lightning")}<b>${nNew}</b> ${nNew === 1 ? "nuovo" : "nuovi"}</button>` : ""}`)
     + (state.cornerNote && !state.loading && !state.error ? `<span class="stat note">${esc(state.cornerNote)}</span>` : "")
     + (state.error ? "" : freshChipHtml());
   renderStatusCard();
@@ -323,6 +337,7 @@ const oddsInput = new Map();
 let detailState = null;
 
 async function openDetail(id) {
+  if (dismissNew(np, id)) { saveNewPicks(np); render(); }      // aperta la scheda: il pronostico non è più «nuovo»
   $("#detail").showModal();
   $("#detail-body").innerHTML = `<div class="af-loading"><i></i>Calcolo in corso…</div>`;
   try {
@@ -823,7 +838,14 @@ function playBody({ play, legs, status, profit }) {
   return `<div class="pl-legacy"><ul>${legs.map(legHtml).join("")}</ul><p class="pl-foot">Salvata ${esc(dayShort(play.savedAt))}${play.odds ? ` · quota ${num(play.odds)}${play.oddsSource ? ` (${esc(play.oddsSource)})` : ""}` : ""}${play.stake ? ` · puntata ${eur(play.stake)}` : ""}${profit != null ? ` · <b class="${profit >= 0 ? "pl-gain" : "pl-loss"}">${profit >= 0 ? "+" : ""}${eur(profit)}</b>` : ""}</p><span class="pv-btns">${del}</span></div>`;
 }
 /** Una giocata nell'elenco: riga compatta (squadre, scudetti, esito) + pannello a fisarmonica con tutti i dettagli. */
-const playItemHtml = (r) => accordionHtml({ id: `p:${r.play.id}`, open: openAcc.has(`p:${r.play.id}`), cls: `pl st-${r.status}`, headCls: "pl-head", head: playHeadHtml(r), body: `<div class="pl-pane">${playBody(r)}</div>` });
+/** Pronostico attuale diverso da quello salvato (solo giocate singole in attesa): chip nella riga e riga di spiegazione con il passaggio al nuovo esito. */
+let pickChanges = {};
+const playItemHtml = (r) => {
+  const ch = r.play.kind === "single" && r.legs.length === 1 && r.status === "pending" ? pickChanges[r.legs[0].matchId] : null;
+  const chip = ch ? `<span class="np-chg" title="Il pronostico attuale è cambiato: ${esc(ch.label)}">${icon("swap")}Cambiato</span>` : "";
+  const note = ch ? `<div class="np-note"><span>Ora il pronostico è <b>${esc(ch.label)}</b> (hai salvato <b>${esc(r.legs[0].label)}</b>).</span><button class="link" type="button" data-np-switch="${esc(r.legs[0].matchId)}">Passa al nuovo esito</button></div>` : "";
+  return accordionHtml({ id: `p:${r.play.id}`, open: openAcc.has(`p:${r.play.id}`), cls: `pl st-${r.status}${ch ? " np-changed" : ""}`, headCls: "pl-head", head: playHeadHtml(r).replace('<span class="pl-end">', `<span class="pl-end">${chip}`), body: `<div class="pl-pane">${note}${playBody(r)}</div>` });
+};
 const playUi = { filter: "all", q: "" };
 const PL_FILTERS = [["all", "Tutte"], ["pending", "In attesa"], ["done", "Concluse"]];
 function playListHtml(ev) {
@@ -839,6 +861,7 @@ function playListHtml(ev) {
 }
 const anyPlayOpen = () => [...openAcc].some((k) => k.startsWith("p:"));
 function renderPlays(note = "") {
+  pickChanges = changedPicks(plays, state.matches);
   const y = window.scrollY, ev = evaluate(plays, playResults), t = ev.total;
   const tile = (k, v, cls = "") => `<div class="${cls}"><small>${k}</small><b>${v}</b></div>`;
   const strip = plays.length ? `<div class="pl-sum pl-strip">${tile("Centrate", t.won + t.lost ? `${t.won} su ${t.won + t.lost}${t.rate != null ? ` · ${pct(t.rate)}` : ""}` : "—", t.won + t.lost && t.rate >= 0.5 ? "good" : "")}${tile("In attesa", String(t.pending))}${tile("Netto", t.staked ? eur(t.profit) : "—", t.staked ? (t.profit >= 0 ? "good" : "bad") : "")}</div>` : "";
@@ -924,6 +947,7 @@ async function refreshPlays() {
   playsBusy = true; $("#refresh").classList.add("spin");
   const set = (m) => { const el = $("#plays-status"); if (el) el.textContent = m; };
   try {
+    if (plays.length) { set("Aggiorno i pronostici…"); await refreshBoardQuiet(); void ensureTodayFresh(); }   // prima l'elenco più recente (pronostici attuali), poi i risultati
     const ids = pendingMatchIds(plays);
     if (ids.length) {
       const now = Date.now();
@@ -998,7 +1022,13 @@ document.addEventListener("click", (e) => {
   }
   if (t.closest("#nav-toggle")) { state.navOpen = !state.navOpen; render(); }
   if (!t.closest(".menu-wrap")) closeSelMenu();
-  const day = t.closest("[data-day]"); if (day) { state.day = day.dataset.day; animateNext = true; render(); }
+  const day = t.closest("[data-day]"); if (day) { state.day = day.dataset.day; state.onlyNew = false; animateNext = true; render(); }
+  if (t.closest("[data-np-filter]")) { state.onlyNew = !state.onlyNew; animateNext = true; render(); }
+  const sw = t.closest("[data-np-switch]");
+  if (sw) {
+    const m = state.matches.find((x) => x.id === sw.dataset.npSwitch), cand = m ? playOfList(m) : null;
+    if (cand && commitPlay(cand)) { showToast(`Giocata aggiornata: ${cand.label}`); renderPlays(); }
+  }
   const open = t.closest("[data-open]"); if (open) openDetail(open.dataset.open);
   if (t.closest("#copy-preview")) navigator.clipboard?.writeText(previewText(lastPreview)).then(() => showToast("Testo copiato"), () => showToast("Non riesco a copiare il testo"));
   if (t.closest("#share-pdf")) sharePdf(t.closest("#share-pdf"));
@@ -1139,7 +1169,7 @@ function renderStatusCard() {
     ${why.length ? `<ul class="st-notes"><li><b>Perché è parziale</b></li>${why.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
     <div class="st-grid">${grid}</div>
     <ul class="st-list">${comps}</ul>${pend}${errs}${lgl}${ch}${notes}${refreshButtonHtml()}
-    <p class="st-foot">Verde = giro riuscito · Ambra = restano operazioni da completare (si riprendono da sole ogni 30 minuti) · Rosso = dati vecchi o giro fallito. I dati che API-Football non fornisce non contano come errore.</p>`;
+    <p class="st-foot">Verde = giro riuscito · Ambra = restano operazioni da completare (si riprendono da sole: ogni 2 ore e all'apertura dell'app) · Rosso = dati vecchi o giro fallito. I dati che API-Football non fornisce non contano come errore.</p>`;
 }
 function refreshButtonHtml() { return `<button class="st-btn" type="button" data-act="refresh-all">Aggiorna tutto ora</button><p class="st-foot" id="refresh-msg"></p>`; }
 /** «Completa i dati»: avvia il recupero mirato su GitHub (riprova subito ciò che manca per oggi e domani, entro il budget crediti). */
@@ -1289,6 +1319,51 @@ $("#make-preview").addEventListener("click", makePreview);
 $("#refresh").addEventListener("click", () => { if (document.body.dataset.view === "plays") refreshPlays(); else manualRefresh(); });
 setInterval(() => { if (document.visibilityState === "visible" && !state.error) { state.syncTried = false; load(); } }, 5 * 60e3);
 
+/* ---------- Partite di oggi sempre aggiornate ---------- */
+/** Rilegge l'ultimo giro pronto senza mostrare il caricamento (al massimo ogni 2 minuti). Serve alle Giocate per confrontare i pronostici attuali. */
+let lastBoardPull = 0;
+async function refreshBoardQuiet(maxAgeMs = 120e3) {
+  if (state.loading || state.syncing || Date.now() - lastBoardPull < maxAgeMs) return;
+  lastBoardPull = Date.now();
+  try { const { data, board } = await fetchBoard(); applyData(data, board); } catch { /* restano i dati già a schermo */ }
+}
+const TODAY_STALE_MS = 60 * 60e3;        // oltre un'ora senza un nuovo giro: all'apertura si chiede un recupero leggero (oggi e partite imminenti)
+let todayWatch = null, refreshOff = false;
+const hasToday = () => { const k = dayKey(new Date().toISOString()); return state.matches.some((m) => isOpen(m) && dayKey(m.kickoffAt) === k); };
+/** Se l'ultimo giro è vecchio e ci sono partite oggi, avvia su GitHub il recupero leggero e aspetta (al massimo ~10 minuti) che l'elenco si rinnovi. */
+async function ensureTodayFresh() {
+  if (todayWatch || refreshOff || document.visibilityState !== "visible") return;
+  const since = state.board?.builtAt ?? null, age = since ? Date.now() - Date.parse(since) : Infinity;
+  if (age < TODAY_STALE_MS || !hasToday()) return;
+  try {
+    const res = await fetch("/api/refresh?mode=today", { method: "POST" });
+    if (res.status === 503) { refreshOff = true; return; }              // avvio da app non configurato su Cloudflare: restano i giri programmati
+    if (res.status !== 202 && res.status !== 429) return;               // 429 = già richiesto da poco: si aspetta comunque l'esito
+  } catch { return; }
+  const note = "Aggiorno le partite di oggi…";
+  if (!state.error) { state.banner = note; render(); }
+  let tries = 0;
+  const stop = () => { clearInterval(todayWatch); todayWatch = null; if (state.banner === note) { state.banner = null; render(); } };
+  todayWatch = setInterval(async () => {
+    tries += 1;
+    try {
+      const j = await getJson("/api/board?meta=1");
+      if (j?.built_at && j.built_at !== since) { stop(); state.syncTried = false; await load({ sync: false }); showToast("Partite di oggi aggiornate"); return; }
+    } catch { /* si riprova al prossimo controllo */ }
+    if (tries >= 14) stop();
+  }, 45e3);
+}
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") { hiddenAt = Date.now(); return; }
+  if (hiddenAt && Date.now() - hiddenAt > 10 * 60e3) {                  // si torna sull'app dopo una pausa: elenco nuovo e, se serve, recupero di oggi
+    state.syncTried = false;
+    load({ sync: false }).then(() => ensureTodayFresh());
+    if (document.body.dataset.view === "plays") refreshPlays();
+  }
+  hiddenAt = 0;
+});
+
 // Apertura: prima l'ultimo elenco salvato (istantaneo), poi l'aggiornamento in secondo piano.
 {
   const cached = readCache();
@@ -1296,6 +1371,6 @@ setInterval(() => { if (document.visibilityState === "visible" && !state.error) 
 }
 document.body.dataset.view = "matches";
 render();
-load();
+load({ sync: true }).then(() => ensureTodayFresh());          // all'apertura: elenco subito, poi (se i dati di oggi sono vecchi) il recupero leggero
 initNotifyUi();                 // notifiche sul cambio di pronostico (Impostazioni)
 startAutoSync();
