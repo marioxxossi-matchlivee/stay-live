@@ -1,6 +1,7 @@
 // Stay Live — «Contesto della partita»: ciò che sta attorno al pronostico (allenatori, calendario, assenti, fonti, posta in gioco)
 // e, per ogni voce, se il motore ne tiene conto. Funzioni pure: dati dell'analisi + dati API-Football già scaricati.
 import { esc, num, pct } from "./format.js";
+import { accordionHtml } from "./playlist.js";
 
 const DAY = 86400e3;
 const dm = (iso) => { const d = new Date(iso); return `${d.getUTCDate()}/${d.getUTCMonth() + 1}`; };
@@ -87,7 +88,18 @@ export function contextItems({ match, analysis: a, af = null, leagueName = (x) =
   return items;
 }
 
-export function contextHtml(items) {
+/**
+ * Contesto come elenco di tab TUTTE CHIUSE: la testata mostra titolo e un segnale (punto ambra se può spostare il pronostico), il testo si apre al tocco.
+ * `id` = prefisso stabile (es. «cx:<partita>») e `isOpen(id)` = stato di apertura tenuto dall'app, così un ridisegno non richiude ciò che hai aperto.
+ */
+export function contextHtml(items, { id = "cx", isOpen = () => false } = {}) {
   if (!items.length) return "";
-  return `<h4>Contesto della partita <small>cosa sta attorno al pronostico e cosa il motore non vede</small></h4><ol class="ctx-list">${items.map((x) => `<li class="${x.tone ?? ""}"><b>${esc(x.title)}</b><p>${x.text}</p><span class="ctx-flag ${x.used === "sì" ? "on" : x.used === "no" ? "off" : "mid"}">Nel motore: ${esc(x.used)}</span></li>`).join("")}</ol>`;
+  const flag = (x) => `<span class="ctx-flag ${x.used === "sì" ? "on" : x.used === "no" ? "off" : "mid"}">Nel motore: ${esc(x.used)}</span>`;
+  const list = items.map((x, i) => {
+    const key = `${id}:${i}`;
+    return accordionHtml({ id: key, open: isOpen(key), cls: `dacc${x.tone === "warn" ? " warn" : ""}`, headCls: "dacc-head",
+      head: `<span class="dacc-t">${x.tone === "warn" ? `<i class="dacc-dot" aria-label="Da tenere d'occhio"></i>` : ""}<b>${esc(x.title)}</b></span>`,
+      body: `<div class="dacc-body"><p>${x.text}</p>${flag(x)}</div>` });
+  }).join("");
+  return `<h4>Contesto della partita <small>cosa sta attorno al pronostico e cosa il motore non vede</small></h4><div class="ctx-list">${list}</div>`;
 }

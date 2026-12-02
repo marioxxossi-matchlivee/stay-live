@@ -62,21 +62,21 @@ export function startAutoSync() {
   setInterval(tick, 60e3);
 }
 
-/** Pulsanti nelle Impostazioni (#notify-toggle, #notify-state, #notify-night, #night-state). */
+/** Interruttori (switch) nelle Impostazioni: #notify-toggle, #notify-state, #notify-night, #night-state. */
 export function initNotifyUi() {
-  const btn = document.getElementById("notify-toggle"), st = document.getElementById("notify-state");
-  if (!btn) return;
+  const sw = document.getElementById("notify-toggle"), st = document.getElementById("notify-state");
+  if (!sw) return;
   const paint = (msg = "") => {
-    if (!supported()) { btn.disabled = true; btn.textContent = "Non disponibile"; if (st) st.textContent = "Il browser non supporta le notifiche (su iPhone installa l'app dalla schermata Home)."; return; }
-    btn.textContent = enabled() ? "Disattiva" : "Attiva";
+    if (!supported()) { sw.checked = false; sw.disabled = true; if (st) st.textContent = "Il browser non supporta le notifiche (su iPhone installa l'app dalla schermata Home)."; return; }
+    sw.checked = enabled();
     if (st) st.textContent = msg || (enabled() ? "Attive: ti avviso se cambia il pronostico di una partita salvata nelle Giocate." : "Disattivate.");
   };
   const nb = document.getElementById("notify-night"), ns = document.getElementById("night-state");
-  const paintNight = () => { if (!nb) return; nb.disabled = !enabled(); nb.textContent = nightEnabled() ? "Disattiva" : "Attiva"; if (ns) ns.textContent = nightEnabled() ? "Attive: ricevi avvisi anche tra le 23:00 e le 07:00." : "Disattivate: di notte non ti disturbo, avviso dopo le 07:00."; };
-  nb?.addEventListener("click", async () => { try { if (nightEnabled()) localStorage.removeItem(NIGHT_KEY); else localStorage.setItem(NIGHT_KEY, "1"); await syncNow(true); } catch { /* si riprova al prossimo giro */ } paintNight(); });
-  btn.addEventListener("click", async () => {
-    btn.disabled = true;
-    try { if (enabled()) await disable(); else await enable(); paint(); } catch (e) { paint(e.message); } finally { btn.disabled = false; paintNight(); }
+  const paintNight = () => { if (!nb) return; nb.disabled = !enabled(); nb.checked = nightEnabled(); if (ns) ns.textContent = nightEnabled() ? "Attive: ricevi avvisi anche tra le 23:00 e le 07:00." : "Disattivate: di notte non ti disturbo, avviso dopo le 07:00."; };
+  nb?.addEventListener("change", async () => { try { if (nb.checked) localStorage.setItem(NIGHT_KEY, "1"); else localStorage.removeItem(NIGHT_KEY); await syncNow(true); } catch { /* si riprova al prossimo giro */ } paintNight(); });
+  sw.addEventListener("change", async () => {
+    sw.disabled = true;
+    try { if (enabled()) await disable(); else await enable(); paint(); } catch (e) { paint(e.message); } finally { sw.disabled = !supported(); paintNight(); }
   });
   paint(); paintNight();
 }

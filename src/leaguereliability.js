@@ -6,7 +6,7 @@
 import { wilson } from "./efficiency.js";
 
 export const LR_MARKETS = [["dc", "Doppia chance"], ["1x2", "1X2"], ["ou15", "Over/Under 1,5"], ["ou25", "Over/Under 2,5"], ["ou35", "Over/Under 3,5"], ["gg", "Gol/NoGol"]];
-const MIN_SHOWN = 10, MIN_SOLID = 30, TOP = 10;
+const MIN_SHOWN = 10, MIN_SOLID = 30;
 
 export function leagueRows(rows, market) {
   return (rows ?? []).filter((r) => r.market === market && r.n >= MIN_SHOWN).map((r) => {
@@ -15,20 +15,48 @@ export function leagueRows(rows, market) {
   }).sort((a, b) => b.ci.lo - a.ci.lo || b.n - a.n);
 }
 
-export function leagueReliabilityHtml({ rows, market, error }, { esc, pct, leagueName }) {
-  const head = `<h3>Campionati e mercati</h3>`;
-  if (error) return `<section class="ef-card">${head}<p class="ef-empty">Non disponibile: ${esc(error)}</p></section>`;
-  if (!rows) return `<section class="ef-card">${head}<p class="ef-empty">Calcolo in corso…</p></section>`;
-  const tabs = LR_MARKETS.map(([k, l]) => `<button type="button" class="lr-tab" data-lr-market="${k}" aria-pressed="${k === market}">${esc(l)}</button>`).join("");
-  const list = leagueRows(rows, market), total = (rows ?? []).filter((r) => r.market === market);
-  const item = (r) => `<li><span class="ef-name">${esc(leagueName(r.league))}${r.n < MIN_SOLID ? ` <small class="ef-ci" title="Pochi casi: poco affidabile">⚠</small>` : ""}</span><span class="ef-bar" role="img" aria-label="${esc(pct(r.rate))}"><i style="width:${Math.round(r.rate * 100)}%"></i></span><span class="ef-val"><b>${esc(pct(r.rate))}</b><small>${r.won}/${r.n}${r.rateQ != null && r.n_q !== r.n ? ` · quota ≥ 1,20: ${esc(pct(r.rateQ))} su ${r.n_q}` : ""}</small></span></li>`;
+const RING = 2 * Math.PI * 40;
+const VIS = 5, BAND = 0.04;            // elenco corto: 5 campionati; ±4 punti dalla media = sopra/sotto
+const delta = (d) => (Math.abs(d) < 0.005 ? "in media" : `${d >= 0 ? "+" : "−"}${Math.round(Math.abs(d) * 100)} pt`);
+
+/**
+ * Scheda «Campionati e mercati», pensata per leggersi a colpo d'occhio:
+ * un anello con la media di tutti i campionati, poi per ogni campionato una barra con la tacca della media, il numero grande e lo scarto in punti.
+ * Colore = scarto dalla media del mercato (±4 punti, solo con almeno 30 partite): verde sopra, blu in linea, ambra sotto.
+ * `more` = elenco completo aperto. Pochi casi (< 30) = barra tratteggiata e avviso.
+ */
+export function leagueReliabilityHtml({ rows, market, error, more = false }, { esc, pct, leagueName }) {
+  const head = `<div class="lrv-head"><h3>Campionati e mercati</h3><p>Quante volte l'esito più probabile è uscito</p></div>`;
+  if (error) return `<section class="ef-card lrv">${head}<p class="ef-empty">Non disponibile: ${esc(error)}</p></section>`;
+  if (!rows) return `<section class="ef-card lrv">${head}<div class="lrv-skel" aria-hidden="true"><i></i><i></i><i></i></div></section>`;
+  const tabs = LR_MARKETS.map(([k, l]) => `<button type="button" class="lrv-tab" data-lr-market="${k}" aria-pressed="${k === market}">${esc(l)}</button>`).join("");
+  const list = leagueRows(rows, market), total = rows.filter((r) => r.market === market);
   const sum = total.reduce((t, r) => ({ n: t.n + r.n, won: t.won + r.won }), { n: 0, won: 0 });
-  const body = list.length
-    ? `<ul class="ef-list">${list.slice(0, TOP).map(item).join("")}</ul>${list.length > TOP ? `<details class="lr-more"><summary>Altri ${list.length - TOP} campionati</summary><ul class="ef-list">${list.slice(TOP).map(item).join("")}</ul></details>` : ""}`
-    : `<p class="ef-empty">Ancora nessun campionato con almeno ${MIN_SHOWN} partite per questo mercato.</p>`;
-  return `<section class="ef-card lr-card">${head}<div class="lr-tabs" role="group" aria-label="Mercato">${tabs}</div>
-    ${sum.n ? `<p class="ef-line">Tutti i campionati: <b>${esc(pct(sum.won / sum.n))}</b> (${sum.won}/${sum.n})</p>` : ""}${body}
-    <p class="ef-foot">Esito più probabile di ogni mercato, registrato prima della partita. In ordine di affidabilità (limite inferiore dell'intervallo al 95%). ⚠ = meno di ${MIN_SOLID} partite: differenze di pochi punti sono rumore. Gli esiti con quota bassa escono spesso ma rendono poco.</p></section>`;
+  const avg = sum.n ? sum.won / sum.n : null;
+  const tier = (r) => (avg == null || r.n < MIN_SOLID ? "mid" : r.rate >= avg + BAND ? "up" : r.rate <= avg - BAND ? "down" : "mid");
+  const row = (r, k, rank) => {
+    const d = avg == null ? 0 : r.rate - avg, few = r.n < MIN_SOLID;
+    return `<li class="lrv-row ${tier(r)}${few ? " few" : ""}" style="--i:${Math.min(k, 9)}">
+      <span class="lrv-rank${rank && rank <= 3 ? ` r${rank}` : ""}">${rank ?? "·"}</span>
+      <span class="lrv-main"><span class="lrv-name">${esc(leagueName(r.league))}${few ? `<em class="lrv-few" title="Meno di ${MIN_SOLID} partite: differenze di pochi punti sono rumore">pochi casi</em>` : ""}</span>
+        <span class="lrv-track" role="img" aria-label="${esc(pct(r.rate))}"><i class="lrv-fill" style="--w:${(r.rate * 100).toFixed(1)}%"></i>${avg != null ? `<i class="lrv-avg" style="--a:${(avg * 100).toFixed(1)}%"></i>` : ""}</span>
+        <span class="lrv-sub">${r.won}/${r.n}${r.rateQ != null && r.n_q !== r.n ? ` · quota ≥ 1,20: ${esc(pct(r.rateQ))} su ${r.n_q}` : ""}</span></span>
+      <span class="lrv-val"><b>${esc(pct(r.rate))}</b>${avg != null ? `<em class="lrv-d">${delta(d)}</em>` : ""}</span></li>`;
+  };
+  if (!list.length) return `<section class="ef-card lrv">${head}<div class="lrv-tabs" role="group" aria-label="Mercato">${tabs}</div><p class="ef-empty">Ancora nessun campionato con almeno ${MIN_SHOWN} partite per questo mercato.</p></section>`;
+  const top = list.slice(0, VIS), rest = list.slice(VIS);
+  const solid = list.filter((r) => r.n >= MIN_SOLID), weak = solid.length > VIS + 2 ? [...solid].sort((a, b) => a.rate - b.rate).slice(0, 3).filter((r) => tier(r) === "down" && !top.includes(r)) : [];
+  const best = solid[0] ?? top[0], low = weak[0];
+  const hero = `<div class="lrv-hero"><div class="lrv-ring" style="--c:${RING.toFixed(1)};--v:${((avg ?? 0) * RING).toFixed(1)}"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="bg" cx="50" cy="50" r="40"/><circle class="fg" cx="50" cy="50" r="40"/></svg><b>${esc(pct(avg))}</b></div>
+    <div class="lrv-hero-t"><b>Media di tutti i campionati</b><span>${sum.won} esiti su ${sum.n} partite</span>
+    <span class="lrv-chips">${best ? `<em class="up">Migliore · ${esc(leagueName(best.league))}</em>` : ""}${low ? `<em class="down">Più debole · ${esc(leagueName(low.league))}</em>` : ""}</span></div></div>`;
+  const group = (title, items, ranked) => `<h4 class="lrv-h">${title}</h4><ol class="lrv-list">${items.map((r, k) => row(r, k, ranked ? k + 1 : null)).join("")}</ol>`;
+  const legend = `<p class="lrv-leg"><i class="up"></i>sopra la media<i class="mid"></i>in linea<i class="down"></i>sotto · la tacca è la media (±4 pt)</p>`;
+  return `<section class="ef-card lrv">${head}<div class="lrv-tabs" role="group" aria-label="Mercato">${tabs}</div>${hero}${legend}
+    ${group("Più affidabili", top, true)}
+    ${weak.length ? group("Da tenere d'occhio", weak, false) : ""}
+    ${rest.length ? `<button class="lrv-more" type="button" data-lr-more aria-expanded="${more}">${more ? "Nascondi" : `Mostra gli altri ${rest.length} campionati`}</button>${more ? `<ol class="lrv-list">${rest.map((r, k) => row(r, k, VIS + k + 1)).join("")}</ol>` : ""}` : ""}
+  </section>`;
 }
 
 /**
@@ -36,9 +64,9 @@ export function leagueReliabilityHtml({ rows, market, error }, { esc, pct, leagu
  * `deps` = { esc, pct, leagueName }.
  */
 export function mountLeagueReliability(host, deps) {
-  const st = { rows: null, market: "dc", error: null, at: 0 };
+  const st = { rows: null, market: "dc", error: null, at: 0, more: false };
   const paint = () => { host.innerHTML = leagueReliabilityHtml(st, deps); };
-  host.addEventListener("click", (e) => { const b = e.target instanceof Element ? e.target.closest("[data-lr-market]") : null; if (b) { st.market = b.dataset.lrMarket; paint(); } });
+  host.addEventListener("click", (e) => { const t = e.target instanceof Element ? e.target : null; const b = t?.closest("[data-lr-market]"); if (b) { st.market = b.dataset.lrMarket; st.more = false; paint(); return; } if (t?.closest("[data-lr-more]")) { st.more = !st.more; paint(); } });
   async function reload() {
     if (st.rows && Date.now() - st.at < 5 * 60e3) return;
     try {
