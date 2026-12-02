@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#f3f6fc" />
     <meta name="color-scheme" content="light" />
-    <meta name="description" content="Stay Live: probabilità, BET o EVITA e preview di giornata per calcio e tennis." />
+    <meta name="description" content="Stay Live: probabilità, pronostici e analisi di giornata per calcio e tennis." />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png" />
@@ -45,23 +45,11 @@
           <p id="summary" class="summary" aria-live="polite">Caricamento…</p>
         </section>
         <div id="banner" class="banner" role="status" hidden></div>
-        <div class="seg" id="mode-seg" role="group" aria-label="Filtro partite" style="--segn:2;--i:0">
-          <button type="button" data-seg="all" aria-pressed="true">Tutte</button>
-          <button type="button" data-seg="bet" aria-pressed="false">Solo BET</button>
-        </div>
         <div class="days" id="day-strip" aria-label="Giornata"></div>
         <div class="searchbar" id="searchbar" role="search"></div>
         <div class="daybar"><button class="chip-btn save-day" id="save-day" type="button" hidden></button><button class="chip-btn complete-data" id="complete-data" type="button" hidden>Completa i dati</button></div>
         <div class="listbar">
           <button class="chip-btn lg-toggle" id="nav-toggle" type="button" aria-expanded="false" aria-controls="league-nav"></button>
-          <div class="menu-wrap">
-            <button class="chip-btn" id="sel-more" type="button" aria-haspopup="menu" aria-expanded="false">Seleziona</button>
-            <div class="menu" id="sel-menu" role="menu" hidden>
-              <button type="button" role="menuitem" id="select-day">Tutte le partite</button>
-              <button type="button" role="menuitem" id="select-bets">I BET</button>
-              <button type="button" role="menuitem" id="sel-none">Nessuna</button>
-            </div>
-          </div>
         </div>
         <nav class="league-nav" id="league-nav" aria-label="Campionati per nazione" hidden></nav>
         <div id="list" class="list"></div>
@@ -92,15 +80,10 @@
         </div>
         <div class="set-group">
           <h2>Notifiche</h2>
-          <div class="set-row"><span><b>Cambio di pronostico</b><small id="notify-state">—</small></span>
-            <button id="notify-toggle" class="link" type="button">Attiva</button></div>
-          <div class="set-row"><span><b>Notifiche notturne</b><small id="night-state">—</small></span>
-            <button id="notify-night" class="link" type="button" disabled>Attiva</button></div>
-        </div>
-        <div class="set-group">
-          <h2>Analisi</h2>
-          <label class="set-row"><span><b>Storico delle squadre</b><small>Quante ultime partite usa il calcolo</small></span>
-            <select id="history-count"><option value="5">5 gare</option><option value="8">8 gare</option><option value="10">10 gare</option><option value="24" selected>24 gare</option></select></label>
+          <label class="set-row sw-row"><span><b>Cambio di pronostico</b><small id="notify-state">—</small></span>
+            <input id="notify-toggle" class="sw" type="checkbox" role="switch" aria-label="Notifiche sul cambio di pronostico" /><span class="sw-ui" aria-hidden="true"></span></label>
+          <label class="set-row sw-row"><span><b>Notifiche notturne</b><small id="night-state">—</small></span>
+            <input id="notify-night" class="sw" type="checkbox" role="switch" aria-label="Notifiche notturne" disabled /><span class="sw-ui" aria-hidden="true"></span></label>
         </div>
         <div class="set-group">
           <h2>Dati</h2>
@@ -117,10 +100,15 @@
     </main>
 
     <div class="selbar" id="selbar" hidden>
-      <span id="sel-count">0 partite</span>
-      <button class="icon-btn small" id="sel-clear" type="button" aria-label="Svuota la selezione"><svg class="ic ic-close" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"><path d="M205.66 194.34a8 8 0 0 1-11.32 11.32L128 139.31 61.66 205.66a8 8 0 0 1-11.32-11.32L116.69 128 50.34 61.66A8 8 0 0 1 61.66 50.34L128 116.69l66.34-66.35a8 8 0 0 1 11.32 11.32L139.31 128Z"/></svg></button>
-      <button class="primary" id="make-preview" type="button">Anteprima</button>
+      <span id="sel-count">0 giocate</span>
+      <button class="ghost" id="sel-all" type="button">Tutte</button>
+      <button class="icon-btn small" id="sel-clear" type="button" aria-label="Esci dalla selezione"><svg class="ic ic-close" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"><path d="M205.66 194.34a8 8 0 0 1-11.32 11.32L128 139.31 61.66 205.66a8 8 0 0 1-11.32-11.32L116.69 128 50.34 61.66A8 8 0 0 1 61.66 50.34L128 116.69l66.34-66.35a8 8 0 0 1 11.32 11.32L139.31 128Z"/></svg></button>
+      <button class="primary" id="make-pdf" type="button" disabled>Crea PDF</button>
     </div>
+
+    <!-- Statistiche delle giocate salvate: pulsante tondo + cassetto che si apre in modo radiale -->
+    <div class="sdr" id="stats-drawer" role="dialog" aria-label="Statistiche delle giocate salvate" hidden inert><div class="sdr-body" id="sd-body"></div></div>
+    <button class="stats-fab" id="stats-fab" type="button" aria-label="Apri le statistiche" aria-expanded="false" hidden><span class="sf-ic sf-chart"><svg class="ic" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"><path d="M224 200h-8V40a8 8 0 0 0-8-8H152a8 8 0 0 0-8 8V80H96a8 8 0 0 0-8 8v40H48a8 8 0 0 0-8 8v64H32a8 8 0 0 0 0 16H224a8 8 0 0 0 0-16ZM160 48h40V200H160ZM104 96h40V200H104ZM56 144H88v56H56Z"/></svg></span><span class="sf-ic sf-x"><svg class="ic" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"><path d="M205.66 194.34a8 8 0 0 1-11.32 11.32L128 139.31 61.66 205.66a8 8 0 0 1-11.32-11.32L116.69 128 50.34 61.66A8 8 0 0 1 61.66 50.34L128 116.69l66.34-66.35a8 8 0 0 1 11.32 11.32L139.31 128Z"/></svg></span></button>
 
     <nav class="tabbar sl-nav" aria-label="Navigazione">
       <span class="sl-nav-ind" aria-hidden="true"></span>
@@ -131,7 +119,6 @@
     </nav>
 
     <dialog id="detail" aria-label="Dettaglio partita"><span class="grab" aria-hidden="true"></span><button class="close" data-close aria-label="Chiudi"><svg class="ic ic-close" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"><path d="M205.66 194.34a8 8 0 0 1-11.32 11.32L128 139.31 61.66 205.66a8 8 0 0 1-11.32-11.32L116.69 128 50.34 61.66A8 8 0 0 1 61.66 50.34L128 116.69l66.34-66.35a8 8 0 0 1 11.32 11.32L139.31 128Z"/></svg></button><div id="detail-body"></div></dialog>
-    <dialog id="preview" aria-label="Preview giornata"><span class="grab" aria-hidden="true"></span><button class="close" data-close aria-label="Chiudi"><svg class="ic ic-close" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"><path d="M205.66 194.34a8 8 0 0 1-11.32 11.32L128 139.31 61.66 205.66a8 8 0 0 1-11.32-11.32L116.69 128 50.34 61.66A8 8 0 0 1 61.66 50.34L128 116.69l66.34-66.35a8 8 0 0 1 11.32 11.32L139.31 128Z"/></svg></button><div id="preview-body"></div></dialog>
     <script type="module" src="/src/main.js"></script>
     <script type="module" src="/src/sport.js"></script>
   </body>
