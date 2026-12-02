@@ -317,7 +317,7 @@ function render() {
   const listEl = $("#list");
   if (animateNext) { listEl.classList.add("anim"); animateNext = false; clearTimeout(animTimer); animTimer = setTimeout(() => listEl.classList.remove("anim"), 700); } else listEl.classList.remove("anim");   // un ridisegno senza cambio di filtro non rilancia l'ingresso delle righe
   listEl.innerHTML = state.loading && !state.matches.length ? Array.from({ length: 4 }, () => `<div class="row skel" aria-hidden="true"><i></i><i></i><i></i></div>`).join("")
-    : list.length ? list.map((m, k) => rowHtml(m, k)).join("")
+    : list.length ? (state.onlyNew ? `<div class="np-bar"><span>${list.length === 1 ? "1 pronostico nuovo" : `${list.length} pronostici nuovi`}</span><button class="link" type="button" data-np-clear>Segna come visti</button></div>` : "") + list.map((m, k) => rowHtml(m, k)).join("")
     : `<div class="empty">${state.loading ? "Carico i dati…" : state.error ? "" : state.q.trim() ? `Nessuna partita trovata per «${esc(state.q.trim())}».` : state.onlyBet ? "Nessun BET in questa giornata con i filtri scelti." : "Nessuna partita per questa selezione."}</div>`;
   $("#refresh").disabled = state.loading;
   $("#refresh").classList.toggle("spin", state.loading || Boolean(state.syncing));
@@ -1023,6 +1023,7 @@ document.addEventListener("click", (e) => {
   if (t.closest("#nav-toggle")) { state.navOpen = !state.navOpen; render(); }
   if (!t.closest(".menu-wrap")) closeSelMenu();
   const day = t.closest("[data-day]"); if (day) { state.day = day.dataset.day; state.onlyNew = false; animateNext = true; render(); }
+  if (t.closest("[data-np-clear]")) { np = { ...np, fresh: {} }; saveNewPicks(np); state.onlyNew = false; animateNext = true; render(); showToast("Pronostici segnati come visti"); }
   if (t.closest("[data-np-filter]")) { state.onlyNew = !state.onlyNew; animateNext = true; render(); }
   const sw = t.closest("[data-np-switch]");
   if (sw) {
