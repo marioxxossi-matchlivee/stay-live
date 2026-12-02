@@ -42,3 +42,20 @@ test("aggiornamento manuale: errore di GitHub riportato senza esporre il token",
     assert.equal(r.status, 502); assert.match(b.error, /401/); assert.ok(!JSON.stringify(b).includes("ghp_secret"));
   });
 });
+
+test("apertura dell'app: ?mode=today avvia il recupero leggero (senza forzare), con il suo limite di 20 minuti separato dal pulsante manuale", async () => {
+  const store = new Map(); const gh = [];
+  const handler = async (url, opts = {}) => {
+    const u = String(url);
+    if (u.startsWith("https://api.github.com/")) { gh.push({ u, body: JSON.parse(opts.body) }); return new Response(null, { status: 204 }); }
+    if ((opts.method ?? "GET") === "GET") { const id = new URL(u).searchParams.get("id")?.replace("eq.", ""); return new Response(JSON.stringify(store.has(id) ? [{ built_at: store.get(id) }] : []), { headers: { "content-type": "application/json" } }); }
+    const row = JSON.parse(opts.body)[0]; store.set(row.id, row.built_at); return new Response("[]", { status: 201 });
+  };
+  const call = (mode) => onRequest({ request: new Request(`https://app.test/api/refresh?mode=${mode}`, { method: "POST" }), env: base });
+  await withFetch(handler, async () => {
+    const r1 = await call("today"); assert.equal(r1.status, 202);
+    assert.match(gh[0].u, /workflows\/recupero-aggiornamento\.yml\/dispatches/); assert.deepEqual(gh[0].body, { ref: "main" });
+    assert.equal((await call("today")).status, 429, "seconda apertura ravvicinata: GitHub non viene richiamato"); assert.equal(gh.length, 1);
+    assert.equal((await call("complete")).status, 202, "il pulsante «Completa i dati» ha un limite proprio"); assert.deepEqual(gh[1].body, { ref: "main", inputs: { completa: "true" } });
+  });
+});
