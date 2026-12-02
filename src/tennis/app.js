@@ -23,7 +23,7 @@ import { mountLearning } from "../learning/mount.js";
 import { absorbTResults, addTPlay, evaluateT, loadTPlays, playFromMatch, removeTPlay, saveTPlays, tSignature } from "./plays.js";
 
 const CACHE_KEY = "sl-tennis-board-v2";
-const STALE_MS = 75 * 60e3;   // la snapshot si rinnova ogni 15–30 minuti
+const STALE_MS = 150 * 60e3;   // la snapshot si rinnova ogni 30–60 minuti (con qualche ritardo possibile dei giri programmati di GitHub)
 const REFRESH_MS = 5 * 60e3;
 const TABS = ["matches", "strategy", "plays", "reliability", "settings"];
 const isOpen = (m) => m.status === "scheduled" || m.status === "live";
