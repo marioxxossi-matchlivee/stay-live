@@ -1,18 +1,19 @@
 name: Tennis — sincronizzazione
 
 # Un solo workflow coordinato per tutto il tennis (SportsAPI365 Direct → Supabase → modello → snapshot → app). Il calcio non è coinvolto.
-#   ogni 15 minuti   live      feed delle partite in corso (1 richiesta) + ricostruzione della snapshot
-#   ogni 30 minuti   refresh   programma ATP/WTA, risultati di oggi e ieri, pronostici, quote ed EV, snapshot
+#   ogni 30 minuti   live      (dalle 07 alle 22 ora italiana) feed delle partite in corso (1 richiesta) + ricostruzione della snapshot
+#   ogni ora         refresh   programma ATP/WTA, risultati di oggi e ieri, pronostici, quote ed EV, snapshot
 #   due volte al dì  static    ranking, tornei, statistiche dei giocatori in programma, backtest cronologico
 #   a mano           backfill  storico dei risultati degli ultimi N giorni (da lanciare una volta, poi basta il refresh)
-# Consumo stimato: ~96 + ~1.000 + ~300 richieste al giorno su 200.000 al mese (6.600 al giorno circa): ampiamente nei limiti.
+# Esecuzioni al giorno: ~32 live + 24 refresh + 2 static (prima ~96 + 48 + 2): meno minuti di GitHub Actions, che nel piano gratuito sono 2.000 al mese.
+# Consumo stimato (richieste al provider): ~32 + ~600 + ~300 richieste al giorno su 200.000 al mese (6.600 al giorno circa): ampiamente nei limiti.
 # Anti-sovrapposizione: gruppo di concorrenza per modalità + blocco a scadenza su Supabase (tennis_acquire_lock).
 #
 # Secrets del repository: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, TENNIS_API_KEY   (facoltativo: TENNIS_API_BASE)
 on:
   schedule:
-    - cron: "*/15 * * * *"
-    - cron: "20,50 * * * *"
+    - cron: "5,35 6-21 * * *"
+    - cron: "20 * * * *"
     - cron: "35 3 * * *"
     - cron: "35 15 * * *"
   workflow_dispatch:
@@ -51,8 +52,8 @@ jobs:
         run: |
           if [ -n "${{ github.event.inputs.mode }}" ]; then M="${{ github.event.inputs.mode }}";
           else case "${{ github.event.schedule }}" in
-            "*/15 * * * *") M=live;;
-            "20,50 * * * *") M=refresh;;
+            "5,35 6-21 * * *") M=live;;
+            "20 * * * *") M=refresh;;
             "35 3 * * *"|"35 15 * * *") M=static;;
             *) M=refresh;;
           esac; fi

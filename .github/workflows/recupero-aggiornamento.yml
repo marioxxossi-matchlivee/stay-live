@@ -1,13 +1,13 @@
 name: Recupero aggiornamento
 
-# Ogni ora riprende SOLO le operazioni rimaste incomplete da un aggiornamento parziale (tabella refresh_tasks):
+# Ogni 2 ore (e, a richiesta, all'apertura dell'app) riprende SOLO le operazioni rimaste incomplete da un aggiornamento parziale (tabella refresh_tasks):
 # non ripete ciò che è già completo (la cache su Supabase evita richieste duplicate) e non chiama API-Football se non c'è nulla da fare
 # oppure se i crediti giornalieri sono sotto la riserva. Quando tutto è completo l'esito torna "riuscito" nell'app.
-# Attenzione ai minuti di GitHub Actions (repository privato: 2.000/mese nel piano gratuito): se non ti bastano, cambia il cron in "0 * * * *" (ogni ora).
+# Attenzione ai minuti di GitHub Actions (repository privato: 2.000/mese nel piano gratuito): se non ti bastano, questo giro è già ridotto a ogni 2 ore; l'app lo avvia da sola solo quando i dati di oggi sono vecchi.
 # Secrets: gli stessi di "Aggiornamento completo".
 on:
   schedule:
-    - cron: "40 * * * *"
+    - cron: "40 */2 * * *"
   workflow_dispatch:
     inputs:
       completa:

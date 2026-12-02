@@ -1,11 +1,11 @@
 name: Notifiche cambio pronostico
 
-# Ogni 15 minuti chiede alla edge function pick-change-notify di confrontare le giocate salvate con i pronostici attuali e di avvisare se sono cambiati.
+# Ogni ora (dalle 07 alle 23 ora italiana, di notte le notifiche sono comunque spente) chiede alla edge function pick-change-notify di confrontare le giocate salvate con i pronostici attuali e di avvisare se sono cambiati.
 # Solo lettura sul database dal punto di vista di questo workflow: la scrittura (baseline e registro notifiche) la fa la edge function.
 # Secrets: SUPABASE_URL, NOTIFY_SECRET (lo stesso impostato nella edge function).
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "25 6-22 * * *"
   workflow_dispatch:
 
 permissions:
