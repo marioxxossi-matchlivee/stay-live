@@ -8,7 +8,7 @@ import {
  * GET|POST /api/sync?league=seriea
  * Le partite arrivano solo da API-Football (una richiesta per campionato e stagione).
  * Pubblico ma "a prova di abuso": non chiama il provider se i dati sono ancora freschi
- * (15 min con partite in corso, 6 ore altrimenti). Con header x-sync-secret + force=1 si forza.
+ * (15 min con partite in corso o con giocate salvate in attesa di risultato (pending=1), 6 ore altrimenti). Con header x-sync-secret + force=1 si forza.
  */
 export async function onRequest({ request, env }) {
   const url = new URL(request.url);
@@ -27,7 +27,10 @@ export async function onRequest({ request, env }) {
       select: "league,status,kickoff_at", league: `eq.${league}`, status: "neq.final",
       and: `(kickoff_at.gte.${from},kickoff_at.lte.${new Date(now + 10 * 60e3).toISOString()})`, limit: 5,
     });
-    if (!force && !syncDue(state, isActiveLeague(recent, league, now), now)) {
+    // pending=1: l'app ha giocate salvate di questo campionato senza risultato; si controlla ogni 15 minuti (non ogni 6 ore) finché restano aperte.
+    // Costo: una richiesta per campionato; il Budget Manager resta il tetto dei crediti giornalieri.
+    const wanted = url.searchParams.get("pending") === "1";
+    if (!force && !syncDue(state, wanted || isActiveLeague(recent, league, now), now)) {
       return json({ ok: true, skipped: true, league, syncedAt: state?.synced_at ?? null });
     }
     await supabaseUpsert(env, "sync_state", [{ league, attempted_at: new Date(now).toISOString(), last_error: state?.last_error ?? null, synced_at: state?.synced_at ?? null, matches_count: state?.matches_count ?? 0 }], "league");
