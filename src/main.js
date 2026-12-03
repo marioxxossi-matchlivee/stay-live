@@ -696,14 +696,23 @@ function deletePlay(id) {
 const lrState = { rows: null, market: "dc", error: null, at: 0, more: false };
 /** «Campionati e mercati» vive nel cassetto statistiche: si ridisegna quando arrivano i dati o si cambia mercato. */
 function composeReliability() { if (statsFab.isOpen()) renderStatsDrawer(); }
+/** Cambio mercato / «mostra altri»: si ridisegna SOLO la scheda dei campionati (niente animazioni che ripartono, scorrimento e chip del mercato al loro posto). */
+function renderLeagueOnly() {
+  const body = $("#sd-body"), old = body?.querySelector(".lrv");
+  if (!old) return renderStatsDrawer();
+  const sl = old.querySelector(".lrv-tabs")?.scrollLeft ?? 0, top = body.scrollTop;
+  old.outerHTML = leagueReliabilityHtml({ ...lrState, still: true }, { esc, pct, leagueName, nationOf: leagueNation });
+  const tabs = body.querySelector(".lrv-tabs"); if (tabs) tabs.scrollLeft = sl;
+  body.scrollTop = top;
+}
 async function loadLeagueReliability() {
   if (lrState.rows && Date.now() - lrState.at < 5 * 60e3) return;
   try { lrState.rows = (await getJson("/api/reliability-leagues")).rows ?? []; lrState.error = null; lrState.at = Date.now(); } catch (e) { lrState.error = e.message; }
   composeReliability();
 }
 document.addEventListener("click", (e) => {
-  const b = e.target.closest("#stats-drawer [data-lr-market]"); if (b) { lrState.market = b.dataset.lrMarket; lrState.more = false; composeReliability(); }
-  if (e.target.closest("#stats-drawer [data-lr-more]")) { lrState.more = !lrState.more; composeReliability(); }
+  const b = e.target.closest("#stats-drawer [data-lr-market]"); if (b) { lrState.market = b.dataset.lrMarket; lrState.more = false; renderLeagueOnly(); }
+  if (e.target.closest("#stats-drawer [data-lr-more]")) { lrState.more = !lrState.more; renderLeagueOnly(); }
 });
 let playsBusy = false;
 async function refreshPlays() {
