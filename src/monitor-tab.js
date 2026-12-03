@@ -17,7 +17,7 @@ async function open() {
       const [lr, fmt] = await Promise.all([import("./leaguereliability.js"), import("./format.js")]);
       let lrHost = view.querySelector("#lr-root");
       if (!lrHost) { lrHost = document.createElement("div"); lrHost.id = "lr-root"; view.querySelector("#rel-root").after(lrHost); }
-      lrCtl = lr.mountLeagueReliability(lrHost, { esc: fmt.esc, pct: fmt.pct, leagueName: globalThis.stayLiveLeagueName ?? ((id) => id) });
+      lrCtl = lr.mountLeagueReliability(lrHost, { esc: fmt.esc, pct: fmt.pct, leagueName: globalThis.stayLiveLeagueName ?? ((id) => id), nationOf: globalThis.stayLiveLeagueNation ?? (() => "") });
     } catch (e) { console.error("Affidabilità per campionato non caricata:", e); }
     // CONTINUOUS LEARNING (sola osservazione): sezione autonoma sotto il monitor del calcio; se non carica, il monitor resta com'è.
     try { const learn = await import("./learning/mount.js"); let host = view.querySelector("#cl-root"); if (!host) { host = document.createElement("div"); host.id = "cl-root"; view.append(host); } learn.mountLearning(host, { sport: "football" }); } catch (e) { console.warn("CONTINUOUS LEARNING non caricato:", e); }

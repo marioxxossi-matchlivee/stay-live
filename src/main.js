@@ -17,7 +17,7 @@ import { dqChipHtml, dqDetailHtml, saveDayState } from "./dataquality.js";
 import { absorbCorners, absorbResults, addPlay, evaluate, simulatedNet, loadPlays, pendingCornerIds, pendingMatchIds, playFromItem, savePlays, signature, duplicateMatchIds } from "./plays.js";
 import { cornerHtml } from "./corners.js";
 import { icon, iconFill } from "./icons.js";
-import { accordionHtml, filterRows, groupByDay, playHeadHtml, searchRows, groupByDayLeague } from "./playlist.js";
+import { accordionHtml, filterRows, groupByDay, playHeadHtml, searchRows, groupByDayLeague, splitRows } from "./playlist.js";
 import { showToast } from "./toast.js";
 import { changedPicks, detectNew, dismissNew, freshCount, isFreshPick, loadNewPicks, saveNewPicks } from "./newpicks.js";
 import { enableSheet } from "./sheet.js";
@@ -49,11 +49,17 @@ state.onlyNew = false;         // filtro «Nuovi»: solo i pronostici comparsi d
 let np = loadNewPicks();
 function noteNew({ announce = true } = {}) {
   const r = detectNew(np, state.matches);
-  np = r.state; saveNewPicks(np);
+  np = r.state;
+  const saved = new Set(plays.flatMap((p) => p.legs.map((l) => l.matchId)));          // già nelle giocate: non è «nuova»
+  for (const id of saved) delete np.fresh[id];
+  r.added = r.added.filter((id) => !saved.has(id));
+  saveNewPicks(np);
   if (announce && r.added.length) showToast(r.added.length === 1 ? "1 nuovo pronostico" : `${r.added.length} nuovi pronostici`);
 }
 const leagueName = (id, short = false) => state.leagues.find((l) => l.id === id)?.[short ? "short" : "name"] ?? id;
 globalThis.stayLiveLeagueName = leagueName;      // usato dalla scheda Affidabilità
+const leagueNation = (id) => state.leagues.find((l) => l.id === id)?.nation ?? "";
+globalThis.stayLiveLeagueNation = leagueNation;      // nazione del campionato, mostrata nelle classifiche di affidabilità
 /** Filtro campionato: "all", id campionato oppure "n:<country>" per tutta una nazione. */
 const inScope = (leagueId) => {
   if (state.league === "all") return true;
@@ -126,10 +132,10 @@ async function load({ sync = true, fresh = false } = {}) {
           }
           if (lastError) failures.push(`${data.leagues.find((l) => l.id === id)?.name ?? id}: ${lastError.message}`);
           done += 1;
-          state.banner = `Aggiorno i campionati… ${done}/${total}`; render();
+          state.banner = `Aggiorno i campionati… ${done}/${total}`; state.bannerPct = { text: state.banner, pct: Math.round((done / total) * 100) }; render();
         }
       };
-      state.banner = `Aggiorno i campionati… 0/${total}`; render();
+      state.banner = `Aggiorno i campionati… 0/${total}`; state.bannerPct = { text: state.banner, pct: 0 }; render();
       await Promise.all(Array.from({ length: Math.min(2, total) }, worker));
       data = await getJson("/api/fixtures?fresh=1");     // dopo la sincronizzazione si salta la copia pronta
       applyData(data, null);
@@ -289,11 +295,11 @@ function render() {
   const long = state.day && state.day !== "results" ? dayParts(state.day).long : "";
   const nNew = freshCount(np, state.matches);
   if (state.onlyNew && !nNew) state.onlyNew = false;
-  $("#day-title").textContent = state.onlyNew ? "Nuovi pronostici" : state.day === "results" ? "Ultimi risultati" : long ? long[0].toUpperCase() + long.slice(1) : "Partite";
+  $("#day-title").textContent = state.onlyNew ? "Nuove partite" : state.day === "results" ? "Ultimi risultati" : long ? long[0].toUpperCase() + long.slice(1) : "Partite";
   const n = list.length, one = n === 1;
   $("#summary").innerHTML = (state.loading && !state.matches.length ? `<span class="stat">Caricamento…</span>`
     : state.error ? `<span class="stat">Dati non disponibili</span>`
-    : `<span class="stat"><b>${n}</b> ${one ? "partita" : "partite"}</span>${nNew ? `<button class="stat np-chip" type="button" data-np-filter aria-pressed="${state.onlyNew}" title="${state.onlyNew ? "Torna a tutte le partite" : "Mostra solo i pronostici nuovi"}">${iconFill("lightning")}<b>${nNew}</b> ${nNew === 1 ? "nuovo" : "nuovi"}</button>` : ""}`)
+    : `<span class="stat"><b>${n}</b> ${one ? "partita" : "partite"}</span>${nNew ? `<button class="stat np-chip" type="button" data-np-filter aria-pressed="${state.onlyNew}" title="${state.onlyNew ? "Torna a tutte le partite" : "Mostra solo le partite nuove"}">${iconFill("lightning")}<b>${nNew}</b> ${nNew === 1 ? "nuova" : "nuove"}</button>` : ""}`)
     + (state.cornerNote && !state.loading && !state.error ? `<span class="stat note">${esc(state.cornerNote)}</span>` : "")
     + (state.error ? "" : freshChipHtml());
   renderStatusCard();
@@ -301,11 +307,13 @@ function render() {
   const banner = $("#banner");
   banner.hidden = !(state.error || state.banner);
   banner.className = `banner${state.error ? " error" : ""}`;
-  banner.textContent = state.error ?? state.banner ?? "";
+  const bp = !state.error && state.bannerPct?.text === state.banner ? state.bannerPct.pct : null;       // percentuale legata al testo mostrato
+  banner.classList.toggle("has-pct", bp != null);
+  banner.innerHTML = state.error ? esc(state.error) : bp != null ? `<span class="bn-row"><span class="bn-t">${esc(state.banner)}</span><span class="bn-pct">${bp}%</span></span><i class="bn-bar" aria-hidden="true"><b style="width:${bp}%"></b></i>` : esc(state.banner ?? "");
   const listEl = $("#list");
   if (animateNext) { listEl.classList.add("anim"); animateNext = false; clearTimeout(animTimer); animTimer = setTimeout(() => listEl.classList.remove("anim"), 700); } else listEl.classList.remove("anim");   // un ridisegno senza cambio di filtro non rilancia l'ingresso delle righe
   listEl.innerHTML = state.loading && !state.matches.length ? Array.from({ length: 4 }, () => `<div class="row skel" aria-hidden="true"><i></i><i></i><i></i></div>`).join("")
-    : list.length ? (state.onlyNew ? `<div class="np-bar"><span>${list.length === 1 ? "1 pronostico nuovo" : `${list.length} pronostici nuovi`}</span><button class="link" type="button" data-np-clear>Segna come visti</button></div>` : "") + list.map((m, k) => rowHtml(m, k)).join("")
+    : list.length ? (state.onlyNew ? `<div class="np-bar"><span>${list.length === 1 ? "1 partita nuova" : `${list.length} partite nuove`}</span><button class="link" type="button" data-np-clear>Segna come visti</button></div>` : "") + list.map((m, k) => rowHtml(m, k)).join("")
     : `<div class="empty">${state.loading ? "Carico i dati…" : state.error ? "" : state.q.trim() ? `Nessuna partita trovata per «${esc(state.q.trim())}».` : "Nessuna partita per questa selezione."}</div>`;
   $("#refresh").disabled = state.loading;
   $("#refresh").classList.toggle("spin", state.loading || Boolean(state.syncing));
@@ -522,7 +530,12 @@ let lastReplaced = null;
 function commitPlay(cand) {
   const r = addPlay(plays, cand);
   lastReplaced = r.replaced ?? null;
-  if (r.added) { plays = r.plays; savePlays(plays); }
+  if (r.added) {
+    plays = r.plays; savePlays(plays);
+    // salvata nelle giocate: la partita non è più «nuova» (il contatore si azzera da solo, anche con «Salva tutte»)
+    let any = false; for (const l of cand.legs ?? []) any = dismissNew(np, l.matchId) || any;
+    if (any) { saveNewPicks(np); render(); }
+  }
   updatePlaysBadge();
   return r.added;
 }
@@ -592,7 +605,14 @@ function playListHtml(ev) {
   const dups = duplicateMatchIds(plays);
   const leagueOf = (r) => (r.play.kind === "single" && r.legs[0] ? { key: r.legs[0].league, label: leagueName(r.legs[0].league) } : { key: "multi", label: "Multiple" });
   const item = (r) => { const html = withSel(playItemHtml(r), r); return r.play.kind === "single" && dups.has(r.legs[0]?.matchId) ? html.replace('<span class="pl-end">', '<span class="pl-end"><span class="pl-dup" title="Hai salvato questa partita con due esiti diversi">esito doppio</span>') : html; };
-  return groupByDayLeague(rows, leagueOf).map((g) => `<section class="pl-day"><h3 class="grp">${esc(g.label)}</h3>${g.leagues.map((l) => `<h4 class="pl-lg">${esc(l.label)}<small>${l.rows.length}</small></h4>${l.rows.map(item).join("")}`).join("")}</section>`).join("");
+  const day = (g) => `<section class="pl-day"><h3 class="grp">${esc(g.label)}</h3>${g.leagues.map((l) => `<h4 class="pl-lg">${esc(l.label)}<small>${l.rows.length}</small></h4>${l.rows.map(item).join("")}`).join("")}</section>`;
+  const { soon, late, done } = splitRows(rows);
+  const sec = (title, n, cls = "") => `<h2 class="pl-sec${cls}">${title}<small>${n}</small></h2>`;
+  const out = [];
+  if (soon.length) out.push(sec("In attesa · dalla più vicina", soon.length), ...groupByDayLeague(soon, leagueOf, undefined, { asc: true }).map(day));
+  if (late.length) out.push(sec("Rinviate o senza risultato", late.length, " warn"), `<p class="pl-secnote">Rinviata = il provider non ha ancora una nuova data. Da aggiornare = iniziata da più di 3 ore, il risultato non è ancora arrivato: si riprova da soli.</p>`, ...groupByDayLeague(late, leagueOf).map(day));
+  if (done.length) { if (soon.length || late.length) out.push(sec("Concluse", done.length)); out.push(...groupByDayLeague(done, leagueOf).map(day)); }
+  return out.join("");
 }
 const anyPlayOpen = () => [...openAcc].some((k) => k.startsWith("p:"));
 function renderPlays(note = "") {
@@ -615,7 +635,7 @@ function renderPlays(note = "") {
 function renderStatsDrawer() {
   const body = $("#sd-body"); if (!body) return;
   const ev = evaluate(plays, playResults), top = body.scrollTop;
-  body.innerHTML = statsDrawerHtml({ eff: efficiency(plays, playResults), net: simulatedNet(ev.rows, 1), leagueHtml: leagueReliabilityHtml(lrState, { esc, pct, leagueName }) }, { esc, pct, eur });
+  body.innerHTML = statsDrawerHtml({ eff: efficiency(plays, playResults), net: simulatedNet(ev.rows, 1), leagueHtml: leagueReliabilityHtml(lrState, { esc, pct, leagueName, nationOf: leagueNation }) }, { esc, pct, eur });
   body.scrollTop = top;
 }
 const statsFab = setupStatsFab({ fab: $("#stats-fab"), drawer: $("#stats-drawer"), onOpen: () => { renderStatsDrawer(); void loadLeagueReliability(); } });
@@ -695,10 +715,20 @@ async function refreshPlays() {
     const ids = pendingMatchIds(plays);
     if (ids.length) {
       const now = Date.now();
-      const stale = [...new Set(plays.flatMap((p) => p.legs).filter((l) => !l.res && Date.parse(l.kickoffAt) < now - 100 * 60e3).map((l) => l.league))];
-      for (const [i, lg] of stale.entries()) {                    // aggiorna i campionati con partite già finite (la sincronizzazione salta se i dati sono freschi)
+      // Campionati con partite iniziate da più di 100 minuti e ancora senza risultato. Le rinviate, spostate o annullate NON si interrogano:
+      // il provider ha già risposto (stato e nuova data), richiamarlo ogni volta sprecherebbe crediti.
+      const inert = (l) => ["postponed", "superseded", "canceled"].includes(playResults[l.matchId]?.status) || (Date.parse(playResults[l.matchId]?.kickoffAt) > now);
+      const stale = [...new Set(plays.flatMap((p) => p.legs).filter((l) => !l.res && !inert(l) && Date.parse(l.kickoffAt) < now - 100 * 60e3).map((l) => l.league))];
+      for (const [i, lg] of stale.entries()) {                    // aggiorna i campionati con partite già finite
         set(`Aggiorno i campionati… ${i + 1}/${stale.length}`);
-        try { await getJson(`/api/sync?league=${encodeURIComponent(lg)}`); } catch (e) { if (RATE_RE.test(e.message)) { await sleep(8000); try { await getJson(`/api/sync?league=${encodeURIComponent(lg)}`); } catch { /* si usano i dati già presenti */ } } }
+        const url = `/api/sync?league=${encodeURIComponent(lg)}&pending=1`;
+        let ok = false;
+        for (const wait of [0, 8000, 20000]) {                     // limite al minuto del provider: si aspetta e si riprova
+          if (wait) await sleep(wait);
+          try { await getJson(url); ok = true; break; } catch (e) { if (!RATE_RE.test(e.message)) break; }
+        }
+        if (!ok) continue;
+        await sleep(350);                                          // un passo ogni tanto: niente raffica di richieste ravvicinate
       }
       set("Leggo i risultati…");
       for (let i = 0; i < ids.length; i += 50) Object.assign(playResults, (await getJson(`/api/results?ids=${ids.slice(i, i + 50).map(encodeURIComponent).join(",")}`)).matches);
@@ -722,6 +752,12 @@ async function refreshPlays() {
   } catch (e) { renderPlays(`Risultati non disponibili: ${e.message}`); } finally { playsBusy = false; $("#refresh").classList.toggle("spin", state.loading || Boolean(state.syncing)); if (!state.board) autoCorners(); }
 }
 
+
+/* ---------- Risultati sempre aggiornati (con le giocate aperte) ---------- */
+/** C'è almeno una giocata iniziata (o in corso) negli ultimi 2 giorni senza risultato? Allora vale la pena riguardare i risultati. */
+const hasOpenLegs = () => { const now = Date.now(); return plays.some((p) => p.legs.some((l) => !l.res && Date.parse(l.kickoffAt) < now + 10 * 60e3 && Date.parse(l.kickoffAt) > now - 48 * 3600e3)); };
+/** Ogni 5 minuti, solo con l'app aperta sulle Giocate: il server non chiama il provider se i dati sono ancora freschi (15 minuti), quindi il costo resta basso. */
+setInterval(() => { if (document.visibilityState === "visible" && document.body.dataset.view === "plays" && !playSel.on && hasOpenLegs()) refreshPlays(); }, 5 * 60e3);
 
 /* ---------- PDF del riepilogo (dalle giocate salvate scelte) ---------- */
 async function sharePlaysPdf(btn) {
@@ -1043,18 +1079,33 @@ async function ensureTodayFresh() {
     if (res.status === 503) { refreshOff = true; return; }              // avvio da app non configurato su Cloudflare: restano i giri programmati
     if (res.status !== 202 && res.status !== 429) return;               // 429 = già richiesto da poco: si aspetta comunque l'esito
   } catch { return; }
-  const note = "Aggiorno le partite di oggi…";
-  if (!state.error) { state.banner = note; render(); }
+  // Nessun dato reale sull'avanzamento del giro su GitHub: la percentuale è una STIMA sul tempo (si impara dai giri precedenti) e arriva al 100% solo a giro finito.
+  const note = "Aggiorno le partite di oggi (stima)";
+  const t0 = Date.now(), DUR_KEY = "stayLive.todayRefreshMs";
+  let expected = 150e3; try { expected = Math.min(600e3, Math.max(45e3, Number(localStorage.getItem(DUR_KEY)) || expected)); } catch { /* valore predefinito */ }
+  const pctNow = () => Math.min(95, Math.round(100 * (1 - Math.exp((-(Date.now() - t0) / expected) * 1.6))));
+  const paint = () => {
+    if (state.banner !== note) return;
+    state.bannerPct = { text: note, pct: pctNow() };
+    const b = document.querySelector("#banner .bn-pct"), bar = document.querySelector("#banner .bn-bar b");
+    if (b && bar) { b.textContent = `${state.bannerPct.pct}%`; bar.style.width = `${state.bannerPct.pct}%`; }
+  };
+  if (!state.error) { state.banner = note; state.bannerPct = { text: note, pct: 0 }; render(); }
   let tries = 0;
-  const stop = () => { clearInterval(todayWatch); todayWatch = null; if (state.banner === note) { state.banner = null; render(); } };
+  const tick = setInterval(paint, 1000);
+  const stop = () => { clearInterval(todayWatch); clearInterval(tick); todayWatch = null; if (state.banner === note) { state.banner = null; render(); } };
   todayWatch = setInterval(async () => {
     tries += 1;
     try {
       const j = await getJson("/api/board?meta=1");
-      if (j?.built_at && j.built_at !== since) { stop(); state.syncTried = false; await load({ sync: false }); showToast("Partite di oggi aggiornate"); return; }
+      if (j?.built_at && j.built_at !== since) {
+        try { localStorage.setItem(DUR_KEY, String(Math.round((expected + (Date.now() - t0)) / 2))); } catch { /* non essenziale */ }
+        if (state.banner === note) { state.bannerPct = { text: note, pct: 100 }; render(); await sleep(500); }
+        stop(); state.syncTried = false; await load({ sync: false }); showToast("Partite di oggi aggiornate"); return;
+      }
     } catch { /* si riprova al prossimo controllo */ }
-    if (tries >= 14) stop();
-  }, 45e3);
+    if (tries >= 40) stop();                                            // al massimo ~10 minuti
+  }, 15e3);
 }
 let hiddenAt = 0;
 document.addEventListener("visibilitychange", () => {

@@ -15,7 +15,10 @@ const STATUS_ICON = {
   void: icon("minus", "ic-pill"),
 };
 /** Esito: testo + icona (mai solo il colore). */
-export const statusPill = (s) => `<span class="st-pill st-${esc(s)}">${STATUS_ICON[s] ?? ""}${STATUS_LABEL[s] ?? esc(String(s).toUpperCase())}</span>`;
+const PHASE_LABEL = { postponed: "RINVIATA", late: "DA AGGIORNARE" };
+export const statusPill = (s, phase = null, movedTo = null) => phase && s === "pending"
+  ? `<span class="st-pill st-pending ph-${esc(phase)}">${STATUS_ICON.pending}${phase === "moved" ? `SPOSTATA${movedTo ? ` · ${esc(movedTo)}` : ""}` : PHASE_LABEL[phase] ?? STATUS_LABEL.pending}</span>`
+  : `<span class="st-pill st-${esc(s)}">${STATUS_ICON[s] ?? ""}${STATUS_LABEL[s] ?? esc(String(s).toUpperCase())}</span>`;
 
 const CHEVRON = icon("caret-down", "acc-chev");
 const domId = (id) => `acc-${String(id).replace(/[^\w-]/g, "_")}`;
@@ -31,7 +34,8 @@ export function accordionHtml({ id, open = false, head, body, cls = "", headCls 
 
 /** Testata di una giocata (riga chiusa): singola = due squadre con scudetto + esito; multipla = "Multipla · N gare" + scudetti + esito. */
 export function playHeadHtml({ play, legs, status }) {
-  const pill = `<span class="pl-end">${statusPill(status)}</span>`;
+  const ph = pendingPhase({ status, legs });
+  const pill = `<span class="pl-end">${statusPill(status, ph?.phase === "upcoming" ? null : ph?.phase, ph?.phase === "moved" ? shortDay(ph.kick) : null)}</span>`;
   if (play?.kind === "multiple" || legs.length !== 1) {
     const stack = legs.slice(0, 3).map((l) => crest(l.home, l.homeLogo, "crest sm")).join("");
     const more = legs.length > 3 ? `<i class="pl-more">+${legs.length - 3}</i>` : "";
@@ -42,9 +46,42 @@ export function playHeadHtml({ play, legs, status }) {
   return `<span class="pl-teams">${team(l.home, l.homeLogo)}${team(l.away, l.awayLogo)}</span>${pill}`;
 }
 
+/** Dopo questo tempo dal calcio d'inizio, senza risultato, la partita è «da aggiornare» (non più «in attesa» normale). */
+export const LATE_MS = 3 * 3600e3;
+const SHIFT_MS = 30 * 60e3;
+/** Calcio d'inizio EFFETTIVO di una gamba: se il provider ha spostato la partita (nuova data), vale la nuova. */
+export function legKick(l) {
+  const k = Date.parse(l.kickoffAt), lk = Date.parse(l.live?.kickoffAt);
+  return Number.isFinite(lk) && Math.abs(lk - k) > SHIFT_MS && l.live?.status !== "final" ? lk : k;
+}
+const shortDay = (ms) => new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "short", timeZone: "Europe/Rome" }).format(new Date(ms));
+/**
+ * Fase di una giocata ANCORA IN ATTESA: upcoming (da giocare o in corso) | moved (spostata a una nuova data) | postponed (rinviata, data non nota)
+ * | late (iniziata da più di 3 ore e senza risultato). `kick` = primo calcio d'inizio effettivo tra le gambe aperte. Per le altre giocate null.
+ */
+export function pendingPhase({ status, legs }, now = Date.now()) {
+  if (status !== "pending") return null;
+  const open = legs.filter((l) => l.status === "pending");
+  const kicks = open.map(legKick).filter(Number.isFinite);
+  const kick = kicks.length ? Math.min(...kicks) : NaN;
+  const moved = open.some((l) => legKick(l) !== Date.parse(l.kickoffAt)) && kick > now;
+  const off = open.some((l) => ["postponed", "superseded"].includes(l.live?.status));
+  const phase = moved ? "moved" : off && !(kick > now) ? "postponed" : kick < now - LATE_MS ? "late" : "upcoming";
+  return { phase, kick };
+}
+/** Divide le righe: soon = in attesa da giocare, dalla più vicina; late = rinviate o senza risultato; done = concluse. */
+export function splitRows(rows, now = Date.now()) {
+  const soon = [], late = [], done = [];
+  for (const r of rows) {
+    const p = pendingPhase(r, now);
+    if (!p) done.push(r); else if (p.phase === "upcoming" || p.phase === "moved") soon.push({ r, k: p.kick }); else late.push({ r, k: p.kick });
+  }
+  return { soon: soon.sort((a, b) => a.k - b.k).map((x) => x.r), late: late.sort((a, b) => b.k - a.k).map((x) => x.r), done };
+}
+
 /** Calcio d'inizio più vicino della giocata (ISO); se manca, la data di salvataggio. */
 export function kickoffOf({ play, legs }) {
-  const ts = (legs ?? play.legs ?? []).map((l) => Date.parse(l.kickoffAt)).filter(Number.isFinite);
+  const ts = (legs ?? play.legs ?? []).map(legKick).filter(Number.isFinite);
   if (ts.length) return new Date(Math.min(...ts)).toISOString();
   const saved = Date.parse(play?.savedAt);
   return new Date(Number.isFinite(saved) ? saved : 0).toISOString();
@@ -61,14 +98,14 @@ export function dayLabel(key, today) {
 }
 
 /** Raggruppa per giorno della partita: giorni dal più recente, dentro ogni giorno per orario. */
-export function groupByDay(rows, today = dayKey(new Date().toISOString())) {
+export function groupByDay(rows, today = dayKey(new Date().toISOString()), { asc = false } = {}) {
   const map = new Map();
   for (const r of rows) {
     const iso = kickoffOf(r), k = dayKey(iso);
     if (!map.has(k)) map.set(k, []);
     map.get(k).push({ r, t: Date.parse(iso) });
   }
-  return [...map.keys()].sort().reverse().map((k) => ({
+  return (asc ? [...map.keys()].sort() : [...map.keys()].sort().reverse()).map((k) => ({
     key: k, label: dayLabel(k, today),
     rows: map.get(k).sort((a, b) => a.t - b.t).map((x) => x.r),
   }));
@@ -92,8 +129,8 @@ export function searchRows(rows, query, textOf) {
 }
 
 /** Per giorno e, dentro ogni giorno, per campionato (i campionati in ordine di primo calcio d'inizio, le righe per ora). leagueOf(r) = { key, label }. */
-export function groupByDayLeague(rows, leagueOf, today) {
-  return groupByDay(rows, today).map((g) => {
+export function groupByDayLeague(rows, leagueOf, today, opts) {
+  return groupByDay(rows, today, opts).map((g) => {
     const m = new Map();
     for (const r of g.rows) { const l = leagueOf(r); if (!m.has(l.key)) m.set(l.key, { key: l.key, label: l.label, rows: [] }); m.get(l.key).rows.push(r); }
     return { ...g, leagues: [...m.values()] };

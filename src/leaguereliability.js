@@ -25,7 +25,7 @@ const delta = (d) => (Math.abs(d) < 0.005 ? "in media" : `${d >= 0 ? "+" : "−"
  * Colore = scarto dalla media del mercato (±4 punti, solo con almeno 30 partite): verde sopra, blu in linea, ambra sotto.
  * `more` = elenco completo aperto. Pochi casi (< 30) = barra tratteggiata e avviso.
  */
-export function leagueReliabilityHtml({ rows, market, error, more = false }, { esc, pct, leagueName }) {
+export function leagueReliabilityHtml({ rows, market, error, more = false }, { esc, pct, leagueName, nationOf = () => "" }) {
   const head = `<div class="lrv-head"><h3>Campionati e mercati</h3><p>Quante volte l'esito più probabile è uscito</p></div>`;
   if (error) return `<section class="ef-card lrv">${head}<p class="ef-empty">Non disponibile: ${esc(error)}</p></section>`;
   if (!rows) return `<section class="ef-card lrv">${head}<div class="lrv-skel" aria-hidden="true"><i></i><i></i><i></i></div></section>`;
@@ -38,7 +38,7 @@ export function leagueReliabilityHtml({ rows, market, error, more = false }, { e
     const d = avg == null ? 0 : r.rate - avg, few = r.n < MIN_SOLID;
     return `<li class="lrv-row ${tier(r)}${few ? " few" : ""}" style="--i:${Math.min(k, 9)}">
       <span class="lrv-rank${rank && rank <= 3 ? ` r${rank}` : ""}">${rank ?? "·"}</span>
-      <span class="lrv-main"><span class="lrv-name">${esc(leagueName(r.league))}${few ? `<em class="lrv-few" title="Meno di ${MIN_SOLID} partite: differenze di pochi punti sono rumore">pochi casi</em>` : ""}</span>
+      <span class="lrv-main">${nationOf(r.league) ? `<span class="lrv-nat">${esc(nationOf(r.league))}</span>` : ""}<span class="lrv-name">${esc(leagueName(r.league))}${few ? `<em class="lrv-few" title="Meno di ${MIN_SOLID} partite: differenze di pochi punti sono rumore">pochi casi</em>` : ""}</span>
         <span class="lrv-track" role="img" aria-label="${esc(pct(r.rate))}"><i class="lrv-fill" style="--w:${(r.rate * 100).toFixed(1)}%"></i>${avg != null ? `<i class="lrv-avg" style="--a:${(avg * 100).toFixed(1)}%"></i>` : ""}</span>
         <span class="lrv-sub">${r.won}/${r.n}${r.rateQ != null && r.n_q !== r.n ? ` · quota ≥ 1,20: ${esc(pct(r.rateQ))} su ${r.n_q}` : ""}</span></span>
       <span class="lrv-val"><b>${esc(pct(r.rate))}</b>${avg != null ? `<em class="lrv-d">${delta(d)}</em>` : ""}</span></li>`;
@@ -49,7 +49,7 @@ export function leagueReliabilityHtml({ rows, market, error, more = false }, { e
   const best = solid[0] ?? top[0], low = weak[0];
   const hero = `<div class="lrv-hero"><div class="lrv-ring" style="--c:${RING.toFixed(1)};--v:${((avg ?? 0) * RING).toFixed(1)}"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="bg" cx="50" cy="50" r="40"/><circle class="fg" cx="50" cy="50" r="40"/></svg><b>${esc(pct(avg))}</b></div>
     <div class="lrv-hero-t"><b>Media di tutti i campionati</b><span>${sum.won} esiti su ${sum.n} partite</span>
-    <span class="lrv-chips">${best ? `<em class="up">Migliore · ${esc(leagueName(best.league))}</em>` : ""}${low ? `<em class="down">Più debole · ${esc(leagueName(low.league))}</em>` : ""}</span></div></div>`;
+    <span class="lrv-chips">${best ? `<em class="up">Migliore · ${esc(leagueName(best.league))}${nationOf(best.league) ? ` (${esc(nationOf(best.league))})` : ""}</em>` : ""}${low ? `<em class="down">Più debole · ${esc(leagueName(low.league))}${nationOf(low.league) ? ` (${esc(nationOf(low.league))})` : ""}</em>` : ""}</span></div></div>`;
   const group = (title, items, ranked) => `<h4 class="lrv-h">${title}</h4><ol class="lrv-list">${items.map((r, k) => row(r, k, ranked ? k + 1 : null)).join("")}</ol>`;
   const legend = `<p class="lrv-leg"><i class="up"></i>sopra la media<i class="mid"></i>in linea<i class="down"></i>sotto · la tacca è la media (±4 pt)</p>`;
   return `<section class="ef-card lrv">${head}<div class="lrv-tabs" role="group" aria-label="Mercato">${tabs}</div>${hero}${legend}

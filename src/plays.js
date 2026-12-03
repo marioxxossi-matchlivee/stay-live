@@ -69,6 +69,9 @@ export function absorbResults(plays, results) {
   for (const p of plays) for (const l of p.legs) {
     const m = results[l.matchId];
     if (!l.res && m?.status === "final" && Number.isFinite(m.homeScore) && Number.isFinite(m.awayScore)) { l.res = [m.homeScore, m.awayScore]; changed = true; }
+    // partita spostata dal provider (nuova data): la giocata segue la nuova data, ricordando quella originale
+    const k = Date.parse(l.kickoffAt), nk = Date.parse(m?.kickoffAt);
+    if (!l.res && m && m.status !== "final" && Number.isFinite(k) && Number.isFinite(nk) && Math.abs(nk - k) > 30 * 60e3) { l.movedFrom ??= l.kickoffAt; l.kickoffAt = m.kickoffAt; changed = true; }
   }
   return changed;
 }
