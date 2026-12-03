@@ -4,7 +4,7 @@ import "./learning.css";
 import { learningHtml, TABS } from "./view.js";
 
 export const REPORT_URL = "/learning/report.json";
-const S = { open: false, tab: "overview", filter: "all", report: null, loading: false, error: null, el: null, sport: null };
+const S = { open: false, tab: "improve", filter: "all", report: null, loading: false, error: null, el: null, sport: null };
 
 async function load() {
   if (S.loading) return; S.loading = true; S.error = null; draw();
@@ -27,7 +27,7 @@ function onClick(e) {
 /** Monta la sezione in `el`. `sport` ("tennis" | "football") sceglie la scheda iniziale al primo montaggio. */
 export function mountLearning(el, { sport } = {}) {
   if (!el) return;
-  if (S.sport == null && (sport === "tennis" || sport === "football")) S.tab = "overview";
+  if (S.sport == null && (sport === "tennis" || sport === "football")) S.tab = "improve";
   S.sport = sport ?? S.sport; S.el = el; el.onclick = onClick; draw();
   if (S.open && !S.report && !S.loading && !S.error) void load();
 }

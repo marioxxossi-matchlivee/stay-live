@@ -57,3 +57,15 @@
 .cl-claimed{position:absolute;top:-3px;width:3px;height:16px;border-radius:2px;background:var(--sl-ink);transform:translateX(-1px)}
 .cl-bv small,.cl-weeks small{color:var(--sl-mute);font-weight:500}
 @media (min-width:768px){.cl-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* «Cosa migliorare»: difetti rilevati + proposta */
+.cl-find header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cl-find h3{margin:0}
+.cl-find p{margin:8px 0;line-height:1.45}
+.cl-find .cl-prop{padding:10px 12px;border-radius:12px;background:var(--sl-accent-tint)}
+.cl-find footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px}
+.cl-find footer small{color:var(--sl-mute)}
+.cl-pair{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;margin:10px 0;font-size:13px}
+.cl-pair i{display:block;height:9px;border-radius:99px;background:var(--sl-s3);overflow:hidden}
+.cl-pair i b{display:block;height:100%;border-radius:99px;background:var(--sl-accent)}
+.cl-pair i.obs b{background:var(--sl-warn)}

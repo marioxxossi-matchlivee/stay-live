@@ -2,7 +2,7 @@
 // Mostra SOLO ciò che è nel report generato dallo script di diagnostica (sola lettura). Se manca, lo dice: nessun numero di esempio.
 import { esc, pct, num } from "../format.js";
 
-export const TABS = [["overview", "Panoramica"], ["tennis", "Tennis"], ["football", "Calcio"], ["errors", "Errori"], ["lab", "Laboratorio"], ["log", "Registro"]];
+export const TABS = [["improve", "Cosa migliorare"], ["overview", "Panoramica"], ["tennis", "Tennis"], ["football", "Calcio"], ["errors", "Errori"], ["lab", "Laboratorio"], ["log", "Registro"]];
 export const VERDICT = { validato_storico: ["Validato su dati storici (non adottato)", "ok"], non_validato: ["Non validato", "no"], non_conclusivo: ["Non conclusivo", "mid"], peggiore: ["Peggiore della base", "bad"] };
 const SPORT = { tennis: "Tennis", football: "Calcio" };
 const TYPE = { calibration_slope: "Calibrazione (pendenza)", calibration_intercept: "Calibrazione (scarto medio)", bin_bias: "Fascia di probabilità", segment_gap: "Gruppo con perdita più alta", performance_degradation: "Peggioramento nel tempo", missing_data_effect: "Dati mancanti", source_divergence: "Divergenza tra fonti", distribution_shift: "Cambio di distribuzione" };
@@ -19,6 +19,35 @@ const chip = (txt, kind) => `<span class="cl-chip k-${esc(kind)}">${esc(txt)}</s
 const kpi = (n, l) => `<div class="cl-kpi"><b>${esc(n)}</b><span>${esc(l)}</span></div>`;
 const vchip = (s) => { const [t, k] = VERDICT[s] ?? [s, "mid"]; return chip(t, k); };
 const na = (txt) => `<p class="cl-note">${esc(txt)}</p>`;
+
+/** Proposta di correzione per tipo di anomalia: solo un'indicazione, nulla viene applicato. */
+const PROPOSAL = {
+  bin_bias: "Ricalibrare questa fascia di probabilità (correzione per fascia), provarla prima sui dati storici nel Laboratorio e adottarla solo dopo la tua approvazione.",
+};
+const pc = (x) => (x == null ? "n.d." : `${num(x * 100, 0)}%`);
+function findingHtml(a) {
+  const ev = a.evidence ?? {};
+  const bars = ev.claimed != null && ev.observed != null
+    ? `<div class="cl-pair"><span>Dichiarato <b>${pc(ev.claimed)}</b></span><i><b style="width:${Math.round(ev.claimed * 100)}%"></b></i><span>Uscito davvero <b>${pc(ev.observed)}</b></span><i class="obs"><b style="width:${Math.round(ev.observed * 100)}%"></b></i></div>` : "";
+  return `<section class="cl-card cl-find"><header><h3>${esc(a.title)}</h3>${chip(a.severity ?? "media", a.severity === "alta" ? "no" : "mid")}</header>
+    <p>${esc(a.description)}</p>${bars}
+    <p class="cl-prop"><b>Proposta</b> ${esc(PROPOSAL[a.type] ?? "Verificare l'effetto nel Laboratorio prima di intervenire.")}</p>
+    <footer>${chip("In attesa di approvazione", "mid")}<small>${num(a.n ?? 0, 0)} casi</small></footer></section>`;
+}
+/** Scheda «Cosa migliorare»: i difetti del calcio già rilevati con prove statistiche, ognuno con la correzione proposta. Sola lettura del report. */
+export function improveHtml(r) {
+  const d = r?.sports?.football?.diagnosis;
+  if (!d?.available) return `<section class="cl-card">${na("Nessun dato del calcio nel report: lancia di nuovo la diagnostica.")}</section>`;
+  const found = (d.anomalies ?? []).filter((a) => a.status === "rilevata");
+  const miss = (d.missingEffects ?? []).filter((m) => m.diff?.adjP != null && m.diff.adjP < 0.05 && m.diff.est > 0);
+  const missCards = miss.map((m) => `<section class="cl-card cl-find"><header><h3>Senza ${esc(m.label)} si sbaglia di più</h3>${chip("media", "mid")}</header>
+    <p>Su ${num(m.share * 100, 0)}% delle partite manca questo dato: l'errore (log-loss) sale da ${num(m.logLossWith, 3)} a ${num(m.logLossWithout ?? m.logLossWith, 3)}, differenza ${ci(m.diff)} (p corretto ${pv(m.diff.adjP)}).</p>
+    <p class="cl-prop"><b>Proposta</b> Marcare come meno affidabili le partite senza questo dato (o non proporle come pronostico) finché non arriva.</p>
+    <footer>${chip("In attesa di approvazione", "mid")}<small>${num(m.nWithout ?? 0, 0)} casi</small></footer></section>`).join("");
+  const none = !found.length && !miss.length;
+  return `<p class="cl-note">Qui compaiono solo difetti con prove statistiche (campione sufficiente, p corretto con Holm &lt; 0,05). <b>Nulla viene applicato da solo</b>: ogni correzione si prova prima sui dati storici e passa dalla tua approvazione.</p>
+    ${found.map(findingHtml).join("")}${missCards}${none ? na("Nessun difetto rilevato con prove sufficienti: il modello è ben calibrato sui dati disponibili.") : ""}`;
+}
 
 export function overviewHtml(r) {
   const o = r.overview, v = o.experiments.byVerdict, valid = v.validato_storico ?? 0, total = o.experiments.total, notValid = total - valid;
@@ -121,6 +150,6 @@ export function learningHtml(ui) {
   const r = ui.report;
   if (!r || r.status !== "ok") return `${head}<div class="cl-card"><h3>Nessun report generato</h3>${na(r?.note ?? "Nessun report disponibile.")}<p class="cl-note">Comando: <code>node scripts/learning-run.js</code> (sola lettura sul database). Finché non esiste un report, nessun numero viene mostrato.</p></div></section>`;
   const tabs = `<div class="cl-tabs" role="group" aria-label="Sezioni">${TABS.map(([k, l]) => `<button type="button" data-cl-tab="${k}" aria-pressed="${ui.tab === k}">${esc(l)}</button>`).join("")}</div>`;
-  const body = { overview: () => overviewHtml(r), tennis: () => sportHtml(r, "tennis"), football: () => sportHtml(r, "football"), errors: () => errorsHtml(r, ui.filter), lab: () => labHtml(r), log: () => logHtml(r) }[ui.tab] ?? (() => overviewHtml(r));
+  const body = { improve: () => improveHtml(r), overview: () => overviewHtml(r), tennis: () => sportHtml(r, "tennis"), football: () => sportHtml(r, "football"), errors: () => errorsHtml(r, ui.filter), lab: () => labHtml(r), log: () => logHtml(r) }[ui.tab] ?? (() => improveHtml(r));
   return `${head}${tabs}<div class="cl-body">${body()}</div></section>`;
 }
