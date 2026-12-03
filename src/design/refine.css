@@ -81,7 +81,7 @@ body[data-view=plays] .selbar{bottom:calc(var(--nav-h) + var(--safe-b) + 22px)}
 .stats-fab.on .sf-chart{opacity:0;transform:rotate(90deg) scale(.4)}
 .stats-fab.on .sf-x{opacity:1;transform:none}
 .stats-fab.on{background:linear-gradient(145deg,#12234a,#0b1630)}
-.sdr{position:fixed;inset:0;z-index:65;overflow:hidden;background:var(--sl-bg);clip-path:circle(0px at var(--ox,85%) var(--oy,88%));-webkit-clip-path:circle(0px at var(--ox,85%) var(--oy,88%));transition:clip-path .45s var(--ease-io),-webkit-clip-path .45s var(--ease-io)}
+.sdr{position:fixed;inset:0;z-index:38;overflow:hidden;background:var(--sl-bg);clip-path:circle(0px at var(--ox,85%) var(--oy,88%));-webkit-clip-path:circle(0px at var(--ox,85%) var(--oy,88%));transition:clip-path .45s var(--ease-io),-webkit-clip-path .45s var(--ease-io)}
 .sdr[hidden]{display:none}
 .sdr.open{clip-path:circle(var(--r,150vmax) at var(--ox,85%) var(--oy,88%));-webkit-clip-path:circle(var(--r,150vmax) at var(--ox,85%) var(--oy,88%));transition-duration:.6s}
 .sdr-body{height:100%;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;box-sizing:border-box;padding:calc(var(--safe-t) + 18px) 16px calc(110px + var(--safe-b));max-width:640px;margin:0 auto;opacity:0;transform:translateY(14px);transition:opacity .2s linear,transform .2s}
@@ -187,3 +187,8 @@ body.sd-lock{overflow:hidden}
 .banner .bn-pct{font:800 14px var(--sl-font);font-variant-numeric:tabular-nums}
 .banner .bn-bar{flex:0 0 100%;height:6px;border-radius:99px;background:rgba(160,100,0,.18);overflow:hidden}
 .banner .bn-bar b{display:block;height:100%;border-radius:99px;background:currentColor;opacity:.85;transition:width .9s var(--ease-out)}
+
+/* nessuna animazione quando si ridisegna solo la scheda (cambio mercato) */
+.lrv.still,.lrv.still *{animation:none!important}
+/* cassetto: la barra in basso resta visibile e cliccabile; il pulsante tondo sta sopra */
+body.sd-lock .sl-nav,body.sd-lock .tabbar{z-index:var(--z-nav)}
