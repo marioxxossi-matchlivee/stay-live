@@ -13,9 +13,10 @@ import { crest, hideBrokenCrests, matchHeader } from "./ui.js";
 import { efficiency, efficiencyHtml } from "./efficiency.js";
 import { leagueReliabilityHtml } from "./leaguereliability.js";
 import { budgetHtml } from "./budgetview.js";
-import { dqChipHtml, dqDetailHtml, saveDayState } from "./dataquality.js";
+import { dqChipHtml, dqListHtml, saveDayState } from "./dataquality.js";
 import { absorbCorners, absorbResults, addPlay, evaluate, simulatedNet, loadPlays, pendingCornerIds, pendingMatchIds, playFromItem, savePlays, signature, duplicateMatchIds } from "./plays.js";
 import { cornerHtml } from "./corners.js";
+import { actionsHtml, comboHtml, comboListHtml, combosOf, panelHtml, pickBannerHtml, probBarHtml } from "./cardparts.js";
 import { icon, iconFill } from "./icons.js";
 import { accordionHtml, filterRows, groupByDay, playHeadHtml, searchRows, groupByDayLeague, splitRows } from "./playlist.js";
 import { showToast } from "./toast.js";
@@ -28,6 +29,7 @@ import { initNotifyUi, startAutoSync } from "./notify.js";
 import { contextItems, contextHtml } from "./matchcontext.js";
 import { forecastHtml } from "./forecast.js";
 import { statsDrawerHtml, setupStatsFab } from "./statsdrawer.js";
+import { comboReliabilityHtml } from "./comboreliability.js";
 
 hideBrokenCrests();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -203,11 +205,17 @@ function listSel(m) {
   return p && p.confidence !== "insufficiente" ? p : null;
 }
 /** Giocata dalla lista: stessa struttura e stessa fotografia del preview, ma senza puntata né quota (qui non c'è un piano). */
+/** Combo suggerite al momento del salvataggio (sicura e ricca): servono a rivederle nella giocata salvata. Quote stimate, non reali. */
+function comboSnap(m) {
+  const c = combosOf(m); if (!c?.safe) return null;
+  const slim = (o) => (o ? { key: o.key, label: o.label, p: o.p, odds: o.odds } : null);
+  return { safe: slim(c.safe), rich: slim(c.rich) };
+}
 function playOfList(m) {
   const sel = listSel(m);
   if (!sel) return null;
   const item = { id: m.id, league: m.league, kickoffAt: m.kickoffAt, home: m.home, away: m.away, homeLogo: m.homeLogo ?? null, awayLogo: m.awayLogo ?? null, status: m.status ?? null, confidence: sel.confidence, pick: sel, corner: m.corner ?? cornerCache.get(m.id) ?? null };
-  return { ...playFromItem(item, {}), snap: { kickoffAt: item.kickoffAt, league: item.league, home: item.home, away: item.away, homeLogo: item.homeLogo, awayLogo: item.awayLogo, confidence: item.confidence, status: item.status, pick: sel, corner: item.corner, plan: null, mk: m.mk ?? null, cornerModel: m.cornerModel ?? null } };
+  return { ...playFromItem(item, {}), snap: { kickoffAt: item.kickoffAt, league: item.league, home: item.home, away: item.away, homeLogo: item.homeLogo, awayLogo: item.awayLogo, confidence: item.confidence, status: item.status, pick: sel, corner: item.corner, plan: null, mk: m.mk ?? null, cornerModel: m.cornerModel ?? null, combo: comboSnap(m) } };
 }
 function rowSaveHtml(m) {
   const cand = isOpen(m) ? playOfList(m) : null;
@@ -225,12 +233,23 @@ function versusHtml(m) {
   return `${team(m.home, m.homeLogo)}<span class="mc-mid">${centre}${state}</span>${team(m.away, m.awayLogo)}`;
 }
 /** Scheda partita: testata (selezione, campionato, salva), squadre, poi i mercati (solo partite non ancora finite). */
+/** Pannello aperto di ogni scheda della lista: "mk" (mercati) o "dq" (dati della partita); uno alla volta, per tenere la lista corta. */
+const cardPanel = new Map();
 function rowHtml(m, k = 0) {
-  const open = isOpen(m);
-  const body = open ? `<div class="mc-body">${marketsHtml({ ...m, corner: m.corner ?? cornerCache.get(m.id) ?? null }, { visible: VISIBLE_GROUPS, mode: "all", plain: true, rules: state.rules ?? undefined, open: openAcc.has(`mk:${m.id}`) })}${dqDetailHtml(m.dq, { esc, updatedAt: state.updatedAt ?? null, time: (v) => fmtTime.format(new Date(v)) })}</div>` : "";
+  const open = isOpen(m), kind = cardPanel.get(m.id) ?? null;
+  const markets = open ? marketsHtml({ ...m, corner: m.corner ?? cornerCache.get(m.id) ?? null }, { visible: VISIBLE_GROUPS, mode: "all", plain: true, compact: true, rules: state.rules ?? undefined }) + comboListHtml(m) : "";
+  const body = open ? `<div class="mc-body">${pickBannerHtml(m)}${probBarHtml(m)}${comboHtml(m)}${actionsHtml(m, kind)}${panelHtml("mk", kind, markets)}${panelHtml("dq", kind, dqListHtml(m.dq, { esc, updatedAt: state.updatedAt ?? null, time: (v) => fmtTime.format(new Date(v)) }))}</div>` : "";
   return `<div class="row mc" style="--i:${Math.min(k, 9)}">
-    <span class="mc-league">${esc(leagueName(m.league, true))}${open && isFreshPick(np, m.id) ? `<i class="np-tag" title="Nuovo pronostico: generato dopo la tua ultima visita" aria-label="Nuovo pronostico">${iconFill("lightning")}Nuovo</i>` : ""}${open ? dqChipHtml(m.dq, esc) : ""}</span>${rowSaveHtml(m)}
+    <span class="mc-league">${esc(leagueName(m.league, true))}${open && isFreshPick(np, m.id) ? `<i class="np-tag" title="Nuovo pronostico: generato dopo la tua ultima visita" aria-label="Nuovo pronostico">${iconFill("lightning")}Nuova</i>` : ""}${open ? dqChipHtml(m.dq, esc) : ""}</span>${rowSaveHtml(m)}
     <button class="mc-vs" type="button" data-open="${esc(m.id)}" aria-label="Apri la scheda ${esc(m.home)} – ${esc(m.away)}">${versusHtml(m)}</button>${body}</div>`;
+}
+/** Pulsanti «Mercati» / «Dati partita»: aprono il pannello sotto (uno solo alla volta) senza ridisegnare la lista. */
+function toggleCardPanel(btn) {
+  const id = btn.dataset.id, kind = btn.dataset.mcBtn, was = cardPanel.get(id) === kind;
+  if (was) cardPanel.delete(id); else cardPanel.set(id, kind);
+  const body = btn.closest(".mc-body"), now = cardPanel.get(id) ?? null;
+  for (const b of body.querySelectorAll("[data-mc-btn]")) { const on = b.dataset.mcBtn === now; b.classList.toggle("on", on); b.setAttribute("aria-expanded", String(on)); }
+  for (const p of body.querySelectorAll("[data-mc-pn]")) { const on = p.dataset.mcPn === now; p.classList.toggle("open", on); p.toggleAttribute("inert", !on); }
 }
 function renderDays() {
   const pool = state.matches.filter((m) => inScope(m.league) && matchesQuery(m));
@@ -313,7 +332,7 @@ function render() {
   const listEl = $("#list");
   if (animateNext) { listEl.classList.add("anim"); animateNext = false; clearTimeout(animTimer); animTimer = setTimeout(() => listEl.classList.remove("anim"), 700); } else listEl.classList.remove("anim");   // un ridisegno senza cambio di filtro non rilancia l'ingresso delle righe
   listEl.innerHTML = state.loading && !state.matches.length ? Array.from({ length: 4 }, () => `<div class="row skel" aria-hidden="true"><i></i><i></i><i></i></div>`).join("")
-    : list.length ? (state.onlyNew ? `<div class="np-bar"><span>${list.length === 1 ? "1 partita nuova" : `${list.length} partite nuove`}</span><button class="link" type="button" data-np-clear>Segna come visti</button></div>` : "") + list.map((m, k) => rowHtml(m, k)).join("")
+    : list.length ? (state.onlyNew ? `<div class="np-bar"><span>${list.length === 1 ? "1 partita nuova" : `${list.length} partite nuove`}</span><button class="btn-s" type="button" data-np-clear>${icon("check")}Segna come viste</button></div>` : "") + list.map((m, k) => rowHtml(m, k)).join("")
     : `<div class="empty">${state.loading ? "Carico i dati…" : state.error ? "" : state.q.trim() ? `Nessuna partita trovata per «${esc(state.q.trim())}».` : "Nessuna partita per questa selezione."}</div>`;
   $("#refresh").disabled = state.loading;
   $("#refresh").classList.toggle("spin", state.loading || Boolean(state.syncing));
@@ -453,7 +472,7 @@ function scheduleAfRetry() {
   const tries = detailState?.afTries ?? 0;
   if (!d?.retry?.pending) return;
   const note = $("#af-retry span");
-  if (tries >= MAX_AF_TRIES) { if (note) note.innerHTML = `Alcune sezioni non sono ancora arrivate. <button class="link" type="button" data-af-retry>Riprova ora</button>`; return; }
+  if (tries >= MAX_AF_TRIES) { if (note) note.innerHTML = `Alcune sezioni non sono ancora arrivate. <button class="btn-s" type="button" data-af-retry>${icon("refresh")}Riprova ora</button>`; return; }
   const wait = Math.min(60000, Math.max(1500, (d.retry.afterMs || 3000) * (1 + 0.25 * tries)));
   let left = Math.ceil(wait / 1000);
   const id = detailState.id;
@@ -553,26 +572,27 @@ function legHtml(l) {
 /** Dettagli di una giocata (pannello espanso): la stessa card del preview (dalla fotografia salvata) senza ripetere squadre ed esito, già visibili nella riga. */
 function playBody({ play, legs, status, profit }) {
   const foot = `<p class="pl-foot">Salvata ${esc(dayShort(play.savedAt))}${play.stake ? ` · puntata ${eur(play.stake)}` : ""}${profit != null ? ` · esito <b class="${profit >= 0 ? "pl-gain" : "pl-loss"}">${profit >= 0 ? "+" : ""}${eur(profit)}</b>` : ""}</p>`;
-  const del = `<button class="link danger" type="button" data-del-play="${esc(play.id)}">Elimina</button>`;
+  const del = `<button class="btn-s danger" type="button" data-del-play="${esc(play.id)}">${icon("trash")}Elimina</button>`;
   const sc = (l) => l.res ?? (l.live?.status === "final" ? [l.live.homeScore, l.live.awayScore] : null);
   if (play.snap?.mk && play.kind === "single") {
     // Stessa vista della lista Partite (tutti i mercati e le percentuali al momento del salvataggio); a partita finita, il resoconto pronosticato/uscito.
     const l = legs[0], r = sc(l), act = actualOf(l.matchId);
     const final = r ? { h: r[0], a: r[1], corners: l.cres?.total ?? act?.total ?? null } : null;
     const item = { id: l.matchId, ...play.snap, status: r ? "final" : play.snap.status, corner: play.snap.corner ?? (r ? null : cornerCache.get(l.matchId) ?? null) };
-    const markets = marketsHtml(item, { visible: VISIBLE_GROUPS, mode: "all", plain: true, rules: state.rules ?? undefined, open: openAcc.has(`pk:${l.matchId}`), result: final, idPrefix: "pk" });
-    return `<div class="pl-mk">${markets}</div><span class="pv-btns"><button class="link" type="button" data-open="${esc(l.matchId)}">Scheda partita</button>${del}</span>${foot}`;
+    const markets = marketsHtml(item, { visible: VISIBLE_GROUPS, mode: "all", plain: true, compact: true, rules: state.rules ?? undefined, result: final, idPrefix: "pk" });
+    const cb = play.snap.combo?.safe ? `<div class="cb-box pl-cb">${[["safe", play.snap.combo.safe], ["rich", play.snap.combo.rich]].filter(([, o]) => o).map(([k, o]) => `<div class="cb-line ${k}"><span class="cb-k">${k === "safe" ? "Combo sicura" : "Più ricca"}</span><b class="cb-l">${esc(o.label)}</b><span class="cb-p">${esc(pct(o.p))}</span><span class="cb-q" title="Quota stimata">~${esc(num(o.odds))}</span></div>`).join("")}</div>` : "";
+    return `<div class="pl-mk">${markets}</div>${cb}<span class="pv-btns"><button class="btn-s" type="button" data-open="${esc(l.matchId)}">${icon("soccer-ball")}Scheda partita</button>${del}</span>${foot}`;
   }
   if (play.snap && play.kind === "single") {
     const l = legs[0], r = sc(l);
     const item = { id: l.matchId, ...play.snap, status: r ? "final" : play.snap.status, homeScore: r?.[0], awayScore: r?.[1], cornerActual: actualOf(l.matchId) };
     if (!item.corner && !r) item.corner = cornerCache.get(l.matchId) ?? null;          // salvata prima che arrivassero i corner e partita non ancora giocata: si mostra ora
-    return singleCardHtml(item, { head: false, actions: `<span class="pv-btns"><button class="link" type="button" data-open="${esc(l.matchId)}">Scheda partita</button>${del}</span>${foot}` });
+    return singleCardHtml(item, { head: false, actions: `<span class="pv-btns"><button class="btn-s" type="button" data-open="${esc(l.matchId)}">${icon("soccer-ball")}Scheda partita</button>${del}</span>${foot}` });
   }
   if (play.snap && play.kind === "multiple") {
     const m = play.snap;
     const legExtra = (leg) => { const l = legs.find((x) => x.matchId === leg.item.id); const r = l && sc(l); return l ? `<span class="lg-st ${l.status}">${r ? `${r[0]}–${r[1]} · ` : ""}${PLAY_IT[l.status]}</span>` : ""; };
-    const legsOpen = `<span class="pv-btns"><span class="pl-open-legs">${m.legs.map((l) => `<button class="link" type="button" data-open="${esc(l.item.id)}">${esc(l.item.home)}</button>`).join("")}</span>${del}</span>${foot}`;
+    const legsOpen = `<span class="pv-btns"><span class="pl-open-legs">${m.legs.map((l) => `<button class="btn-s" type="button" data-open="${esc(l.item.id)}">${esc(l.item.home)}</button>`).join("")}</span>${del}</span>${foot}`;
     return multiCardHtml(m, { head: false, legExtra, stake: multiLine(m), actions: legsOpen });
   }
   return `<div class="pl-legacy"><ul>${legs.map(legHtml).join("")}</ul><p class="pl-foot">Salvata ${esc(dayShort(play.savedAt))}${play.odds ? ` · quota ${num(play.odds)}${play.oddsSource ? ` (${esc(play.oddsSource)})` : ""}` : ""}${play.stake ? ` · puntata ${eur(play.stake)}` : ""}${profit != null ? ` · <b class="${profit >= 0 ? "pl-gain" : "pl-loss"}">${profit >= 0 ? "+" : ""}${eur(profit)}</b>` : ""}</p><span class="pv-btns">${del}</span></div>`;
@@ -583,7 +603,7 @@ let pickChanges = {};
 const playItemHtml = (r) => {
   const ch = r.play.kind === "single" && r.legs.length === 1 && r.status === "pending" ? pickChanges[r.legs[0].matchId] : null;
   const chip = ch ? `<span class="np-chg" title="Il pronostico attuale è cambiato: ${esc(ch.label)}">${icon("swap")}Cambiato</span>` : "";
-  const note = ch ? `<div class="np-note"><span>Ora il pronostico è <b>${esc(ch.label)}</b> (hai salvato <b>${esc(r.legs[0].label)}</b>).</span><button class="link" type="button" data-np-switch="${esc(r.legs[0].matchId)}">Passa al nuovo esito</button></div>` : "";
+  const note = ch ? `<div class="np-note"><span>Ora il pronostico è <b>${esc(ch.label)}</b> (hai salvato <b>${esc(r.legs[0].label)}</b>).</span><button class="btn-s accent" type="button" data-np-switch="${esc(r.legs[0].matchId)}">${icon("swap")}Passa al nuovo esito</button></div>` : "";
   return accordionHtml({ id: `p:${r.play.id}`, open: openAcc.has(`p:${r.play.id}`), cls: `pl st-${r.status}${ch ? " np-changed" : ""}`, headCls: "pl-head", head: playHeadHtml(r).replace('<span class="pl-end">', `<span class="pl-end">${chip}`), body: `<div class="pl-pane">${note}${playBody(r)}</div>` });
 };
 const playUi = { filter: "all", q: "" };
@@ -597,7 +617,7 @@ function visiblePlayRows() {
   return searchRows(filterRows(evaluate(plays, playResults).rows, playUi.filter), playUi.q, textOf);
 }
 function playListHtml(ev) {
-  if (!plays.length) return `<div class="empty"><p>Nessuna giocata salvata. Salvale dal segnalibro nella lista delle partite: il giorno dopo le troverai qui, confrontate con i risultati.</p><button class="primary" type="button" data-goto="matches">Vai alle partite</button></div>`;
+  if (!plays.length) return `<div class="empty"><p>Nessuna giocata salvata. Salvale dal segnalibro nella lista delle partite: il giorno dopo le troverai qui, confrontate con i risultati.</p><button class="primary btn-l" type="button" data-goto="matches">${icon("soccer-ball")}Vai alle partite</button></div>`;
   const byState = filterRows(ev.rows, playUi.filter);
   const textOf = (r) => r.legs.map((l) => `${l.home} ${l.away} ${leagueName(l.league)} ${l.label}`).join(" ");
   const rows = searchRows(byState, playUi.q, textOf);
@@ -624,7 +644,7 @@ function renderPlays(note = "") {
   const seg = plays.length ? `<div class="seg" id="pl-seg" role="group" aria-label="Filtro giocate" style="--segn:3;--i:${PL_FILTERS.findIndex(([k]) => k === playUi.filter)}">${PL_FILTERS.map(([k, l]) => `<button type="button" data-plf="${k}" aria-pressed="${playUi.filter === k}">${l}</button>`).join("")}</div>` : "";
   $("#plays-body").innerHTML = `<h2 class="d-title">Le mie giocate</h2>${strip}${seg}
     ${plays.length ? `<div class="pl-search">${icon("search", "sb-ic")}<input id="pl-q" type="search" placeholder="Cerca squadra o campionato…" value="${esc(playUi.q)}" autocomplete="off" enterkeyhint="search" aria-label="Cerca nelle giocate salvate"></div>` : ""}
-    <div class="pl-meta"><span class="pl-status" id="plays-status" aria-live="polite">${esc(note)}</span>${plays.length ? `<button class="chip-btn pl-pdf${playSel.on ? " on" : ""}" type="button" data-pl-pdf-mode aria-pressed="${playSel.on}">${icon("file-pdf")}PDF</button>` : ""}<button class="link" type="button" data-collapse-all${anyPlayOpen() ? "" : " hidden"}>Comprimi tutte</button></div>
+    <div class="pl-meta"><span class="pl-status" id="plays-status" aria-live="polite">${esc(note)}</span>${plays.length ? `<button class="btn-s pl-pdf${playSel.on ? " on" : ""}" type="button" data-pl-pdf-mode aria-pressed="${playSel.on}">${icon("file-pdf")}PDF</button>` : ""}<button class="btn-s" type="button" data-collapse-all${anyPlayOpen() ? "" : " hidden"}>${icon("caret-up")}Comprimi tutte</button></div>
     <div class="pl-list${ev.rows.length > 40 ? " long" : ""}" id="pl-list">${playListHtml(ev)}</div>
     <p class="foot">Le giocate restano salvate in questo dispositivo (non su Supabase). Tira verso il basso per aggiornare i risultati: se una partita finita risulta ancora “in attesa”, riprova tra qualche minuto.</p>`;
   window.scrollTo({ top: y });
@@ -635,10 +655,10 @@ function renderPlays(note = "") {
 function renderStatsDrawer() {
   const body = $("#sd-body"); if (!body) return;
   const ev = evaluate(plays, playResults), top = body.scrollTop;
-  body.innerHTML = statsDrawerHtml({ eff: efficiency(plays, playResults), net: simulatedNet(ev.rows, 1), leagueHtml: leagueReliabilityHtml(lrState, { esc, pct, leagueName, nationOf: leagueNation }) }, { esc, pct, eur });
+  body.innerHTML = statsDrawerHtml({ eff: efficiency(plays, playResults), net: simulatedNet(ev.rows, 1), leagueHtml: comboReliabilityHtml(cbState, { esc, pct }) + leagueReliabilityHtml(lrState, { esc, pct, leagueName, nationOf: leagueNation }) }, { esc, pct, eur });
   body.scrollTop = top;
 }
-const statsFab = setupStatsFab({ fab: $("#stats-fab"), drawer: $("#stats-drawer"), onOpen: () => { renderStatsDrawer(); void loadLeagueReliability(); } });
+const statsFab = setupStatsFab({ fab: $("#stats-fab"), drawer: $("#stats-drawer"), onOpen: () => { renderStatsDrawer(); void loadLeagueReliability(); void loadComboReliability(); } });
 const closeStatsDrawer = () => statsFab.close();
 const syncStatsFab = () => statsFab.visible(document.body.dataset.view === "plays" && plays.length > 0);
 /** Barra in basso della modalità PDF: quante giocate sono selezionate. */
@@ -694,11 +714,18 @@ function deletePlay(id) {
 }
 /* Affidabilità di tutti i BET registrati dall'app (non solo quelli salvati): letta dal server, mostrata in cima alla vista Giocate. */
 const lrState = { rows: null, market: "dc", error: null, at: 0, more: false };
+const cbState = { rows: null, error: null, at: 0 };
+/** Affidabilità delle combo (pronostico + secondo mercato): stessa cadenza di «Campionati e mercati». */
+async function loadComboReliability() {
+  if (cbState.rows && Date.now() - cbState.at < 5 * 60e3) return;
+  try { cbState.rows = (await getJson("/api/reliability-combos")).rows ?? []; cbState.error = null; cbState.at = Date.now(); } catch (e) { cbState.error = e.message; }
+  composeReliability();
+}
 /** «Campionati e mercati» vive nel cassetto statistiche: si ridisegna quando arrivano i dati o si cambia mercato. */
 function composeReliability() { if (statsFab.isOpen()) renderStatsDrawer(); }
 /** Cambio mercato / «mostra altri»: si ridisegna SOLO la scheda dei campionati (niente animazioni che ripartono, scorrimento e chip del mercato al loro posto). */
 function renderLeagueOnly() {
-  const body = $("#sd-body"), old = body?.querySelector(".lrv");
+  const body = $("#sd-body"), old = body?.querySelector(".lrv:not(.cmb)");
   if (!old) return renderStatsDrawer();
   const sl = old.querySelector(".lrv-tabs")?.scrollLeft ?? 0, top = body.scrollTop;
   old.outerHTML = leagueReliabilityHtml({ ...lrState, still: true }, { esc, pct, leagueName, nationOf: leagueNation });
@@ -837,6 +864,7 @@ document.addEventListener("click", (e) => {
   if (t.closest("[data-collapse-all]")) { for (const a of document.querySelectorAll("#pl-list .acc.open")) toggleAcc(a, false); }
   const go = t.closest("[data-goto]"); if (go) showView(go.dataset.goto);
   // PDF di riepilogo dalle giocate salvate: modalità selezione, barra in basso, creazione del file
+  const mcb = t.closest("[data-mc-btn]"); if (mcb) toggleCardPanel(mcb);
   if (t.closest("[data-pl-pdf-mode]")) setPdfMode(!playSel.on);
   if (t.closest("#sel-all")) { for (const r of visiblePlayRows()) playSel.ids.add(r.play.id); paintPlaySel(); }
   if (t.closest("#sel-clear")) setPdfMode(false);

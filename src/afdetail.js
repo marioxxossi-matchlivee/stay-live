@@ -360,7 +360,7 @@ function renderLean(d, { rec = [], extra = false, unified = false, hidePredictio
     ${has(f?.statistics) ? sec("Statistiche della partita", statistics(f), { icon: "stats", tone: "blue" }) : ""}
     ${has(f?.players) ? sec("Giocatori della partita", players(f), { icon: "people", tone: "green" }) : ""}
     ${more}
-    <div class="af-foot"><span>Dati scaricati ${latest ? when(latest) : dash}. Non si riscaricano finché non possono essere cambiati.</span><button class="link" type="button" data-af-refresh>Aggiorna</button></div>
+    <div class="af-foot"><span>Dati scaricati ${latest ? when(latest) : dash}. Non si riscaricano finché non possono essere cambiati.</span><button class="btn-s" type="button" data-af-refresh>${icon("refresh")}Aggiorna</button></div>
     ${sec("Stato dei dati", coverage(d), { icon: "shield", tone: "slate" })}`;
 }
 

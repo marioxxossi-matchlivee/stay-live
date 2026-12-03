@@ -1,6 +1,7 @@
 // Stay Live — «Pronostico» della scheda partita: l'esito più probabile della fusione delle fonti, con quanto pesa ogni fonte.
 // Funzioni pure: leggono SOLO ciò che l'analisi ha già calcolato (a.pick / a.selections / a.fusion). Nessuna probabilità viene calcolata qui.
 import { esc, num, pct } from "./format.js";
+import { bestCombos, comboOptions } from "../functions/api/combo.js";
 
 const SOURCES = [
   { key: "mercato", est: "pMarket", name: "Mercato", sub: "quote dei bookmaker" },
@@ -31,6 +32,15 @@ export function influences(a, pick) {
   return used.map((s, i) => ({ ...s, weight: whole[i], estimate: pick?.[s.est] ?? null })).filter((s) => s.weight > 0).sort((x, y) => y.weight - x.weight);
 }
 
+/** Combo consigliate per la partita (stessi numeri che il server registra per misurarne l'affidabilità). Quota = stima dalla probabilità, mai quota reale. */
+export function combosBlockHtml(a, pick) {
+  if (!pick || !a?.lambda) return "";
+  const cb = bestCombos(comboOptions({ anchor: pick.key, p: pick.p, lh: a.lambda.home, la: a.lambda.away }));
+  if (!cb.safe) return "";
+  const items = [[cb.safe, "Sicura"], ...(cb.rich ? [[cb.rich, "Più ricca"]] : []), ...cb.all.filter((o) => o !== cb.safe && o !== cb.rich && o.cond >= 0.55).slice(0, 2).map((o) => [o, "Alternativa"])];
+  return `<div class="fc-combos"><h4>Combo sul pronostico <small>quota stimata, non reale</small></h4><ol>${items.map(([o, k]) => `<li class="${k === "Sicura" ? "safe" : ""}"><span><small>${k}</small><b>${esc(o.label)}</b></span><b>${pct(o.p)}</b><em>~${num(o.odds)}</em></li>`).join("")}</ol></div>`;
+}
+
 export function forecastHtml(a) {
   const pick = forecastOf(a);
   const head = (extra = "") => `<header class="fc-head"><span class="fc-tag">Pronostico</span>${a?.confidence ? `<small>affidabilità ${esc(a.confidence)}</small>` : ""}${extra}</header>`;
@@ -42,6 +52,6 @@ export function forecastHtml(a) {
   return `<article class="fc">${head()}
     <div class="fc-main"><b class="fc-pick">${esc(pick.label)}</b><span class="fc-p">${pct(pick.p)}<small>probabilità</small></span></div>
     <div class="fc-meta"><span>prudente <b>${pct(pick.pLow)}</b></span>${odd}</div>
-    ${bar}${rows ? `<ul class="fc-src">${rows}</ul>` : ""}
+    ${bar}${rows ? `<ul class="fc-src">${rows}</ul>` : ""}${combosBlockHtml(a, pick)}
   </article>`;
 }

@@ -1,12 +1,12 @@
 // Collega la scheda «Affidabilità» alla barra del calcio senza toccare main.js: main.js nasconde le sue viste, qui si mostra/nasconde la nostra.
 const tabbar = document.querySelector(".tabbar");
 const view = document.querySelector("#view-reliability");
-let ctl = null, lrCtl = null, loading = false;
+let ctl = null, lrCtl = null, cbCtl = null, loading = false;
 
 async function open() {
   if (!view) return;
   view.hidden = false;
-  if (ctl) { void lrCtl?.reload(); return void ctl.reload(); }
+  if (ctl) { void lrCtl?.reload(); void cbCtl?.reload(); return void ctl.reload(); }
   if (loading) return;
   loading = true;
   try {
@@ -19,6 +19,13 @@ async function open() {
       if (!lrHost) { lrHost = document.createElement("div"); lrHost.id = "lr-root"; view.querySelector("#rel-root").after(lrHost); }
       lrCtl = lr.mountLeagueReliability(lrHost, { esc: fmt.esc, pct: fmt.pct, leagueName: globalThis.stayLiveLeagueName ?? ((id) => id), nationOf: globalThis.stayLiveLeagueNation ?? (() => "") });
     } catch (e) { console.error("Affidabilità per campionato non caricata:", e); }
+    // Affidabilità delle COMBO (pronostico + secondo mercato): sotto «Campionati e mercati».
+    try {
+      const [cb, fmt] = await Promise.all([import("./comboreliability.js"), import("./format.js")]);
+      let cbHost = view.querySelector("#cb-root");
+      if (!cbHost) { cbHost = document.createElement("div"); cbHost.id = "cb-root"; (view.querySelector("#lr-root") ?? view.querySelector("#rel-root")).after(cbHost); }
+      cbCtl = cb.mountComboReliability(cbHost, { esc: fmt.esc, pct: fmt.pct });
+    } catch (e) { console.error("Affidabilità delle combo non caricata:", e); }
     // CONTINUOUS LEARNING (sola osservazione): sezione autonoma sotto il monitor del calcio; se non carica, il monitor resta com'è.
     try { const learn = await import("./learning/mount.js"); let host = view.querySelector("#cl-root"); if (!host) { host = document.createElement("div"); host.id = "cl-root"; view.append(host); } learn.mountLearning(host, { sport: "football" }); } catch (e) { console.warn("CONTINUOUS LEARNING non caricato:", e); }
   } catch (e) {

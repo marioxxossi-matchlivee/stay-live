@@ -204,7 +204,7 @@ function detailsBody(m, cv, rules, vis = null, plain = false) {
 }
 
 /** Il blocco sotto le squadre. mode: "all" (tutti i mercati) | "bet" (solo i mercati con un BET). `open` = tendina aperta. */
-export function marketsHtml(m, { mode = "all", rules = RULES, open = false, cornerOverride = null, result = null, idPrefix = "mk", visible = null, plain = false } = {}) {
+export function marketsHtml(m, { mode = "all", rules = RULES, open = false, cornerOverride = null, result = null, idPrefix = "mk", visible = null, plain = false, compact = false } = {}) {
   if (plain) mode = "all";
   const vis = visible ? new Set(visible) : null, showCorner = !vis || vis.has("corner");
   const mk = m.mk, cv = cornerView(m, rules, cornerOverride), final = result && Number.isFinite(result.h) && Number.isFinite(result.a) ? result : null;
@@ -223,6 +223,7 @@ export function marketsHtml(m, { mode = "all", rules = RULES, open = false, corn
   // ★ (in evidenza) solo per un BET vero: value bet su quota reale con dati sufficienti. ◦ (discreto) = la selezione più probabile, ma NON consigliata.
   const recBet = !plain && (mode === "bet" || (m.pick?.verdict === "BET" && m.dq?.betOk !== false));
   const rows = groups.map((g) => groupRow(m, g, mode, { recKey, recBet, final, plain })).join("") + (mode !== "bet" && vis?.has("multigol") ? multigolRow(m, final) : "") + (mode === "bet" || !showCorner ? "" : cornerRow(m, cv, final));
+  if (compact) return `<div class="mcm">${rows}</div>`;          // scheda compatta: solo la griglia dei mercati (niente motivazioni)
   const hk = recKey ?? headlineKey(m, rules);
   const why = hk ? motivationOf(m, hk, rules) : "";
   const tendina = accordionHtml({ id: `${idPrefix}:${m.id}`, open, cls: "mcd", headCls: "mcd-head", head: "<span>Mercati e motivazioni</span>", body: `<div class="mcd-body">${detailsBody(m, cv, rules, vis, plain)}</div>` });

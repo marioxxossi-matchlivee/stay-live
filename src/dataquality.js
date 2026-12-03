@@ -6,6 +6,11 @@ const PARTS = [["odds", "Quote"], ["predictions", "Predictions"], ["stats", "Sta
 export const dqChipHtml = (dq, esc) => (dq ? `<span class="dq dq-${esc(dq.status)}" title="${esc(DQ_LABEL[dq.status] ?? "")}"><i aria-hidden="true"></i>${esc(DQ_LABEL[dq.status] ?? "")}</span>` : "");
 
 /** Dettaglio espandibile: disponibili/mancanti per tipo, ultimo aggiornamento e prossimo tentativo previsto. */
+/** Solo l'elenco della completezza dei dati (per il pannello «Dati partita»). */
+export function dqListHtml(dq, opts = {}) {
+  const inner = dqDetailHtml(dq, opts);
+  return inner ? inner.replace(/^<details class="dq-det"><summary>Dati della partita<\/summary>/, "").replace(/<\/details>$/, "") : "";
+}
 export function dqDetailHtml(dq, { esc, updatedAt = null, time = (v) => String(v) } = {}) {
   if (!dq) return "";
   const rows = PARTS.map(([k, label]) => `<li class="dq-${esc(dq.parts[k])}"><span>${label}</span><b>${PART_LABEL[dq.parts[k]] ?? "—"}</b></li>`).join("");
