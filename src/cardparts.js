@@ -2,7 +2,6 @@
 // Funzioni pure sui dati già calcolati (m.pick, m.mk): nessun calcolo di probabilità del pronostico qui; le combo vengono da functions/api/combo.js.
 import { esc, num, pct } from "./format.js";
 import { icon } from "./icons.js";
-import { multigolOf } from "../functions/api/model.js";
 import { bestCombos, comboOptions } from "../functions/api/combo.js";
 
 /** «1X · Casa o pareggio» → { key: "1X", sub: "Casa o pareggio" }. */
@@ -22,20 +21,18 @@ export function combosOf(m) {
 
 export function pickBannerHtml(m) {
   const pick = m.pick && m.pick.confidence !== "insufficiente" ? m.pick : null;
-  if (!pick) return `<div class="pk-banner none"><div><span class="pk-tag">Pronostico</span><b class="pk-key">—</b></div><span class="pk-sub">dati ancora insufficienti</span></div>`;
+  if (!pick) return `<div class="pb-banner none"><span class="pb-tag">Pronostico</span><span class="pb-sub">dati ancora insufficienti</span></div>`;
   const { key, sub } = pickParts(pick), p = m.mk?.x?.[pick.key]?.p ?? pick.p;
-  return `<div class="pk-banner"><div class="pk-l"><span class="pk-tag">Pronostico</span><span class="pk-line"><b class="pk-key">${esc(key)}</b><span class="pk-sub">${esc(sub)}</span></span></div>
-    <div class="pk-r"><b class="pk-p">${esc(pct(p))}</b>${pick.odds?.median > 1 ? `<span class="pk-q">quota ${esc(num(pick.odds.median))}</span>` : ""}</div>
-    <i class="pk-bar" aria-hidden="true"><b style="width:${Math.round(p * 100)}%"></b></i></div>`;
+  return `<div class="pb-banner"><div class="pb-l"><span class="pb-tag">Pronostico</span><span class="pb-line"><b class="pb-key">${esc(key)}</b><span class="pb-sub">${esc(sub)}</span></span></div>
+    <div class="pb-r"><b class="pb-p">${esc(pct(p))}</b>${pick.odds?.median > 1 ? `<span class="pb-q">quota ${esc(num(pick.odds.median))}</span>` : ""}</div>
+    <i class="pb-bar" aria-hidden="true"><b style="width:${Math.round(p * 100)}%"></b></i></div>`;
 }
 
-/** Barra 1-X-2 con il pezzo più probabile in evidenza + il Multigol atteso dal modello. */
+/** Barra 1-X-2 UNICA: un solo nastro con tre colori (casa, pareggio, trasferta), larghezza proporzionale alla probabilità. Il Multigol sta solo nel pannello «Mercati». */
 export function probBarHtml(m) {
   const x = m.mk?.x; if (!x?.home || !x?.draw || !x?.away) return "";
-  const segs = [["1", x.home.p], ["X", x.draw.p], ["2", x.away.p]], top = segs.reduce((a, b) => (b[1] > a[1] ? b : a));
-  const mg = m.mk.st ? multigolOf(m.mk.st.lh, m.mk.st.la) : null;
-  return `<div class="pk-row"><div class="pk-1x2" role="img" aria-label="Probabilità 1X2">${segs.map(([k, v]) => `<span class="${k === top[0] ? "top" : ""}" style="flex:${Math.max(v, 0.08).toFixed(3)}">${k} · ${esc(pct(v))}</span>`).join("")}</div>
-    ${mg ? `<span class="pk-mg" title="Multigol più probabile">${mg.pick.lo}-${mg.pick.hi} gol · ${esc(pct(mg.pick.p))}</span>` : ""}</div>`;
+  const segs = [["1", "h", x.home.p], ["X", "d", x.draw.p], ["2", "a", x.away.p]], top = segs.reduce((a, b) => (b[2] > a[2] ? b : a))[0];
+  return `<div class="pb-1x2" role="img" aria-label="Probabilità 1X2: 1 ${esc(pct(x.home.p))}, X ${esc(pct(x.draw.p))}, 2 ${esc(pct(x.away.p))}">${segs.map(([k, c, v]) => `<span class="s-${c}${k === top ? " top" : ""}" style="flex:${Math.max(v, 0.05).toFixed(3)} 1 0"><b>${k}</b><i>${esc(pct(v))}</i></span>`).join("")}</div>`;
 }
 
 const comboLine = (o, kind) => `<div class="cb-line ${kind}"><span class="cb-k">${kind === "safe" ? "Combo sicura" : "Più ricca"}</span><b class="cb-l">${esc(o.label)}</b><span class="cb-p">${esc(pct(o.p))}</span><span class="cb-q" title="Quota stimata dalla probabilità, non quota reale">~${esc(num(o.odds))}</span></div>`;
