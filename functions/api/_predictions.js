@@ -1,4 +1,5 @@
 import { MARKET_SCOPE, MODEL, multigolOf } from "./model.js";
+import { bestCombos, comboOptions } from "./combo.js";
 import { NM_PARAMS } from "./_newmodel-params.js";
 import { errorMessage, supabaseUpsert } from "./_lib.js";
 
@@ -54,6 +55,21 @@ export function legRows(match, analysis, { now = Date.now(), ver = modelVersion(
   })), ...mgRows];
 }
 
+/**
+ * Righe del ramo COMBO (tabella `combo_legs`, separata dagli altri mercati): per ogni partita la combo «sicura» e quella «ricca» costruite sul pronostico,
+ * registrate prima del calcio d'inizio per misurare quanto è affidabile la generazione delle combo. Nessuna quota reale: `odds_est` è una stima.
+ */
+export function comboRows(match, analysis, { now = Date.now(), ver = modelVersion() } = {}) {
+  const kickoff = Date.parse(match?.kickoff_at), pick = analysis?.pick;
+  if (!pick || !analysis.lambda || analysis.confidence === "insufficiente" || !Number.isFinite(kickoff) || kickoff <= now || (match.status && match.status !== "scheduled")) return [];
+  const lh = analysis.lambda.home, la = analysis.lambda.away;
+  const cb = bestCombos(comboOptions({ anchor: pick.key, p: pick.p, lh, la }));
+  return [["sicura", cb.safe], ["ricca", cb.rich]].filter(([, o]) => o).map(([kind, o]) => ({
+    game_id: match.game_id, sel_key: o.key, kind, league: match.league, kickoff_at: new Date(kickoff).toISOString(),
+    p: o.p, p_anchor: pick.p, cond: o.cond, lh, la, odds_est: o.odds, model_ver: ver, computed_at: new Date(now).toISOString(),
+  }));
+}
+
 /** Registra le righe (upsert per partita). Dopo il calcio d'inizio il database ignora ogni modifica (trigger): la previsione resta quella fatta prima. Non fa mai fallire la richiesta. */
 export async function recordPredictions(env, rows) {
   if (!rows?.length) return 0;
@@ -64,9 +80,14 @@ export async function recordLegs(env, rows) {
   if (!rows?.length) return 0;
   try { await supabaseUpsert(env, "prediction_legs", rows, "game_id,sel_key"); return rows.length; } catch (e) { console.error("Stay Live legs:", errorMessage(e)); return 0; }
 }
-/** Registra in coda alla risposta (waitUntil) se disponibile, altrimenti attende. `legs` = righe di tutti i mercati (facoltative). */
-export const recordLater = (ctx, rows, legs = []) => {
-  const p = Promise.all([recordPredictions(ctx.env, rows), recordLegs(ctx.env, legs)]).then(([a]) => a);
+/** Registra le combo (upsert per partita + combo); come le altre, non fa mai fallire la richiesta. */
+export async function recordCombos(env, rows) {
+  if (!rows?.length) return 0;
+  try { await supabaseUpsert(env, "combo_legs", rows, "game_id,sel_key"); return rows.length; } catch (e) { console.error("Stay Live combo:", errorMessage(e)); return 0; }
+}
+/** Registra in coda alla risposta (waitUntil) se disponibile, altrimenti attende. `legs` = righe di tutti i mercati, `combos` = righe delle combo (facoltative). */
+export const recordLater = (ctx, rows, legs = [], combos = []) => {
+  const p = Promise.all([recordPredictions(ctx.env, rows), recordLegs(ctx.env, legs), recordCombos(ctx.env, combos)]).then(([a]) => a);
   if (ctx.waitUntil) { ctx.waitUntil(p); return Promise.resolve(0); }
   return p;
 };

@@ -3,7 +3,7 @@ import { MODEL, VISIBLE_KEYS, analyzeMatch, buildContext, buildMultiples, compac
 import { loadCornerOdds } from "./_corners.js";
 import { loadLogoIndex, withLogos } from "./_crests.js";
 import { brainStatusOf, loadBrainInputs } from "./_brain.js";
-import { legRows, modelVersion, predictionRow, recordLater } from "./_predictions.js";
+import { comboRows, legRows, modelVersion, predictionRow, recordLater } from "./_predictions.js";
 
 /** GET /api/preview?ids=a,b,c&n=8  ->  consiglio per ogni partita scelta + multipla suggerita. */
 export async function onRequest({ request, env, waitUntil }) {
@@ -31,11 +31,11 @@ export async function onRequest({ request, env, waitUntil }) {
     const custom = params.get("mode") === "ou25";
     const thr = Math.min(0.9, Math.max(0.5, Number(params.get("thr")) || 0.6));
     const cr = custom && env.API_FOOTBALL_KEY ? await loadCornerOdds(env, matches, Date.now(), { live: false, maps: br.maps }).catch(() => null) : null;
-    const rec = [], recLegs = [], ver = modelVersion(), nowMs = Date.now();      // registro dei pronostici (prima del calcio d'inizio), per misurare l'affidabilità
+    const rec = [], recLegs = [], recCombos = [], ver = modelVersion(), nowMs = Date.now();      // registro dei pronostici (prima del calcio d'inizio), per misurare l'affidabilità
     const mo = minOddsParam(params), personal = mo != null && mo !== MODEL.minPlayOdds;      // quota minima scelta nelle Impostazioni: il registro resta con le regole standard
     const items = withMinOdds(mo, () => matches.map((m) => {
       let a = analyzeMatch(m, ctx, { n, only: VISIBLE_KEYS, ...(br.byGame.get(m.game_id) ?? {}) });
-      if (!custom && n === MODEL.recentN && !personal) { const row = predictionRow(m, a, { now: nowMs, ver }); if (row) { rec.push(row); recLegs.push(...legRows(m, a, { now: nowMs, ver, multigol: true })); } }
+      if (!custom && n === MODEL.recentN && !personal) { const row = predictionRow(m, a, { now: nowMs, ver }); if (row) { rec.push(row); recLegs.push(...legRows(m, a, { now: nowMs, ver, multigol: true })); recCombos.push(...comboRows(m, a, { now: nowMs, ver })); } }
       if (custom) {
         const best = ou25Of(a)?.best;
         const sel = best && a.selections.find((s) => s.key === best.key);
@@ -50,7 +50,7 @@ export async function onRequest({ request, env, waitUntil }) {
         af: br.state.get(m.game_id) ?? "missing", afPercent: a.api?.percent ?? null, afAdvice: a.api?.adviceIt?.label ?? null,
       };
     }));
-    await recordLater({ env, waitUntil }, rec, recLegs);
+    await recordLater({ env, waitUntil }, rec, recLegs, recCombos);
     return json({
       n, generatedAt: new Date().toISOString(), items, afStatus: { ...brainStatusOf(br, matches.map((m) => m.game_id)), off: !env.API_FOOTBALL_KEY },
       summary: { selected: items.length, bets: items.filter((i) => i.pick?.verdict === "BET").length, multiples: buildMultiples(items).length },

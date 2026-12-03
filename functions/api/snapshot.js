@@ -1,7 +1,7 @@
 import { errorMessage, json, loadFinals, missingConfig, supabaseGet } from "./_lib.js";
 import { VISIBLE_KEYS, analyzeMatch, buildContext } from "./model.js";
 import { loadBrainInputs } from "./_brain.js";
-import { legRows, modelVersion, predictionRow, recordLegs, recordPredictions } from "./_predictions.js";
+import { comboRows, legRows, modelVersion, predictionRow, recordCombos, recordLegs, recordPredictions } from "./_predictions.js";
 
 /**
  * GET|POST /api/snapshot?hours=36&live=0   (header x-sync-secret = SYNC_SECRET)
@@ -33,7 +33,8 @@ export async function onRequest({ request, env }) {
     const analyses = complete.map((m) => [m, analyzeMatch(m, ctx, { only: VISIBLE_KEYS, ...(br.byGame.get(m.game_id) ?? {}) })]);
     const rows = analyses.map(([m, a]) => predictionRow(m, a, { now, ver })).filter(Boolean);
     const legs = analyses.flatMap(([m, a]) => legRows(m, a, { now, ver, multigol: true }));
-    const [stored, storedLegs] = await Promise.all([recordPredictions(env, rows), recordLegs(env, legs)]);
+    const combos = analyses.flatMap(([m, a]) => comboRows(m, a, { now, ver }));
+    const [stored, storedLegs] = await Promise.all([recordPredictions(env, rows), recordLegs(env, legs), recordCombos(env, combos)]);
     const by = (f) => rows.reduce((o, r) => ({ ...o, [f(r)]: (o[f(r)] ?? 0) + 1 }), {});
     return json({ ok: true, matches: matches.length, stored, legs: storedLegs, bets: rows.filter((r) => r.verdict === "BET").length, basis: by((r) => r.basis ?? "?"), version: ver });
   } catch (error) {
