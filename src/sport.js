@@ -1,13 +1,15 @@
 // Stay Live — scelta dello sport. Il calcio (main.js) resta com'è; il tennis è un modulo separato caricato solo su richiesta.
 // Un errore nel tennis non può toccare il calcio: il caricamento è dinamico e protetto.
-// All'apertura dell'app (ogni nuova sessione) compare la schermata di scelta: icona e nome grandi e due schede, Calcio e Tennis.
-// Dopo la scelta, il cambio sport avviene dal menu a tendina in alto a destra e mostra un finto caricamento (palla che rimbalza + skeleton).
+// All'apertura compare l'accesso con email e password (auth.js / authgate.js); dopo l'accesso si entra sempre nel calcio.
+// Il cambio sport avviene dal menu a tendina in alto a destra e mostra un finto caricamento (palla che rimbalza + skeleton).
 import "./sport.css";
 import "./monitor-tab.js";
 import { ball } from "./balls.js";
 import { SPORTS, sportMenuHtml } from "./sportmenu.js";
+import { hasSession, ensureFresh, watchSession, signOut, sessionEmail } from "./auth.js";
+import { AUTH_LOST } from "./authfetch.js";
+import { gateHtml, bindGate } from "./authgate.js";
 
-const KEY = "sl-sport";
 const body = document.body;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const LOADER_MS = 1000;           // durata minima del finto caricamento
@@ -17,10 +19,6 @@ let loadingTennis = null;         // promessa del caricamento in corso
 let current = "football";
 let switching = false;
 
-// La scelta vale per la sessione: a ogni nuova apertura dell'app si torna alla schermata iniziale.
-const saved = () => { try { return sessionStorage.getItem(KEY); } catch { return null; } };
-const mark = (sport) => { try { sessionStorage.setItem(KEY, sport); } catch { /* modalità privata */ } };
-
 const root = document.createElement("div");
 root.id = "tennis-root";
 root.dataset.sportScope = "tennis";   // il calcio ignora i clic fatti qui dentro
@@ -28,12 +26,8 @@ root.hidden = true;
 const gate = document.createElement("div");
 gate.id = "sport-gate";
 gate.hidden = true;
-gate.innerHTML = `<div class="sg-inner">
-  <div class="sg-brand"><img class="sg-icon" src="/icons/icon-192.png" width="84" height="84" alt="" decoding="async" /><h1 class="sg-word" data-text="StayLive">Stay<span>Live</span></h1><p>Scegli lo sport</p></div>
-  <div class="sg-tabs" role="group" aria-label="Sport">
-    <button type="button" class="sg-tab football" data-sport-pick="football"><span class="sg-art" aria-hidden="true"></span><span class="sg-ico" aria-hidden="true">${ball("football")}</span><b>Calcio</b></button>
-    <button type="button" class="sg-tab tennis" data-sport-pick="tennis"><span class="sg-art" aria-hidden="true"></span><span class="sg-ico" aria-hidden="true">${ball("tennis")}</span><b>Tennis</b></button>
-  </div></div>`;
+gate.innerHTML = gateHtml();
+const gateUi = bindGate(gate, () => location.reload());   // dopo l'accesso si riparte da zero: dati caricati con il token e sempre nel calcio
 const loader = document.createElement("div");
 loader.id = "sport-loader";
 loader.setAttribute("aria-hidden", "true");
@@ -61,7 +55,6 @@ function showFootball() {
   root.hidden = true;
   tennis?.hide();
   body.dataset.sport = "football";
-  document.documentElement.removeAttribute("data-boot");
   document.documentElement.removeAttribute("data-gate");
   current = "football";
 }
@@ -85,33 +78,35 @@ function mountTennis() {
 
 function showGate() {
   body.dataset.sport = "gate";
-  document.documentElement.removeAttribute("data-boot");
   document.documentElement.removeAttribute("data-gate");
   root.hidden = true;
   tennis?.hide();
+  closeMenus();
   gate.hidden = false;
-  gate.querySelector(".sg-tab")?.focus({ preventScroll: true });
+  gateUi.reset();
+  gateUi.focus();
 }
+
+/* Sessione valida: si entra sempre nel calcio, nella vista Partite (dopo un nuovo accesso la pagina si ricarica e riparte da qui). */
+function enterApp() {
+  showFootball();
+  window.scrollTo({ top: 0 });
+  syncAccount();
+}
+const emailEl = document.querySelector("#account-email");
+function syncAccount() { if (emailEl) emailEl.textContent = sessionEmail() || "—"; }
 
 async function showTennis() {
   gate.hidden = true;
   body.dataset.sport = "tennis";
-  document.documentElement.removeAttribute("data-boot");
   current = "tennis";
   root.hidden = false;
   if (tennis) tennis.show(); else await mountTennis();
 }
 
 async function switchTo(sport) {
-  if (gateOpen()) {                                  // dalla schermata iniziale: entra subito, senza finto caricamento
-    mark(sport);
-    if (sport === "tennis") await showTennis(); else showFootball();
-    current = sport; window.scrollTo({ top: 0 });
-    return;
-  }
-  if (switching || sport === current || !SPORTS[sport]) return;
+  if (gateOpen() || switching || sport === current || !SPORTS[sport]) return;
   switching = true;
-  mark(sport);
   showLoader(sport);
   try {
     await sleep(380);                               // la palla è già in aria: sotto si cambia vista
@@ -148,6 +143,18 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenus(); });
 
-/* ---------- Apertura: si torna allo sport usato l'ultima volta ---------- */
-const first = saved();
-if (first === "tennis") void showTennis(); else if (first === "football") showFootball(); else showGate();
+/* ---------- Uscita (Impostazioni → Account) ---------- */
+document.addEventListener("click", async (e) => {
+  if (!(e.target instanceof Element) || !e.target.closest("#logout")) return;
+  await signOut();
+  location.reload();                                  // riparte da zero: nessun dato dell'utente resta in memoria
+});
+
+/* ---------- Apertura: senza accesso valido compare il login; con sessione salvata si entra nel calcio ---------- */
+watchSession(showGate);
+window.addEventListener(AUTH_LOST, () => { if (!gateOpen()) showGate(); });   // il server ha rifiutato l'accesso: torna il login
+if (!hasSession()) showGate();
+else {
+  enterApp();                                          // subito, senza attese: il controllo parte in parallelo
+  void ensureFresh().then((st) => { if (st === "none") showGate(); });
+}

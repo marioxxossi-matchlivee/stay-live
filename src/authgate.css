@@ -1,0 +1,29 @@
+/* Icone a contorno (il fill globale di .ic le riempirebbe): vale anche per l'icona «Esci» nelle impostazioni. */
+svg.ic.ic-line { fill: none; stroke: currentColor; }
+
+/* Schermata di accesso: stessi token del resto dell'app (tema chiaro). Campi alti 52 px, testo a 16 px (niente zoom su iPhone). */
+.sg-form { display: grid; gap: 14px; padding: 20px 18px 18px; border: 1px solid var(--sl-line); border-radius: var(--rad-xl); background: var(--sl-s1); box-shadow: var(--sh-2); animation: slrise .6s .08s var(--ease-out) backwards; }
+.sg-field { display: grid; gap: 7px; }
+.sg-lab { color: var(--sl-mute); font: 800 11px var(--sl-font); letter-spacing: .14em; text-transform: uppercase; }
+.sg-box { position: relative; display: flex; align-items: center; }
+.sg-box > .ic { position: absolute; left: 15px; width: 20px; height: 20px; color: var(--sl-mute); pointer-events: none; transition: color var(--t-fast); }
+.sg-box input { width: 100%; height: 52px; padding: 0 48px 0 46px; border: 1px solid var(--sl-line-2); border-radius: 16px; background: var(--sl-s2); color: var(--sl-ink); font: 600 16px var(--sl-font); -webkit-appearance: none; appearance: none; transition: border-color var(--t-fast), box-shadow var(--t-fast), background var(--t-fast); }
+.sg-box input::placeholder { color: var(--sl-faint); font-weight: 500; }
+.sg-box input:focus { outline: none !important; border-color: var(--sl-accent); background: var(--sl-s1); box-shadow: 0 0 0 4px var(--sl-accent-tint); }
+.sg-box:focus-within > .ic { color: var(--sl-accent); }
+.sg-box input:-webkit-autofill { -webkit-text-fill-color: var(--sl-ink); box-shadow: 0 0 0 40px var(--sl-s2) inset; }
+.sg-eye { position: absolute; right: 6px; width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 12px; background: transparent; color: var(--sl-mute); -webkit-tap-highlight-color: transparent; }
+.sg-eye .ic { width: 22px; height: 22px; }
+.sg-eye:active { background: var(--sl-s3); }
+.sg-err { margin: 0; padding: 11px 14px; border: 1px solid rgba(207, 51, 71, .28); border-radius: 14px; background: var(--sl-danger-tint); color: var(--sl-danger); font: 700 13.5px/1.4 var(--sl-font); }
+.sg-err[hidden] { display: none; }
+.sg-submit { position: relative; display: grid; place-items: center; width: 100%; height: 54px; margin-top: 2px; border: 0; border-radius: 16px; background: linear-gradient(180deg, #2f73ee 0%, var(--sl-accent-2) 100%); color: var(--sl-accent-ink); font: 800 16px var(--sl-font); letter-spacing: -.01em; box-shadow: 0 12px 26px -12px rgba(28, 95, 224, .75); transition: transform var(--t-fast) var(--ease-out), filter var(--t-fast), opacity var(--t-fast); -webkit-tap-highlight-color: transparent; }
+.sg-submit:active { transform: scale(.98); filter: brightness(.94); }
+.sg-submit:disabled { cursor: default; }
+.sg-submit .sg-lbl { grid-area: 1 / 1; transition: opacity var(--t-fast); }
+.sg-wait { grid-area: 1 / 1; width: 22px; height: 22px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, .38); border-top-color: #fff; opacity: 0; animation: slspin .8s linear infinite; transition: opacity var(--t-fast); }
+.sg-submit.busy .sg-lbl { opacity: 0; }
+.sg-submit.busy .sg-wait { opacity: 1; }
+.sg-form.shake { animation: sgshake .42s var(--ease-out); }
+@keyframes sgshake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-7px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
+@media (prefers-reduced-motion: reduce) { .sg-form.shake { animation: none; } }
