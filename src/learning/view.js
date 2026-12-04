@@ -2,7 +2,7 @@
 // Mostra SOLO ciò che è nel report generato dallo script di diagnostica (sola lettura). Se manca, lo dice: nessun numero di esempio.
 import { esc, pct, num } from "../format.js";
 
-export const TABS = [["improve", "Cosa migliorare"], ["overview", "Panoramica"], ["tennis", "Tennis"], ["football", "Calcio"], ["errors", "Errori"], ["lab", "Laboratorio"], ["log", "Registro"]];
+export const TABS = [["improve", "Cosa migliorare"], ["study", "Multigol e combo"], ["overview", "Panoramica"], ["tennis", "Tennis"], ["football", "Calcio"], ["errors", "Errori"], ["lab", "Laboratorio"], ["log", "Registro"]];
 export const VERDICT = { validato_storico: ["Validato su dati storici (non adottato)", "ok"], non_validato: ["Non validato", "no"], non_conclusivo: ["Non conclusivo", "mid"], peggiore: ["Peggiore della base", "bad"] };
 const SPORT = { tennis: "Tennis", football: "Calcio" };
 const TYPE = { calibration_slope: "Calibrazione (pendenza)", calibration_intercept: "Calibrazione (scarto medio)", bin_bias: "Fascia di probabilità", segment_gap: "Gruppo con perdita più alta", performance_degradation: "Peggioramento nel tempo", missing_data_effect: "Dati mancanti", source_divergence: "Divergenza tra fonti", distribution_shift: "Cambio di distribuzione" };
@@ -10,6 +10,8 @@ const EV = { claimed: "dichiarata", observed: "osservata", gap: "scarto", slope:
 const pv = (x) => (x == null ? "n.d." : x < 0.001 ? "< 0,001" : num(x, 3));
 const SRC = { model: "modello", api: "API", market: "mercato" };
 const DIM = { surface: "superficie", tour: "circuito", market: "mercato", league: "campionato", basis: "base dati", version: "versione" };
+const SV = { few: ["Pochi casi", "mid"], ok: ["Nessuno scarto significativo", "ok"], watch: ["Da osservare", "mid"], over: ["Sovrastima", "no"], under: ["Sottostima", "no"] };
+const svChip = (v) => { const [t, k] = SV[v] ?? ["n.d.", "mid"]; return chip(t, k); };
 const when = (t) => (t ? new Date(t).toLocaleString("it-IT", { timeZone: "Europe/Rome", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(/\./g, "") : "n.d.");
 const day = (t) => (t ? new Date(t).toLocaleDateString("it-IT", { timeZone: "Europe/Rome", day: "numeric", month: "short" }).replace(/\./g, "") : "n.d.");
 const per = (p) => (p?.from ? `${day(p.from)} – ${day(p.to)}` : "n.d.");
@@ -47,6 +49,70 @@ export function improveHtml(r) {
   const none = !found.length && !miss.length;
   return `<p class="cl-note">Qui compaiono solo difetti con prove statistiche (campione sufficiente, p corretto con Holm &lt; 0,05). <b>Nulla viene applicato da solo</b>: ogni correzione si prova prima sui dati storici e passa dalla tua approvazione.</p>
     ${found.map(findingHtml).join("")}${missCards}${none ? na("Nessun difetto rilevato con prove sufficienti: il modello è ben calibrato sui dati disponibili.") : ""}`;
+}
+
+/* ───── Multigol e combo ───── */
+const sgn = (x, d = 1) => (x == null ? "n.d." : `${x > 0 ? "+" : x < 0 ? "−" : ""}${num(Math.abs(x) * 100, d)} pt`);
+const skillTxt = (x) => (x == null ? "n.d." : `${x > 0 ? "+" : x < 0 ? "−" : ""}${num(Math.abs(x) * 100, 1)}%`);
+function studyBars(row) { return `<span class="cl-track"><i class="cl-claimed" style="left:${((row.meanP ?? 0) * 100).toFixed(1)}%"></i><b style="width:${((row.rate ?? 0) * 100).toFixed(1)}%"></b></span>`; }
+function studyList(rows, { skill = true } = {}) {
+  const l = rows.filter((x) => x && x.n > 0);
+  if (!l.length) return na("Nessun dato.");
+  return `<ul class="cl-bins">${l.map((x) => `<li><span class="cl-bl">${esc(x.label)}</span>${studyBars(x)}<span class="cl-bv">${esc(pct(x.rate, 0))} <small>att. ${esc(pct(x.meanP, 0))} · ${esc(x.n)} casi</small></span></li>`).join("")}</ul>
+    <ul class="cl-rows cl-seg">${l.map((x) => `<li><span>${esc(x.label)}<small>${esc(sgn(x.gap))} rispetto al dichiarato · IC uscita ${esc(pct(x.ci[0], 0))}–${esc(pct(x.ci[1], 0))}${skill && x.skill != null ? ` · abilità ${esc(skillTxt(x.skill))}` : ""}${x.adjP != null ? ` · p corretto ${esc(pv(x.adjP))}` : ""}</small></span><b>${svChip(x.verdict)}</b></li>`).join("")}</ul>`;
+}
+const noteLimits = (l) => `<details><summary>Limiti dell'analisi</summary><ul>${(l ?? []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>`;
+export function multigolHtml(m) {
+  if (!m?.available) return `<section class="cl-card"><h3>Multigol</h3>${na(m?.reason ?? "Nessun dato.")}</section>`;
+  const sel = (m.selection ?? []).filter((x) => x.diff != null), same = m.sameGames;
+  return `<section class="cl-card"><h3>Multigol · fascia scelta</h3><p class="cl-meta">${esc(m.pick.n)} partite concluse · ${esc(per(m.period))} · solo previsioni registrate prima del calcio d'inizio</p>
+    <dl class="cl-metrics"><div><dt>Dichiarata</dt><dd>${esc(pct(m.pick.meanP, 0))}</dd></div><div><dt>Uscita</dt><dd>${esc(pct(m.pick.rate, 0))}</dd><small>IC ${esc(pct(m.pick.ci[0], 0))} – ${esc(pct(m.pick.ci[1], 0))}</small></div><div><dt>Scarto</dt><dd>${esc(sgn(m.pick.gap))}</dd></div><div><dt>Abilità</dt><dd>${esc(skillTxt(m.pick.skill))}</dd><small>contro stima costante</small></div></dl>
+    <p>${svChip(m.pick.verdict)}</p>
+    <h4>Quale fascia viene scelta</h4>${studyList(m.pickDistribution)}</section>
+    <section class="cl-card"><h3>Multigol · tutte le fasce</h3><p class="cl-meta">Ogni fascia, scelta o no. Barra: uscita; segno: dichiarata.</p>${studyList(m.bands)}</section>
+    <section class="cl-card"><h3>La scelta peggiora la stima?</h3><p class="cl-meta">Scarto (uscita − dichiarata) della stessa fascia quando viene scelta e quando non lo è. Se la scelta è più ottimistica, scegliere la fascia più probabile seleziona proprio dove il modello sbaglia di più (effetto di selezione).</p>
+    ${sel.length ? `<ul class="cl-rows">${sel.map((x) => `<li><span>Multigol ${esc(x.label)}<small>scelta: ${esc(sgn(x.picked.gap))} (${esc(x.picked.n)}) · non scelta: ${esc(sgn(x.notPicked.gap))} (${esc(x.notPicked.n)})</small></span><b>${esc(sgn(x.diff))}</b></li>`).join("")}</ul>` : na("Servono almeno 20 casi sia scelti sia non scelti per fascia.")}</section>
+    ${same ? `<section class="cl-card"><h3>Scelta contro fasce fisse</h3><p class="cl-meta">Sulle stesse ${esc(same.games)} partite con tutte le fasce registrate: quanto esce la fascia scelta contro giocare sempre la stessa fascia.</p><ul class="cl-rows"><li><span>Fascia scelta<small>dichiarata ${esc(pct(same.pick.meanP, 0))}</small></span><b>${esc(pct(same.pick.rate, 1))}</b></li>${same.fixed.map((x) => `<li><span>Sempre ${esc(x.label)}<small>dichiarata ${esc(pct(x.meanP, 0))}</small></span><b>${esc(pct(x.rate, 1))}</b></li>`).join("")}</ul></section>` : ""}
+    ${noteLimits(m.limits)}`;
+}
+export function combosHtml(c, skipped, error) {
+  if (!c?.available) return `<section class="cl-card"><h3>Combo</h3>${na(c?.reason ?? "Nessun dato.")}${error ? na(`Lettura delle combo non riuscita: ${error}`) : ""}</section>`;
+  const d = c.decomposition, cost = c.costOfSecondLeg;
+  return `<section class="cl-card"><h3>Combo · risultato complessivo</h3><p class="cl-meta">${esc(c.n)} combo concluse su ${esc(c.games)} partite · ${esc(per(c.period))}</p>
+    <dl class="cl-metrics"><div><dt>Dichiarata</dt><dd>${esc(pct(c.total.meanP, 0))}</dd></div><div><dt>Uscita</dt><dd>${esc(pct(c.total.rate, 0))}</dd><small>IC ${esc(pct(c.total.ci[0], 0))} – ${esc(pct(c.total.ci[1], 0))}</small></div><div><dt>Scarto</dt><dd>${esc(sgn(c.total.gap))}</dd></div><div><dt>Abilità</dt><dd>${esc(skillTxt(c.total.skill))}</dd></div></dl><p>${svChip(c.total.verdict)}</p>
+    <h4>Sicura e ricca</h4>${studyList(c.kinds)}</section>
+    ${d ? `<section class="cl-card"><h3>Dove si perde: pronostico o secondo mercato?</h3><p class="cl-meta">Scomposizione sulle ${esc(d.n)} combo con punteggio noto. Il secondo mercato è valutato solo quando il pronostico è uscito (è la probabilità condizionata P(B|A) usata dal modello).</p>${studyList([d.anchor, d.secondGivenAnchor, d.combo], { skill: false })}
+    ${cost ? `<p class="cl-meta">Probabilità che la combo toglie al pronostico: dichiarata ${esc(sgn(-cost.declared))}, nella realtà ${esc(sgn(-cost.realized))}. Se nella realtà si perde più di quanto dichiarato, il secondo mercato costa più di quanto il modello pensi.</p>` : ""}</section>` : ""}
+    <section class="cl-card"><h3>Per secondo mercato</h3>${studyList(c.seconds)}</section>
+    <section class="cl-card"><h3>Per famiglia e per pronostico di partenza</h3>${studyList(c.families)}${studyList(c.anchors)}</section>
+    <section class="cl-card"><h3>Per P(B|A) dichiarata</h3><p class="cl-meta">Il modello abbina il secondo mercato solo con P(B|A) tra 55% e 93%. Se le fasce alte escono meno del dichiarato, la soglia o la formula vanno riviste.</p>${studyList(c.condBins)}</section>
+    ${noteLimits(c.limits)}`;
+}
+
+const CLS = { hit: "Centrate", unlucky: "Sfortuna: gli xG davano ragione al pronostico", misjudged: "Errore di valutazione: anche i dati di gioco davano torto", anomaly: "Evento anomalo: espulsione", unknown: "Non classificabili: mancano le statistiche" };
+const SRC_L = { model: "Modello (storico)", api: "API-Football", market: "Mercato" };
+const OUT = { home: "1", draw: "X", away: "2" };
+export function postmortemHtml(pm, ae, error) {
+  if (!pm?.available) return `<section class="cl-card"><h3>Partita per partita</h3>${na(pm?.reason ?? "Nessun dato.")}${error ? na(`Lettura non riuscita: ${error}`) : ""}</section>`;
+  const abs = pm.absences, eff = (k, t) => (k?.enough ? `<li><span>${esc(t)}<small>${esc(k.n)} squadre-partita · coefficiente implicito ${esc(num(k.impliedK, 3))} (IC ${esc(num(k.ci?.[0], 3))} – ${esc(num(k.ci?.[1], 3))}) contro prior 0,040</small></span><b>${chip("Indicativo", "mid")}</b></li>` : `<li><span>${esc(t)}<small>${esc(k?.n ?? 0)} squadre-partita con assenti: servono almeno 200</small></span><b>${chip("Pochi casi", "mid")}</b></li>`);
+  return `<section class="cl-card"><h3>Partita per partita · com'è andata</h3><p class="cl-meta">${esc(pm.n)} partite concluse · ${esc(per(pm.period))} · pronostico registrato prima del fischio</p>
+    <dl class="cl-metrics"><div><dt>Esito centrato</dt><dd>${esc(pct(pm.hitRate, 0))}</dd></div><div><dt>Esiti rari</dt><dd>${esc(pct(pm.rareShare, 0))}</dd><small>sotto il 20% dichiarato</small></div><div><dt>Con statistiche</dt><dd>${esc(pm.withStats)}</dd><small>xG, tiri, espulsioni</small></div></dl>
+    <ul class="cl-rows">${pm.classes.map((c) => `<li><span>${esc(CLS[c.key] ?? c.key)}</span><b>${esc(pct(c.share, 0))} <small>(${esc(c.n)})</small></b></li>`).join("")}</ul></section>
+    <section class="cl-card"><h3>Chi era più vicino all'esito</h3><p class="cl-meta">Sulle ${esc(pm.sources.n)} partite con almeno due fonti. Log loss più bassa = migliore.</p>
+    <ul class="cl-rows">${pm.sources.closest.map((c) => `<li><span>${esc(SRC_L[c.key])}<small>più vicina in ${esc(pct(c.share, 0))} delle partite</small></span><b>${esc(num((pm.sources.logLoss.find((x) => x.key === c.key) ?? {}).logLoss, 3))}</b></li>`).join("")}</ul>
+    ${pm.sources.marketVsModel ? `<p class="cl-meta">Mercato contro modello (stesso esito): ${esc(num(pm.sources.marketVsModel.meanGain, 3))} ± ${esc(num(pm.sources.marketVsModel.se, 3))} in log-probabilità su ${esc(pm.sources.marketVsModel.n)} partite.</p>` : ""}</section>
+    <section class="cl-card"><h3>Gol attesi contro gol reali</h3><p class="cl-meta">${esc(pm.goals.n)} partite · attesi ${esc(num(pm.goals.expected, 2))} · reali ${esc(num(pm.goals.actual, 2))} a partita (${esc(pm.goals.fromRegistry)} dal registro, le altre ricavate dalle fasce Multigol).</p>
+    ${pm.goals.byLeague.length ? `<ul class="cl-rows cl-seg">${pm.goals.byLeague.map((l) => `<li><span>${esc(l.league)}<small>${esc(l.n)} partite · attesi ${esc(num(l.expected, 2))} · reali ${esc(num(l.actual, 2))}${l.adjP != null ? ` · p corretto ${esc(pv(l.adjP))}` : ""}</small></span><b>${esc(`${l.bias > 0 ? "+" : l.bias < 0 ? "−" : ""}${num(Math.abs(l.bias), 2)} gol`)} ${svChip(l.verdict)}</b></li>`).join("")}</ul>` : na("Servono almeno 30 partite per campionato.")}</section>
+    <section class="cl-card"><h3>Assenti</h3>${abs.reason ? na(abs.reason) : `<p class="cl-meta">${esc(abs.withAbsences)} partite con assenti registrati · ${esc(abs.without)} senza.${abs.biasWith != null ? ` Scarto gol (reali − attesi): con assenti ${esc(num(abs.biasWith, 2))}, senza ${esc(num(abs.biasWithout, 2))}.` : ""}</p>`}
+    ${ae ? `<ul class="cl-rows">${eff(ae.attack, "Attacco perso: gol della propria squadra")}${eff(ae.defense, "Difesa persa: gol dell'avversario")}</ul>` : ""}</section>
+    <section class="cl-card"><h3>Le partite più sorprendenti</h3><p class="cl-meta">Pronostici sbagliati con l'esito uscito meno probabile.</p>
+    <ul class="cl-rows">${pm.surprising.slice(0, 12).map((r) => `<li><span>${esc(r.home)} – ${esc(r.away)} ${esc(r.score)}<small>pronostico ${esc(OUT[r.pick])} ${esc(pct(r.p[r.pick], 0))} · uscito ${esc(OUT[r.outcome])} ${esc(pct(r.pOutcome, 0))}${r.xgHome != null ? ` · xG ${esc(num(r.xgHome, 1))}–${esc(num(r.xgAway, 1))}` : ""}${r.red ? ` · espulsioni ${esc(r.red)}` : ""}</small></span><b>${esc((CLS[r.cls] ?? "").split(":")[0])}</b></li>`).join("")}</ul>
+    ${noteLimits(pm.limits)}</section>`;
+}
+export function studyHtml(r) {
+  const s = r?.sports?.football?.study;
+  if (!s) return `<section class="cl-card">${na("Il report non contiene lo studio Multigol e combo: rigenera la diagnostica con la versione aggiornata dello script.")}</section>`;
+  return `<p class="cl-note">Studio dei soli pronostici concluse registrati prima della partita (calcio). Osservativo: <b>nulla viene applicato da solo</b>. Il confronto è sempre con una stima costante: abilità vicina a zero = la probabilità non distingue le partite meglio di una frequenza fissa.</p>${multigolHtml(s.multigol)}${combosHtml(s.combos, s.comboSkipped, s.comboError)}${postmortemHtml(s.postmortem, s.absenceEffect, s.postmortemError)}`;
 }
 
 export function overviewHtml(r) {
@@ -96,7 +162,7 @@ function driftCard(d) {
 }
 function qualityCard(s) {
   const k = Object.entries(s.skipped ?? {}).filter(([, n]) => n > 0);
-  return `<section class="cl-card"><h3>Qualità dei dati</h3>${k.length ? `<ul class="cl-rows">${k.map(([a, n]) => `<li><span>${esc(({ notPublished: "previsioni non pubblicate (astensioni)", noWinner: "senza esito verificato", badProbability: "probabilità non valida", badDate: "data non valida", reconstructed: "ricostruite a posteriori (escluse: non prospettiche)", noOutcome: "senza esito" })[a] ?? a)}</span><b>${esc(n)}</b></li>`).join("")}</ul>` : na("Nessuna riga esclusa.")}</section>`;
+  return `<section class="cl-card"><h3>Qualità dei dati</h3>${k.length ? `<ul class="cl-rows">${k.map(([a, n]) => `<li><span>${esc(({ notPublished: "previsioni non pubblicate (astensioni)", noWinner: "senza esito verificato", badProbability: "probabilità non valida", badDate: "data non valida", reconstructed: "ricostruite a posteriori (escluse: non prospettiche)", mirrors: "mercati speculari (Doppia chance, Under, No Gol: complemento di un altro mercato, esclusi dal calcolo complessivo)", noOutcome: "senza esito" })[a] ?? a)}</span><b>${esc(n)}</b></li>`).join("")}</ul>` : na("Nessuna riga esclusa.")}</section>`;
 }
 export function sportHtml(r, sport) {
   const s = r.sports?.[sport];
@@ -150,6 +216,6 @@ export function learningHtml(ui) {
   const r = ui.report;
   if (!r || r.status !== "ok") return `${head}<div class="cl-card"><h3>Nessun report generato</h3>${na(r?.note ?? "Nessun report disponibile.")}<p class="cl-note">Comando: <code>node scripts/learning-run.js</code> (sola lettura sul database). Finché non esiste un report, nessun numero viene mostrato.</p></div></section>`;
   const tabs = `<div class="cl-tabs" role="group" aria-label="Sezioni">${TABS.map(([k, l]) => `<button type="button" data-cl-tab="${k}" aria-pressed="${ui.tab === k}">${esc(l)}</button>`).join("")}</div>`;
-  const body = { improve: () => improveHtml(r), overview: () => overviewHtml(r), tennis: () => sportHtml(r, "tennis"), football: () => sportHtml(r, "football"), errors: () => errorsHtml(r, ui.filter), lab: () => labHtml(r), log: () => logHtml(r) }[ui.tab] ?? (() => improveHtml(r));
+  const body = { improve: () => improveHtml(r), study: () => studyHtml(r), overview: () => overviewHtml(r), tennis: () => sportHtml(r, "tennis"), football: () => sportHtml(r, "football"), errors: () => errorsHtml(r, ui.filter), lab: () => labHtml(r), log: () => logHtml(r) }[ui.tab] ?? (() => improveHtml(r));
   return `${head}${tabs}<div class="cl-body">${body()}</div></section>`;
 }
