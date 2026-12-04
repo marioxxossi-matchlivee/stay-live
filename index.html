@@ -22,8 +22,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400..800;1,700..800&display=swap" rel="stylesheet" />
-    <style>html{background:#f3f6fc;color-scheme:light}html[data-gate] body>:not(#sport-gate):not(script):not(style):not(.toast){display:none!important}html[data-boot="tennis"] body>:not(#tennis-root):not(#sport-loader):not(script):not(style):not(.toast){display:none!important}</style>
-    <script>try{var s=sessionStorage.getItem("sl-sport");if(s==="tennis")document.documentElement.setAttribute("data-boot","tennis");else if(s!=="football")document.documentElement.setAttribute("data-gate","")}catch(e){document.documentElement.setAttribute("data-gate","")}setTimeout(function(){document.documentElement.removeAttribute("data-boot");document.documentElement.removeAttribute("data-gate")},8000)</script>
+    <style>html{background:#f3f6fc;color-scheme:light}html[data-gate] body>:not(#sport-gate):not(script):not(style):not(.toast){display:none!important}</style>
+    <script>/* Senza una sessione salvata parte subito la schermata di accesso, prima che compaia qualunque altra cosa. */try{var a=JSON.parse(localStorage.getItem("sl-auth")||"null");if(!a||!a.refresh_token)document.documentElement.setAttribute("data-gate","")}catch(e){document.documentElement.setAttribute("data-gate","")}</script>
     <script>/* Nessuno zoom manuale: iOS Safari ignora user-scalable=no, quindi si bloccano pinch (gesture*, tocchi multipli) e doppio tocco. Lo scorrimento a un dito resta intatto. */(function(){var d=document,o={passive:false};["gesturestart","gesturechange","gestureend"].forEach(function(t){d.addEventListener(t,function(e){e.preventDefault()},o)});d.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length>1)e.preventDefault()},o);var l=0;d.addEventListener("touchend",function(e){var n=Date.now();if(n-l<350&&e.target.closest&&!e.target.closest("input,textarea,select,[contenteditable]"))e.preventDefault();l=n},o)})()</script>
     <title>Stay Live — Analisi partite</title>
   </head>
@@ -90,6 +90,11 @@
           <div class="set-row"><span><b>Ultimo aggiornamento</b><small id="set-updated">—</small></span></div>
           <p class="set-hint">Tutto si aggiorna da solo ogni 4 ore (campionati, risultati, corner, Over/Under, statistiche). L’app legge l’ultimo aggiornamento già pronto: l’icona in alto o il tira-giù controllano se ce n’è uno più recente.</p>
         </div>
+        <div class="set-group" id="account-card">
+          <h2>Account</h2>
+          <div class="set-row"><span><b>Connesso come</b><small id="account-email">—</small></span></div>
+          <button class="set-btn" id="logout" type="button"><svg class="ic ic-line" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M96 40H56a16 16 0 0 0-16 16v144a16 16 0 0 0 16 16h40"/><path d="m144 88 40 40-40 40M184 128H96"/></svg>Esci</button>
+        </div>
         <div class="set-group">
           <h2>Giocate salvate</h2>
           <button class="set-btn danger" id="clear-plays" type="button"><svg class="ic ic-trash" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"><path d="M216 48H176V40a24 24 0 0 0-24-24H104A24 24 0 0 0 80 40v8H40a8 8 0 0 0 0 16h8V208a16 16 0 0 0 16 16H192a16 16 0 0 0 16-16V64h8a8 8 0 0 0 0-16ZM96 40a8 8 0 0 1 8-8h48a8 8 0 0 1 8 8v8H96Zm96 168H64V64H192ZM112 104v64a8 8 0 0 1-16 0V104a8 8 0 0 1 16 0Zm48 0v64a8 8 0 0 1-16 0V104a8 8 0 0 1 16 0Z"/></svg>Elimina tutte le giocate salvate</button>
@@ -119,6 +124,7 @@
     </nav>
 
     <dialog id="detail" aria-label="Dettaglio partita"><span class="grab" aria-hidden="true"></span><button class="close" data-close aria-label="Chiudi"><svg class="ic ic-close" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"><path d="M205.66 194.34a8 8 0 0 1-11.32 11.32L128 139.31 61.66 205.66a8 8 0 0 1-11.32-11.32L116.69 128 50.34 61.66A8 8 0 0 1 61.66 50.34L128 116.69l66.34-66.35a8 8 0 0 1 11.32 11.32L139.31 128Z"/></svg></button><div id="detail-body"></div></dialog>
+    <script type="module" src="/src/authfetch.js"></script>
     <script type="module" src="/src/main.js"></script>
     <script type="module" src="/src/sport.js"></script>
   </body>
