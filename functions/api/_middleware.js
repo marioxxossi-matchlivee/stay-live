@@ -6,6 +6,9 @@
  * Il risultato della verifica resta in memoria fino a 5 minuti (o alla scadenza del token), così non si chiama Supabase a ogni richiesta.
  */
 const OK_FOR_MS = 5 * 60 * 1000;
+// Chiave "publishable" (pubblica per progettazione, la stessa che sta nel browser): è quella che Supabase indica per verificare un token utente.
+// Può essere sostituita con la variabile SUPABASE_ANON_KEY su Cloudflare. Deve appartenere allo stesso progetto di SUPABASE_URL.
+const DEFAULT_PUBLISHABLE_KEY = "sb_publishable_w483YDPVdBwRqGU2x9kMpw_m2xyXhgR";
 const verified = new Map();   // token → scadenza della verifica (ms)
 
 const reply = (status, error, code) => new Response(JSON.stringify({ error, code }), {
@@ -39,14 +42,21 @@ export async function onRequest({ request, env, next }) {
   const until = verified.get(token);
   if (until && until > now) return next();
 
-  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return reply(503, "Verifica dell'accesso non configurata.", "auth_unavailable");
+  if (!env.SUPABASE_URL) return reply(503, "Verifica dell'accesso non configurata.", "auth_unavailable");
+  const apikey = env.SUPABASE_ANON_KEY || env.SUPABASE_PUBLISHABLE_KEY || DEFAULT_PUBLISHABLE_KEY;
   let res;
   try {
     res = await fetch(`${env.SUPABASE_URL.replace(/\/+$/, "")}/auth/v1/user`, {
-      headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: `Bearer ${token}` },
+      headers: { apikey, authorization: `Bearer ${token}` },
     });
   } catch { return reply(503, "Verifica dell'accesso non disponibile. Riprova.", "auth_unavailable"); }
-  if (res.status === 401 || res.status === 403 || res.status === 404) return reply(401, "Accesso scaduto o non valido.", "auth_required");
+  if (res.status === 401 || res.status === 403 || res.status === 404) {
+    // Una chiave o un progetto sbagliati NON sono un accesso scaduto: non devono buttare l'utente fuori dall'app.
+    let detail = "";
+    try { detail = String((await res.clone().json())?.message ?? ""); } catch { /* corpo non JSON */ }
+    if (/api key/i.test(detail)) return reply(503, "Verifica dell'accesso non configurata: chiave Supabase non valida per questo progetto (controlla SUPABASE_URL / SUPABASE_ANON_KEY su Cloudflare).", "auth_misconfigured");
+    return reply(401, "Accesso scaduto o non valido.", "auth_required");
+  }
   if (!res.ok) return reply(503, "Verifica dell'accesso non disponibile. Riprova.", "auth_unavailable");
   let user = null;
   try { user = await res.json(); } catch { /* risposta non valida */ }
