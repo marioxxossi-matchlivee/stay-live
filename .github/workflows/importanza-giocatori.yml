@@ -1,0 +1,22 @@
+name: Importanza giocatori
+
+# Scarica da API-Football le statistiche di stagione dei giocatori (minuti, gol, assist) per le squadre con assenti nelle prossime 72 ore.
+# Serve alla modalità «assenti pesati» del motore. Costo: 1-3 richieste per squadra, poi 14 giorni di cache. Solo avvio manuale da GitHub.
+# Usa gli stessi secrets degli altri workflow: SITE_URL e SYNC_SECRET.
+on:
+  workflow_dispatch:
+
+jobs:
+  importanza:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Scarica l'importanza dei giocatori
+        env:
+          SITE_URL: ${{ secrets.SITE_URL }}
+          SYNC_SECRET: ${{ secrets.SYNC_SECRET }}
+        run: node scripts/importance-run.js
