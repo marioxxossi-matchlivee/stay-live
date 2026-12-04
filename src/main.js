@@ -26,6 +26,7 @@ import { marketsHtml } from "./markets.js";
 import { SHOW_CORNERS, VISIBLE_GROUPS } from "./modelview.js";
 import { restoreBoardPayload } from "./snapshot.js";
 import { initNotifyUi, startAutoSync } from "./notify.js";
+import { loadEngineUi } from "./engine.js";
 import { contextItems, contextHtml } from "./matchcontext.js";
 import { forecastHtml } from "./forecast.js";
 import { statsDrawerHtml, setupStatsFab } from "./statsdrawer.js";
@@ -1027,7 +1028,7 @@ function showView(name) {
   window.scrollTo({ top: 0 });
   if (name === "plays") { renderPlays(); void loadLeagueReliability(); refreshPlays(); }
   if (name === "matches") { animateNext = true; render(); }
-  if (name === "settings") loadUsage();
+  if (name === "settings") { loadUsage(); loadEngineUi(); }
 }
 document.querySelector(".tabbar").addEventListener("click", (e) => {
   const b = e.target.closest(".tab-item"); if (!b) return;
