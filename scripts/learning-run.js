@@ -41,7 +41,19 @@ export async function loadFromSupabase(env, sports, now, f = fetch) {
     const results = await getAll(env, "tennis_prediction_results", { select: "match_key,winner", winner: "not.is.null", order: "match_key.asc" }, { f });
     inputs.tennis = { predictions, results };
   }
-  if (sports.includes("football")) inputs.football = { rows: await getAll(env, "prediction_leg_results", { select: "game_id,league,kickoff_at,sel_key,p,p_model,p_api,p_market,odds,n_books,verdict,basis,model_ver,won", won: "not.is.null", order: "kickoff_at.asc,game_id.asc,sel_key.asc" }, { f }) };
+  if (sports.includes("football")) {
+    inputs.football = { rows: await getAll(env, "prediction_leg_results", { select: "game_id,league,kickoff_at,sel_key,p,p_model,p_api,p_market,odds,n_books,verdict,basis,model_ver,won", won: "not.is.null", order: "kickoff_at.asc,game_id.asc,sel_key.asc" }, { f }) };
+    // Combo (vista combo_leg_results, creata dalla migrazione del 03/12/2026): se la vista non c'è ancora, lo studio delle combo resta vuoto e il resto del report non cambia.
+    try { inputs.football.combos = await getAll(env, "combo_leg_results", { select: "game_id,sel_key,kind,league,kickoff_at,p,p_anchor,cond,model_ver,home_score,away_score,won", won: "not.is.null", order: "kickoff_at.asc,game_id.asc,sel_key.asc" }, { f }); }
+    catch (e) { inputs.football.combos = []; inputs.football.comboError = String(e.message).slice(0, 160); }
+    // Studio post-partita: partite concluse, registro dei gol attesi/assenti e statistiche di fine partita già in cache (nessuna richiesta al provider). Se manca qualcosa lo studio resta parziale.
+    try {
+      const since = new Date(Date.now() - 60 * 86400e3).toISOString();
+      inputs.football.matches = await getAll(env, "matches", { select: "game_id,league,kickoff_at,home_name,away_name,home_score,away_score", status: "eq.final", kickoff_at: `gte.${since}`, order: "kickoff_at.asc,game_id.asc" }, { f });
+      inputs.football.registry = await getAll(env, "bet_predictions", { select: "game_id,lh,la,absences,engine", kickoff_at: `gte.${since}`, order: "kickoff_at.asc,game_id.asc" }, { f });
+      inputs.football.stats = await getAll(env, "af_cache", { select: "cache_key,response", endpoint: "eq.fixtures/statistics", results: "gt.0", order: "cache_key.asc" }, { f });
+    } catch (e) { inputs.football.postmortemError = String(e.message).slice(0, 160); }
+  }
   return inputs;
 }
 
