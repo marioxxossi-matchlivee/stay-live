@@ -28,7 +28,7 @@ jobs:
         run: |
           set -uo pipefail
           if [ -z "${SITE_URL:-}" ] || [ -z "${SYNC_SECRET:-}" ]; then echo "Mancano i secrets SITE_URL e SYNC_SECRET"; exit 1; fi
-          leagues=$(curl -fsS --retry 3 "$SITE_URL/api/fixtures" | jq -r '.leagues[].id')
+          leagues=$(curl -fsS --retry 3 -H "x-sync-secret: $SYNC_SECRET" "$SITE_URL/api/fixtures" | jq -r '.leagues[].id')
           [ -n "$leagues" ] || { echo "Nessun campionato trovato"; exit 1; }
           failed=0
           for id in $leagues; do
@@ -48,6 +48,6 @@ jobs:
             sleep 3
           done
           # riscalda l'elenco così la prima apertura dell'app non deve calcolare nulla
-          curl -fsS "$SITE_URL/api/fixtures" >/dev/null || true
+          curl -fsS -H "x-sync-secret: $SYNC_SECRET" "$SITE_URL/api/fixtures" >/dev/null || true
           echo "Campionati non aggiornati: $failed"
           [ "$failed" -eq 0 ]
