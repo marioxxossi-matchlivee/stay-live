@@ -6,7 +6,7 @@ import "./sport.css";
 import "./monitor-tab.js";
 import { ball } from "./balls.js";
 import { SPORTS, sportMenuHtml } from "./sportmenu.js";
-import { hasSession, ensureFresh, watchSession, signOut, sessionEmail } from "./auth.js";
+import { hasSession, ensureFresh, watchSession, signOut, sessionEmail, lastAuthIssue } from "./auth.js";
 import { AUTH_LOST } from "./authfetch.js";
 import { gateHtml, bindGate } from "./authgate.js";
 
@@ -76,7 +76,7 @@ function mountTennis() {
   return loadingTennis;
 }
 
-function showGate() {
+function showGate(why) {
   body.dataset.sport = "gate";
   document.documentElement.removeAttribute("data-gate");
   root.hidden = true;
@@ -84,6 +84,7 @@ function showGate() {
   closeMenus();
   gate.hidden = false;
   gateUi.reset();
+  gateUi.note(typeof why === "string" ? why : "");
   gateUi.focus();
 }
 
@@ -151,10 +152,10 @@ document.addEventListener("click", async (e) => {
 });
 
 /* ---------- Apertura: senza accesso valido compare il login; con sessione salvata si entra nel calcio ---------- */
-watchSession(showGate);
-window.addEventListener(AUTH_LOST, () => { if (!gateOpen()) showGate(); });   // il server ha rifiutato l'accesso: torna il login
+watchSession(() => showGate(lastAuthIssue()));
+window.addEventListener(AUTH_LOST, (e) => { if (!gateOpen()) showGate(e.detail); });   // il server ha rifiutato l'accesso: torna il login
 if (!hasSession()) showGate();
 else {
   enterApp();                                          // subito, senza attese: il controllo parte in parallelo
-  void ensureFresh().then((st) => { if (st === "none") showGate(); });
+  void ensureFresh().then((st) => { if (st === "none") showGate(lastAuthIssue()); });
 }

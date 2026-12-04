@@ -1,6 +1,6 @@
 // Stay Live — aggiunge il token di accesso a ogni chiamata a /api (stesso sito) e gestisce l'accesso scaduto.
 // Va caricato PRIMA di main.js (in index.html è il primo script del modulo), così anche le prime richieste dell'app sono autenticate.
-import { ensureFresh, readSession, clearSession } from "./auth.js";
+import { ensureFresh, readSession, clearSession, lastAuthIssue } from "./auth.js";
 
 const native = window.fetch.bind(window);
 export const AUTH_LOST = "sl:auth-lost";
@@ -17,20 +17,27 @@ const withToken = (input, init, token) => {
   return { ...init, headers };
 };
 // Solo il 401 del controllo di accesso (codice "auth_required") significa «sessione non valida»: altri 401 non devono far uscire l'utente.
-const isAuthRejection = async (res) => {
-  try { return (await res.clone().json())?.code === "auth_required"; } catch { return false; }
+const authRejection = async (res, url) => {
+  try {
+    const d = await res.clone().json();
+    if (d?.code !== "auth_required") return null;
+    const path = new URL(typeof url === "string" ? url : url instanceof URL ? url.href : url.url, location.href).pathname;
+    return `${path} → 401 ${d.detail || d.error || ""}`.trim();
+  } catch { return null; }
 };
-const lost = () => { clearSession(); window.dispatchEvent(new Event(AUTH_LOST)); };
+const lost = (why) => { clearSession(); window.dispatchEvent(new CustomEvent(AUTH_LOST, { detail: why })); };
 
 window.fetch = async (input, init) => {
   if (!isApi(input)) return native(input, init);
   await ensureFresh();                                              // rinnova il token se sta per scadere
   const res = await native(input, withToken(input, init, readSession()?.access_token));
-  if (res.status !== 401 || !(await isAuthRejection(res))) return res;
+  const why = res.status === 401 ? await authRejection(res, input) : null;
+  if (!why) return res;
   const st = await ensureFresh(true);                                // il server non lo accetta: una sola riprova con un token nuovo
-  if (st === "none") { lost(); return res; }
+  if (st === "none") { lost(lastAuthIssue() || why); return res; }
   if (st === "offline") return res;
   const again = await native(input, withToken(input, init, readSession()?.access_token));
-  if (again.status === 401 && (await isAuthRejection(again))) lost();
+  const why2 = again.status === 401 ? await authRejection(again, input) : null;
+  if (why2) lost(why2);
   return again;
 };

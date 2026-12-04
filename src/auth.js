@@ -71,17 +71,24 @@ export async function signIn(email, password) {
  * force = true rinnova il token anche se non è scaduto (usato quando il server lo rifiuta).
  */
 let pending = null;
+let issue = "";
+/** Ultimo motivo per cui l'accesso è stato considerato non valido (mostrato nella schermata di login per capire il problema). */
+export const lastAuthIssue = () => issue;
 export function ensureFresh(force = false) {
   if (pending) return pending;
   pending = (async () => {
     const s = readSession();
-    if (!s) return "none";
+    if (!s) { issue = "nessuna sessione salvata nel dispositivo"; return "none"; }
     if (!force && Number(s.expires_at) - SKEW > now()) return "ok";
     let r;
     try { r = await call("token?grant_type=refresh_token", { body: { refresh_token: s.refresh_token } }); }
     catch { return "offline"; }
     if (r.ok && r.data?.access_token && r.data?.refresh_token) { saveSession(fromToken(r.data)); return "ok"; }
-    if (r.status === 400 || r.status === 401 || r.status === 403 || r.status === 422) { clearSession(); return "none"; }
+    if (r.status === 400 || r.status === 401 || r.status === 403 || r.status === 422) {
+      issue = `rinnovo rifiutato da Supabase: ${r.status} ${r.data?.error_code ?? r.data?.error ?? ""} ${r.data?.msg ?? r.data?.error_description ?? r.data?.message ?? ""}`.replace(/\s+/g, " ").trim();
+      clearSession();
+      return "none";
+    }
     return "offline";
   })().finally(() => { pending = null; });
   return pending;

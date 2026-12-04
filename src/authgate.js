@@ -84,5 +84,7 @@ export function bindGate(gate, onSuccess) {
     /** Su desktop il cursore va subito sull'email; su telefono no, per non aprire la tastiera da sola. */
     focus() { if (window.matchMedia?.("(hover: hover)").matches) email.focus({ preventScroll: true }); },
     reset() { pass.value = ""; clearError(); },
+    /** Mostra perché si è tornati al login (diagnosi): non scuote il modulo e sparisce appena si scrive. */
+    note(msg) { if (!msg) return; err.textContent = `Sessione interrotta — ${msg}`; err.hidden = false; },
   };
 }
