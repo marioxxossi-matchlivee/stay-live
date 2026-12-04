@@ -3,6 +3,7 @@ import { MODEL, VISIBLE_KEYS, analyzeMatch, buildContext, buildMultiples, compac
 import { loadCornerOdds } from "./_corners.js";
 import { loadLogoIndex, withLogos } from "./_crests.js";
 import { brainStatusOf, loadBrainInputs } from "./_brain.js";
+import { applyEngine } from "./_engine.js";
 import { comboRows, legRows, modelVersion, predictionRow, recordLater } from "./_predictions.js";
 
 /** GET /api/preview?ids=a,b,c&n=8  ->  consiglio per ogni partita scelta + multipla suggerita. */
@@ -15,6 +16,7 @@ export async function onRequest({ request, env, waitUntil }) {
   }
   const missing = missingConfig(env);
   if (missing.length) return json({ error: `Variabili mancanti: ${missing.join(", ")}` }, 503);
+  await applyEngine(env);
   try {
     const [matches, finals, logos] = await Promise.all([
       supabaseGet(env, "matches", { select: "*", game_id: `in.(${ids.map((i) => `"${i}"`).join(",")})`, order: "kickoff_at.asc", limit: 40 }),

@@ -2,6 +2,7 @@ import { errorMessage, json, loadFinals, missingConfig, supabaseGet } from "./_l
 import { VISIBLE_KEYS, analyzeMatch, buildContext, MODEL, minOddsParam, withMinOdds } from "./model.js";
 import { loadLogoIndex, withLogos } from "./_crests.js";
 import { brainStatusOf, loadBrainInputs } from "./_brain.js";
+import { applyEngine } from "./_engine.js";
 import { comboRows, legRows, predictionRow, recordLater } from "./_predictions.js";
 
 /** GET /api/analysis?id=GAME_ID&n=8  ->  analisi completa con tutti i passaggi del calcolo. */
@@ -12,6 +13,7 @@ export async function onRequest({ request, env, waitUntil }) {
   if (!/^[\w-]{3,80}$/.test(id)) return json({ error: "Parametro id non valido." }, 400);
   const missing = missingConfig(env);
   if (missing.length) return json({ error: `Variabili mancanti: ${missing.join(", ")}` }, 503);
+  await applyEngine(env);
   try {
     const [[match], finals, logos] = await Promise.all([
       supabaseGet(env, "matches", { select: "*", game_id: `eq.${id}`, limit: 1 }),

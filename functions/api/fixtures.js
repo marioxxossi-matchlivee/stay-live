@@ -7,6 +7,7 @@ import { loadCornerOdds } from "./_corners.js";
 import { loadLogoIndex, needsTeamList, withLogos } from "./_crests.js";
 import { loadBrainInputs } from "./_brain.js";
 import { edgeCached } from "./_edgecache.js";
+import { applyEngine } from "./_engine.js";
 import { buildCornerContext, cornerModel, loadCornerRows } from "./_cornerstats.js";
 
 /**
@@ -49,6 +50,7 @@ export async function buildFixtures(env) {
   const days = Math.min(30, Math.max(3, Number(env.FIXTURES_DAYS) || 7));
   const missing = missingConfig(env);
   if (missing.length) return { ok: false, status: 503, error: `Variabili mancanti: ${missing.join(", ")}` };
+  await applyEngine(env);
   try {
     const now = Date.now();
     const from = new Date(now - 36 * 3600e3).toISOString();

@@ -1,4 +1,5 @@
 import { MARKET_SCOPE, MODEL, multigolOf } from "./model.js";
+import { ABS } from "./_absences.js";
 import { bestCombos, comboOptions } from "./combo.js";
 import { NM_PARAMS } from "./_newmodel-params.js";
 import { errorMessage, supabaseUpsert } from "./_lib.js";
@@ -10,7 +11,7 @@ const VERSIONED = [
   "afDelta", "afMargin", "afAdviceShift", "afAgree", "afContrast",
 ];
 export function modelVersion(model = MODEL) {
-  const text = JSON.stringify([...VERSIONED.map((k) => model[k]), MARKET_SCOPE, NM_PARAMS?.fittedOn ? NM_PARAMS : null]);
+  const text = JSON.stringify([...VERSIONED.map((k) => model[k]), MARKET_SCOPE, NM_PARAMS?.fittedOn ? NM_PARAMS : null, ...(model.absenceMode === "weighted" ? ["weighted", ABS] : [])]);   // classico: identica alla versione di sempre
   let h = 0x811c9dc5;                                           // FNV-1a 32 bit
   for (let i = 0; i < text.length; i += 1) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
   return h.toString(16).padStart(8, "0");
@@ -29,6 +30,9 @@ export function predictionRow(match, analysis, { now = Date.now(), ver = modelVe
     p: s.p, p_low: s.pLow, p_model: s.pModel ?? null, p_api: s.pApi ?? null, p_market: s.pMarket ?? null,
     odds: s.odds?.median > 1 ? s.odds.median : null, verdict: s.verdict, basis: analysis.basis ?? null,
     sample: analysis.sample ?? null, n: analysis.n ?? null, model_ver: ver, computed_at: new Date(now).toISOString(),
+    // Gol attesi e assenti al momento del calcolo: servono allo studio post-partita (lettura dei registri).
+    lh: analysis.lambda?.home ?? null, la: analysis.lambda?.away ?? null, engine: MODEL.absenceMode ?? "count",
+    absences: analysis.absence?.home || analysis.absence?.away ? analysis.absence : null,
   };
 }
 

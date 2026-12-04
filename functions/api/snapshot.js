@@ -1,6 +1,7 @@
 import { errorMessage, json, loadFinals, missingConfig, supabaseGet } from "./_lib.js";
 import { VISIBLE_KEYS, analyzeMatch, buildContext } from "./model.js";
 import { loadBrainInputs } from "./_brain.js";
+import { applyEngine } from "./_engine.js";
 import { comboRows, legRows, modelVersion, predictionRow, recordCombos, recordLegs, recordPredictions } from "./_predictions.js";
 
 /**
@@ -14,6 +15,7 @@ export async function onRequest({ request, env }) {
   if (!env.SYNC_SECRET || request.headers.get("x-sync-secret") !== env.SYNC_SECRET) return json({ error: "Non autorizzato." }, 401);
   const missing = missingConfig(env);
   if (missing.length) return json({ error: `Variabili mancanti: ${missing.join(", ")}` }, 503);
+  await applyEngine(env);
   const url = new URL(request.url);
   const hours = Math.min(96, Math.max(1, Number(url.searchParams.get("hours")) || 36));
   const live = Math.min(30, Math.max(0, Number(url.searchParams.get("live")) || 0));

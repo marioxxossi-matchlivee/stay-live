@@ -1,4 +1,5 @@
 import { NM_PARAMS } from "./_newmodel-params.js";
+import { absenceAdjust } from "./_absences.js";
 /**
  * Modello statistico Stay Live (gol; i corner hanno il loro modello in _cornerstats.js). Dati storici: solo API-Football.
  * Poisson indipendente con forza attacco/difesa pesata sulle ultime partite.
@@ -50,6 +51,7 @@ export const MODEL = {
   forecastMinOdds: 1.0,   // nessun vincolo di quota: serve solo una quota reale di mercato (senza, la partita non si pronostica)
   marketMargin: 0.03,     // sulla probabilità del mercato si tolgono 3 punti per la probabilità prudente
   spreadPenalty: 0.30,    // se le fonti sono in disaccordo, la probabilità prudente cala del 30% della distanza tra la più alta e la più bassa
+  absenceMode: "count",   // "count" = motore classico (gli assenti toccano solo la probabilità prudente) · "weighted" = assenti pesati sui gol attesi (vedi _absences.js). Si cambia dalle Impostazioni.
   injPenalty: 0.008,      // ogni assente confermato (max 8) toglie 0,8 punti alla probabilità prudente: più incertezza, non una previsione sul singolo giocatore
   // Multiple: una gamba per partita, SOLO con quote reali di mercato e valore atteso prudente non negativo (pLow x quota >= legMinEv).
   // La multipla è proposta solo se anche la probabilità congiunta prudente x quota totale >= edgeMargin. Nessuna quota stimata: mai.
@@ -476,8 +478,11 @@ export function analyzeMatch(match, ctx, { n = MODEL.recentN, af = null, market 
   const neutral = Boolean(match.neutral_site);
   const muH = neutral ? base.perTeam : base.home;
   const muA = neutral ? base.perTeam : base.away;
-  const lh0 = clamp(muH * home.attack * away.defense, MODEL.lambdaMin, MODEL.lambdaMax);
-  const la0 = clamp(muA * away.attack * home.defense, MODEL.lambdaMin, MODEL.lambdaMax);
+  const lhBase = clamp(muH * home.attack * away.defense, MODEL.lambdaMin, MODEL.lambdaMax);
+  const laBase = clamp(muA * away.attack * home.defense, MODEL.lambdaMin, MODEL.lambdaMax);
+  const ab = MODEL.absenceMode === "weighted" && inj?.w ? absenceAdjust(lhBase, laBase, inj.w) : null;     // classico: ab = null e nulla cambia
+  const lh0 = ab ? clamp(ab.lh, MODEL.lambdaMin, MODEL.lambdaMax) : lhBase;
+  const la0 = ab ? clamp(ab.la, MODEL.lambdaMin, MODEL.lambdaMax) : laBase;
   const ou = ouAnchorOf(market, lh0 + la0);                                      // gol totali agganciati alla quota Over/Under (se c'è), stessa ripartizione casa/trasferta
   const kOu = ou ? ou.lamTotal / (lh0 + la0) : 1;
   const lh = clamp(lh0 * kOu, MODEL.lambdaMin, MODEL.lambdaMax);
@@ -561,6 +566,7 @@ export function analyzeMatch(match, ctx, { n = MODEL.recentN, af = null, market 
       neutral, home, away, delta: round(delta, 3), sd: { home: round(sdH, 3), away: round(sdA, 3) }, pLowMethod: MODEL.pLowMethod, rho: MODEL.rho,
     },
     lambda: { home: round(lh, 3), away: round(la, 3), total: round(lh + la, 3) },
+    absence: { mode: MODEL.absenceMode, applied: Boolean(ab), ...(inj?.w ? { home: inj.w.home, away: inj.w.away } : {}), ...(ab ? { factors: { home: ab.fh, away: ab.fa }, base: { home: round(lhBase, 3), away: round(laBase, 3) } } : {}) },   // pesi degli assenti sempre registrati; applicati ai gol attesi solo in modalità weighted
     ou,                                                                  // aggancio alla quota Over/Under: { lamModel, lamMarket, w, lamTotal } o null
     zeroGoals: round(Math.exp(-(lh + la)), 4),                           // probabilità di 0 gol (Poisson): l'unico caso in cui perdono tutte le fasce Multigol
     selections, legs, pick, skipped, betPick, alternatives: ranked.filter((x) => x.key !== pick?.key).slice(0, 3), topScores: scores.slice(0, 3),

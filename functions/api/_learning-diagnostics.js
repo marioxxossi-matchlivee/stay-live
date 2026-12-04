@@ -4,7 +4,7 @@
  * «rilevata» richiede: campione sufficiente (≥300 osservazioni e ≥50 blocchi nel gruppo più piccolo), p corretto con Holm < 0,05 e intervallo al 95% che esclude lo zero.
  * Altrimenti il segnale è «debole»: indicativo, non una conclusione.
  */
-import { LEARNING, summarize, period, blockMean, blockDiffIndependent, holm, calibrationFit, calibrationBins, ece, psi, lossLog, lossBrier, mean, r4, hash128, weekOf } from "./_learning-core.js";
+import { LEARNING, summarize, period, blockMean, blockDiffIndependent, holm, calibrationFit, calibrationBins, ece, psi, lossLog, lossBrier, mean, r4, hash128, weekOf, wilson } from "./_learning-core.js";
 
 const DIMS = { tennis: ["surface", "tour"], football: ["market", "league", "basis", "version"] };
 const FLAG_LABEL = { h2h: "scontri diretti", ranking: "ranking", serveStats: "statistiche di servizio e risposta", history: "storico partite", format: "formato dell'incontro", form: "forma recente", noApi: "probabilità dell'API", noMarket: "quote di mercato" };
@@ -109,3 +109,180 @@ export function diagnose(records, { sport, reps = LEARNING.reps, dims = DIMS[spo
 
 /** Funzione d'errore (Abramowitz–Stegun) per i p-value normali. */
 function erf(x) { const t = 1 / (1 + 0.3275911 * x), y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return y; }
+
+
+/* ───────────── STUDIO MULTIGOL E COMBO (puro, osservativo) ─────────────
+ * Non modifica nulla: legge i record normalizzati e produce tabelle di calibrazione, abilità rispetto a una stima costante e verifiche mirate:
+ *  · Multigol: ogni fascia, la fascia scelta («atteso»), effetto di selezione (scelta contro non scelta), fasce fisse contro scelta sulle stesse partite;
+ *  · Combo: sicura/ricca, pronostico di partenza, secondo mercato, famiglia, fascia di P(B|A), scomposizione (pronostico da solo, secondo mercato dato il pronostico).
+ * Test: scarto tra uscite e probabilità dichiarate con varianza esatta (somma p(1-p)), p a due code, Holm su TUTTE le righe dello studio. Nessun blocco bootstrap:
+ * le righe di una stessa partita sono diverse per mercato, ma le combo di una partita (sicura/ricca) possono coincidere: i limiti sono dichiarati nel report. */
+const STUDY_MIN = 30, STUDY_SOLID = 100, STUDY_BAND = 0.04;
+const erfc = (x) => { const z = Math.abs(x), t = 1 / (1 + 0.5 * z), r = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277))))))))); return x >= 0 ? r : 2 - r; };
+const pTwoSided = (z) => erfc(Math.abs(z) / Math.SQRT2);
+const entropy = (q) => (q > 0 && q < 1 ? -(q * Math.log(q) + (1 - q) * Math.log(1 - q)) : 0);
+
+/** Statistiche di una lista [{p, y}]: calibrazione, abilità (log loss rispetto a una stima costante pari alla frequenza osservata) e p-value dello scarto. */
+export function studyRow(items) {
+  const n = items.length;
+  if (!n) return { n: 0, won: 0, meanP: null, rate: null, gap: null, ci: [null, null], logLoss: null, baseLogLoss: null, skill: null, brier: null, pValue: null };
+  const won = items.reduce((t, x) => t + x.y, 0), sumP = items.reduce((t, x) => t + x.p, 0), v = items.reduce((t, x) => t + x.p * (1 - x.p), 0), rate = won / n, ll = mean(items.map((x) => lossLog(x.p, x.y))), base = entropy(rate);
+  return { n, won, meanP: r4(sumP / n), rate: r4(rate), gap: r4(rate - sumP / n), ci: wilson(won, n), logLoss: r4(ll), baseLogLoss: r4(base), skill: base > 0 ? r4(1 - ll / base) : null, brier: r4(mean(items.map((x) => lossBrier(x.p, x.y)))), pValue: v > 0 ? r4(pTwoSided((won - sumP) / Math.sqrt(v))) : null };
+}
+/** Holm su tutte le righe con almeno STUDY_MIN casi; poi l'etichetta: «rilevata» solo con ≥100 casi e p corretto < 0,05. */
+function judgeRows(rows) {
+  const eligible = rows.filter((r) => r.n >= STUDY_MIN && r.pValue != null), adj = holm(eligible.map((r) => r.pValue));
+  eligible.forEach((r, i) => { r.adjP = adj[i]; });
+  for (const r of rows) {
+    if (r.n < STUDY_MIN) { r.verdict = "few"; continue; }
+    const sig = r.adjP != null && r.adjP < LEARNING.alpha && r.n >= STUDY_SOLID;
+    r.verdict = sig ? (r.gap < 0 ? "over" : "under") : Math.abs(r.gap ?? 0) > STUDY_BAND ? "watch" : "ok";
+  }
+  return rows;
+}
+const rowOf = (label, key, list) => ({ key, label, ...studyRow(list.map((r) => ({ p: r.p, y: r.y }))) });
+const MG_KEY = /^mg\d\d$/, mgLabel = (k) => `${k[2]}-${k[3]}`;
+const STUDY_LIMITS = ["Pochi giorni di dati prospettici: gli scarti con meno di 100 casi sono solo indicativi.", "Le probabilità dichiarate derivano da versioni diverse del modello: uno scarto può dipendere da una versione già sostituita.", "Il riferimento «stima costante» è calcolato sugli stessi dati e quindi favorisce la costante: un'abilità vicina a zero significa nessun vantaggio dimostrato su una frequenza fissa.", "Un'associazione non dimostra una causa."];
+
+export function studyMultigol(recs) {
+  const mg = recs.filter((r) => MG_KEY.test(r.segs?.market ?? ""));
+  if (!mg.length) return { available: false, n: 0, reason: "Nessuna fascia Multigol conclusa e registrata prima della partita." };
+  const keys = [...new Set(mg.map((r) => r.segs.market))].sort(), picked = (r) => r.segs.basis === "atteso";
+  const bands = keys.map((k) => rowOf(mgLabel(k), k, mg.filter((r) => r.segs.market === k)));
+  const pickRecs = mg.filter(picked), pick = rowOf("Fascia scelta (quella mostrata)", "pick", pickRecs);
+  const dist = keys.map((k) => { const l = pickRecs.filter((r) => r.segs.market === k); return { ...rowOf(mgLabel(k), k, l), share: pickRecs.length ? r4(l.length / pickRecs.length) : null }; }).filter((x) => x.n > 0);
+  const selection = keys.map((k) => { const a = studyRow(mg.filter((r) => r.segs.market === k && picked(r)).map((r) => ({ p: r.p, y: r.y }))), b = studyRow(mg.filter((r) => r.segs.market === k && !picked(r)).map((r) => ({ p: r.p, y: r.y }))); return { key: k, label: mgLabel(k), picked: { n: a.n, gap: a.gap }, notPicked: { n: b.n, gap: b.gap }, diff: a.n >= 20 && b.n >= 20 ? r4(a.gap - b.gap) : null }; });
+  const byGame = new Map(); for (const r of mg) { if (!byGame.has(r.group)) byGame.set(r.group, new Map()); byGame.get(r.group).set(r.segs.market, r); }
+  const full = [...byGame.values()].filter((m) => keys.every((k) => m.has(k)) && [...m.values()].some(picked));
+  const same = full.length ? { games: full.length, fixed: keys.map((k) => ({ key: k, label: mgLabel(k), rate: r4(mean(full.map((m) => m.get(k).y))), meanP: r4(mean(full.map((m) => m.get(k).p))) })), pick: { rate: r4(mean(full.map((m) => [...m.values()].find(picked).y))), meanP: r4(mean(full.map((m) => [...m.values()].find(picked).p))) } } : null;
+  judgeRows([...bands, pick, ...dist]);
+  return { available: true, n: mg.length, games: byGame.size, period: period(mg), bands, pick, pickDistribution: dist, pickCalibration: calibrationBins(pickRecs, 5), selection, sameGames: same, limits: STUDY_LIMITS };
+}
+
+const COMBO_EVENTS = { home: (i, j) => i > j, away: (i, j) => j > i, dc1x: (i, j) => i >= j, dcx2: (i, j) => j >= i, dc12: (i, j) => i !== j, over15: (i, j) => i + j >= 2, under35: (i, j) => i + j <= 3, over25: (i, j) => i + j >= 3, under25: (i, j) => i + j <= 2, btts: (i, j) => i > 0 && j > 0, nobtts: (i, j) => i === 0 || j === 0, mg13: (i, j) => i + j >= 1 && i + j <= 3, mg14: (i, j) => i + j >= 1 && i + j <= 4, mg24: (i, j) => i + j >= 2 && i + j <= 4, mg25: (i, j) => i + j >= 2 && i + j <= 5 };
+const COMBO_NAME = { home: "1", away: "2", dc1x: "1X", dcx2: "X2", dc12: "12", over15: "Over 1,5", under35: "Under 3,5", over25: "Over 2,5", under25: "Under 2,5", btts: "Gol", nobtts: "No Gol", mg13: "Multigol 1-3", mg14: "Multigol 1-4", mg24: "Multigol 2-4", mg25: "Multigol 2-5" };
+const comboFamily = (b) => (b.startsWith("mg") ? "Multigol" : b === "btts" || b === "nobtts" ? "Gol / No Gol" : "Over / Under");
+export const comboEventKeys = Object.keys(COMBO_EVENTS);
+export function comboParts(key) { const [a, b] = String(key).startsWith("c:") ? String(key).slice(2).split("+") : []; return COMBO_EVENTS[a] && COMBO_EVENTS[b] ? { a, b } : null; }
+export { COMBO_EVENTS };
+
+export function studyCombos(recs) {
+  if (!recs.length) return { available: false, n: 0, reason: "Nessuna combo conclusa. Le combo si registrano dal 03/12/2026 e compaiono qui quando le partite finiscono." };
+  const rows = [], add = (label, key, list) => { const r = rowOf(label, key, list); rows.push(r); return r; };
+  const total = add("Tutte le combo", "all", recs), kinds = ["sicura", "ricca"].map((k) => add(k === "sicura" ? "Combo sicura" : "Combo ricca", k, recs.filter((r) => r.kind === k)));
+  const anchors = [...new Set(recs.map((r) => r.anchor))].sort().map((a) => add(`Pronostico ${COMBO_NAME[a]}`, `anchor:${a}`, recs.filter((r) => r.anchor === a)));
+  const seconds = [...new Set(recs.map((r) => r.second))].sort().map((b) => add(`+ ${COMBO_NAME[b]}`, `second:${b}`, recs.filter((r) => r.second === b)));
+  const families = [...new Set(recs.map((r) => comboFamily(r.second)))].sort().map((f) => add(f, `family:${f}`, recs.filter((r) => comboFamily(r.second) === f)));
+  const CB = [[0.55, 0.7], [0.7, 0.85], [0.85, 0.931]], condBins = CB.map(([lo, hi]) => add(`P(B|A) ${Math.round(lo * 100)}–${Math.round(Math.min(hi, 0.93) * 100)}%`, `cond:${lo}`, recs.filter((r) => r.cond != null && r.cond >= lo && r.cond < hi)));
+  const known = recs.filter((r) => r.anchorWon != null), aw = known.filter((r) => r.anchorWon === 1);
+  const decomposition = known.length ? { n: known.length, anchor: { ...studyRow(known.map((r) => ({ p: r.pAnchor, y: r.anchorWon }))), label: "Il pronostico da solo" }, secondGivenAnchor: { ...studyRow(aw.filter((r) => r.cond != null).map((r) => ({ p: r.cond, y: r.secondWon }))), label: "Secondo mercato, quando il pronostico è uscito" }, combo: { ...studyRow(known.map((r) => ({ p: r.p, y: r.y }))), label: "La combo" } } : null;
+  if (decomposition) rows.push(decomposition.anchor, decomposition.secondGivenAnchor);
+  judgeRows(rows);
+  const cost = decomposition ? { declared: r4(decomposition.anchor.meanP - decomposition.combo.meanP), realized: r4(decomposition.anchor.rate - decomposition.combo.rate) } : null;
+  return { available: true, n: recs.length, games: new Set(recs.map((r) => r.group)).size, period: period(recs), total, kinds, anchors, seconds, families, condBins, decomposition, costOfSecondLeg: cost, limits: [...STUDY_LIMITS, "Sicura e ricca della stessa partita possono coincidere in parte: le righe non sono del tutto indipendenti."] };
+}
+
+/* ───────────── STUDIO POST-PARTITA (puro, osservativo) ─────────────
+ * Per ogni partita conclusa con pronostico registrato prima del fischio: com'era l'esito rispetto a ciò che si poteva sapere
+ * (sorpresa, fonte più vicina, gol attesi contro reali, assenti) e, dove ci sono le statistiche a fine partita (xG, tiri, espulsioni), che tipo di errore è stato.
+ * Una singola partita è un'ipotesi (il caso pesa molto): il valore sta negli aggregati, con numeri minimi dichiarati e Holm sui campionati.
+ * Le classi sono regole semplici e dichiarate, non un giudizio sul perché: «sfortuna» = gli xG davano ragione al pronostico, ma la partita è andata altrimenti. */
+const PM = { xgMargin: 0.3, rare: 0.2, minLeague: 30, minGoals: 100, maxList: 25, lamLo: 0.3, lamHi: 6, lamStep: 0.02 };
+const pmf = (k, lam) => { let p = Math.exp(-lam); for (let i = 1; i <= k; i += 1) p *= lam / i; return p; };
+const BANDS = { mg13: [1, 3], mg14: [1, 4], mg24: [2, 4], mg25: [2, 5], mg36: [3, 6] };
+const bandP = (lo, hi, lam) => { let s = 0; for (let k = lo; k <= hi; k += 1) s += pmf(k, lam); return s; };
+/** Gol totali attesi ricavati dalle fasce Multigol registrate (Poisson sul totale): minimi quadrati su una griglia. null con meno di 3 fasce. */
+export function lambdaFromBands(bands) {
+  const keys = Object.keys(BANDS).filter((k) => Number.isFinite(bands?.[k]));
+  if (keys.length < 3) return null;
+  let best = null;
+  for (let lam = PM.lamLo; lam <= PM.lamHi; lam += PM.lamStep) { const e = keys.reduce((t, k) => t + (bandP(...BANDS[k], lam) - bands[k]) ** 2, 0); if (!best || e < best.e) best = { lam, e }; }
+  return Math.round(best.lam * 100) / 100;
+}
+const resultOf = (h, a) => (h > a ? "home" : h < a ? "away" : "draw");
+const statVal = (list, type) => { const v = (list ?? []).find((x) => x.type === type)?.value; if (v == null) return null; const n = Number(String(v).replace("%", "")); return Number.isFinite(n) ? n : null; };
+/** Statistiche di fine partita da una risposta `fixtures/statistics` (due squadre, la prima è la casa: verificato su 5.483 partite confrontando i corner). */
+export function parseMatchStats(resp) {
+  if (!Array.isArray(resp) || resp.length !== 2) return null;
+  const side = (x) => ({ xg: statVal(x.statistics, "expected_goals"), shots: statVal(x.statistics, "Total Shots"), onTarget: statVal(x.statistics, "Shots on Goal"), red: statVal(x.statistics, "Red Cards") ?? 0, possession: statVal(x.statistics, "Ball Possession") });
+  const home = side(resp[0]), away = side(resp[1]);
+  return home.xg == null && home.shots == null ? null : { home, away };
+}
+const normal2 = (z) => erfc(Math.abs(z) / Math.SQRT2);
+
+export function studyPostmortem({ records, matches, registry, stats }) {
+  const fin = new Map((matches ?? []).filter((m) => Number.isFinite(m.home_score) && Number.isFinite(m.away_score)).map((m) => [m.game_id, m]));
+  if (!fin.size) return { available: false, n: 0, reason: "Nessuna partita conclusa letta: servono le partite finali e i pronostici registrati." };
+  const reg = new Map((registry ?? []).map((r) => [r.game_id, r])), st = new Map();
+  for (const s of stats ?? []) { const id = `af-${String(s.cache_key).replace(/\D/g, "")}`; const p = parseMatchStats(s.response); if (p) st.set(id, p); }
+  const g = new Map();
+  for (const r of records ?? []) {
+    const k = r.segs?.market, m = fin.get(r.group);
+    if (!m || r.prospective === false) continue;
+    if (!g.has(r.group)) g.set(r.group, { m, p: {}, src: { model: {}, api: {}, market: {} }, bands: {} });
+    const e = g.get(r.group);
+    if (k === "home" || k === "draw" || k === "away") { e.p[k] = r.p; for (const s of ["model", "api", "market"]) if (r.sources?.[s] != null) e.src[s][k] = r.sources[s]; }
+    else if (BANDS[k]) e.bands[k] = r.p;
+  }
+  const rows = [];
+  for (const [id, e] of g) {
+    if (!["home", "draw", "away"].every((k) => Number.isFinite(e.p[k]))) continue;
+    const { m } = e, o = resultOf(m.home_score, m.away_score), T = m.home_score + m.away_score, rg = reg.get(id), x = st.get(id) ?? null;
+    const pick = ["home", "draw", "away"].sort((a, b) => e.p[b] - e.p[a])[0], pO = e.p[o];
+    const srcP = {}; for (const s of ["model", "api", "market"]) { const v = e.src[s]; if (["home", "draw", "away"].every((k) => Number.isFinite(v[k]))) { const sum = v.home + v.draw + v.away; if (sum > 0) srcP[s] = v[o] / sum; } }
+    const closest = Object.keys(srcP).length >= 2 ? Object.entries(srcP).sort((a, b) => b[1] - a[1])[0][0] : null;
+    const lamReg = Number.isFinite(rg?.lh) && Number.isFinite(rg?.la) ? rg.lh + rg.la : null, lam = lamReg ?? lambdaFromBands(e.bands);
+    const xgd = x && x.home.xg != null && x.away.xg != null ? x.home.xg - x.away.xg : null, red = x ? x.home.red + x.away.red : null;
+    let cls;
+    if (pick === o) cls = "hit";
+    else if (red > 0) cls = "anomaly";
+    else if (xgd == null) cls = "unknown";
+    else cls = (pick === "home" ? xgd >= PM.xgMargin : pick === "away" ? xgd <= -PM.xgMargin : Math.abs(xgd) <= PM.xgMargin) ? "unlucky" : "misjudged";
+    const abs = rg?.absences ?? null, absN = (abs?.home?.n ?? 0) + (abs?.away?.n ?? 0);
+    rows.push({ id, league: m.league, kickoff: m.kickoff_at, home: m.home_name, away: m.away_name, score: `${m.home_score}-${m.away_score}`, outcome: o, pick, hit: pick === o, p: { home: e.p.home, draw: e.p.draw, away: e.p.away }, pOutcome: r4(pO), surprise: r4(-Math.log(Math.max(1e-6, pO))), rare: pO < PM.rare,
+      srcP: Object.fromEntries(Object.entries(srcP).map(([k, v]) => [k, r4(v)])), closest, lam: lam == null ? null : r4(lam), lamSource: lamReg != null ? "registro" : lam != null ? "fasce Multigol" : null, goals: T,
+      pGoals: lam == null ? null : r4(pmf(T, lam)), z: lam == null ? null : r4((T - lam) / Math.sqrt(lam)), xgHome: x?.home.xg ?? null, xgAway: x?.away.xg ?? null, shotsHome: x?.home.shots ?? null, shotsAway: x?.away.shots ?? null, red, cls, absent: absN, engine: rg?.engine ?? null });
+  }
+  if (!rows.length) return { available: false, n: 0, reason: "Nessuna partita conclusa con 1X2 registrato prima del calcio d'inizio." };
+  const share = (k, n) => (n ? r4(k / n) : null), cnt = (f) => rows.filter(f).length;
+  const classes = ["hit", "unlucky", "misjudged", "anomaly", "unknown"].map((c) => ({ key: c, n: cnt((r) => r.cls === c), share: share(cnt((r) => r.cls === c), rows.length) }));
+  const misses = rows.filter((r) => !r.hit), withStats = cnt((r) => r.xgHome != null);
+  // fonte più vicina e log loss per fonte, sulle partite con almeno due fonti
+  const two = rows.filter((r) => r.closest), srcNames = ["model", "api", "market"];
+  const sources = { n: two.length, closest: srcNames.map((s) => ({ key: s, share: share(two.filter((r) => r.closest === s).length, two.length) })),
+    logLoss: srcNames.map((s) => { const l = rows.filter((r) => r.srcP[s] != null); return { key: s, n: l.length, logLoss: l.length ? r4(mean(l.map((r) => -Math.log(Math.max(1e-6, r.srcP[s]))))) : null }; }) };
+  const pair = rows.filter((r) => r.srcP.model != null && r.srcP.market != null).map((r) => Math.log(r.srcP.market) - Math.log(r.srcP.model));
+  sources.marketVsModel = pair.length >= PM.minLeague ? { n: pair.length, meanGain: r4(mean(pair)), se: r4(Math.sqrt(mean(pair.map((d) => (d - mean(pair)) ** 2)) / pair.length)) } : null;
+  // gol attesi contro reali, per campionato (Holm)
+  const lamRows = rows.filter((r) => r.lam != null), by = new Map();
+  for (const r of lamRows) { if (!by.has(r.league)) by.set(r.league, []); by.get(r.league).push(r); }
+  const leagueRows = [...by.entries()].filter(([, l]) => l.length >= PM.minLeague).map(([league, l]) => { const d = l.map((r) => r.goals - r.lam), mu = mean(d), v = l.reduce((t, r) => t + r.lam, 0); return { league, n: l.length, expected: r4(mean(l.map((r) => r.lam))), actual: r4(mean(l.map((r) => r.goals))), bias: r4(mu), p: v > 0 ? r4(normal2(d.reduce((t, x) => t + x, 0) / Math.sqrt(v))) : null }; });
+  const adj = holm(leagueRows.map((r) => r.p ?? 1)); leagueRows.forEach((r, i) => { r.adjP = adj[i]; r.verdict = r.n < PM.minGoals ? (Math.abs(r.bias) > 0.3 ? "watch" : "few") : r.adjP < LEARNING.alpha ? (r.bias < 0 ? "over" : "under") : "ok"; });
+  const goals = { n: lamRows.length, expected: lamRows.length ? r4(mean(lamRows.map((r) => r.lam))) : null, actual: lamRows.length ? r4(mean(lamRows.map((r) => r.goals))) : null, byLeague: leagueRows.sort((a, b) => Math.abs(b.bias) - Math.abs(a.bias)), fromRegistry: cnt((r) => r.lamSource === "registro") };
+  // assenti registrati (solo righe nuove): partite con assenti contro senza
+  const withAbs = rows.filter((r) => r.lam != null && r.absent > 0), noAbs = rows.filter((r) => r.lam != null && r.absent === 0 && r.engine != null);
+  const absStudy = { withAbsences: withAbs.length, without: noAbs.length, reason: withAbs.length + noAbs.length ? null : "Gli assenti si registrano dal 04/12/2026: servono alcune settimane di partite." };
+  if (withAbs.length >= PM.minLeague && noAbs.length >= PM.minLeague) { absStudy.biasWith = r4(mean(withAbs.map((r) => r.goals - r.lam))); absStudy.biasWithout = r4(mean(noAbs.map((r) => r.goals - r.lam))); }
+  const list = (f, k) => [...rows].filter(f).sort((a, b) => b[k] - a[k]).slice(0, PM.maxList);
+  return { available: true, n: rows.length, period: { from: rows.reduce((t, r) => (r.kickoff < t ? r.kickoff : t), rows[0].kickoff), to: rows.reduce((t, r) => (r.kickoff > t ? r.kickoff : t), rows[0].kickoff) },
+    hitRate: share(cnt((r) => r.hit), rows.length), rareShare: share(cnt((r) => r.rare), rows.length), withStats, classes, misses: misses.length, sources, goals, absences: absStudy,
+    surprising: list((r) => !r.hit, "surprise").map(({ srcP, ...r }) => r), limits: ["Una singola partita è un'ipotesi: il caso pesa molto. Contano gli aggregati.", "xG, tiri ed espulsioni ci sono solo per le partite con statistiche a fine partita già scaricate: le altre restano «non classificabili».", "I gol attesi delle partite precedenti al 04/12/2026 sono ricavati dalle fasce Multigol (solo il totale, non la divisione casa/trasferta).", "Le regole delle classi sono semplici e dichiarate: indicano che cosa dicevano i dati di gioco, non la causa."] };
+}
+
+/** Effetto degli assenti sui gol: regressione di Poisson con offset (gol attesi registrati) su attacco perso della propria squadra e difesa persa dell'avversario. Dà il coefficiente «implicito» da confrontare con il prior. */
+export function studyAbsenceEffect(rows, { kPrior = 0.04, minRows = 200 } = {}) {
+  const sides = [];
+  for (const r of rows ?? []) {
+    const a = r.absences; if (!a?.home || !a?.away || !Number.isFinite(r.lh) || !Number.isFinite(r.la) || !Number.isFinite(r.home_score) || !Number.isFinite(r.away_score)) continue;
+    const applied = r.engine === "weighted" && a.applied !== false, k = applied ? kPrior : 0;
+    sides.push({ y: r.home_score, lam: r.lh, att: a.home.att ?? 0, opp: a.away.def ?? 0, k }, { y: r.away_score, lam: r.la, att: a.away.att ?? 0, opp: a.home.def ?? 0, k });
+  }
+  const fit = (get) => {
+    const d = sides.filter((s) => get(s) > 0); if (d.length < minRows) return { n: d.length, enough: false };
+    let b = 0; for (let i = 0; i < 25; i += 1) { let s1 = 0, s2 = 0; for (const s of d) { const mu = s.lam * Math.exp(b * get(s)); s1 += (s.y - mu) * get(s); s2 += mu * get(s) ** 2; } if (!(s2 > 0)) break; const step = s1 / s2; b += step; if (Math.abs(step) < 1e-8) break; }
+    let info = 0; for (const s of d) info += s.lam * Math.exp(b * get(s)) * get(s) ** 2;
+    const se = info > 0 ? 1 / Math.sqrt(info) : null, kMean = mean(d.map((s) => s.k));
+    return { n: d.length, enough: true, slope: r4(b), se: se == null ? null : r4(se), impliedK: r4(kMean - b), ci: se == null ? null : [r4(kMean - b - 1.96 * se), r4(kMean - b + 1.96 * se)] };
+  };
+  return { sides: sides.length, attack: fit((s) => s.att), defense: fit((s) => s.opp), note: "impliedK = coefficiente per unità di importanza che i dati suggeriscono (prior 0,04). Con meno di 200 squadre-partita con assenti non si stima." };
+}

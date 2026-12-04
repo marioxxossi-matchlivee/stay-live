@@ -8,6 +8,8 @@ import { FEATURES } from "./_features.js";
 import { parseAfPrediction, resolveMaps } from "./_afpredict.js";
 import { marketFrom } from "./_market.js";
 import { emptyRecheckMs, tierOf } from "./_policy.js";
+import { listAbsent, weighAbsences } from "./_absences.js";
+import { supabaseGet } from "./_lib.js";
 
 const chunk = (arr, n) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n));
 
@@ -93,16 +95,29 @@ export async function loadBrainInputs(env, matches, now = Date.now(), { live = t
     const sp = sections[`${id}|pred`], sg = sections[`${id}|goals`], sx = sections[`${id}|x12`], si = sections[`${id}|inj`], sd = sections[`${id}|dc`], sb = sections[`${id}|btts`];
     const af = sp?.data?.[0] ? parseAfPrediction(sp.data[0]) : null;
     const mk = market && (sg?.data || sx?.data) ? marketFrom(sg?.data, sx?.data, sd?.data, sb?.data) : null;
-    const inj = si?.data ? countAbsent(si.data, maps.get(id)) : null;
+    const inj = si?.data ? { ...countAbsent(si.data, maps.get(id)), list: listAbsent(si.data, maps.get(id)) } : null;   // `list` e `w` non cambiano il motore classico: servono a registrare (e misurare) gli assenti pesati anche quando non si applicano
     byGame.set(id, { af, market: mk, inj });
     if (!af && sp?.error && !sp.deferred) errors.set(`${id}|pred`, sp.error);
     if (market && !mk && !(sg?.deferred || sx?.deferred) && (sg?.error || sx?.error)) errors.set(`${id}|market`, sg?.error ?? sx?.error);
     state.set(id, af ? "used" : sp?.deferred ? "waiting" : "missing");
     marketState.set(id, !market ? "missing" : mk ? "used" : (sg?.deferred || sx?.deferred) ? "waiting" : "missing");
   }
+  await attachAbsenceWeights(env, byGame, maps);
   for (const m of open) { if (!state.has(m.game_id)) state.set(m.game_id, "missing"); if (!marketState.has(m.game_id)) marketState.set(m.game_id, "missing"); }
   const pending = live ? open.filter((m) => state.get(m.game_id) === "waiting" || marketState.get(m.game_id) === "waiting").length : 0;
   return { byGame, state, marketState, errors, maps, retry: { pending, afterMs: pending ? afterMs || RETRY_HINT.batch : 0 } };
+}
+
+/** Modalità «assenti pesati»: dà a ogni assente la sua importanza (tabella player_importance; se manca, valore medio e ruolo ignoto). Mai una richiesta al provider. */
+async function attachAbsenceWeights(env, byGame, maps) {
+  const teams = new Set();
+  for (const [id, v] of byGame) for (const side of ["home", "away"]) if (v.inj?.list?.[side]?.length) { const t = maps.get(id)?.[`${side}_team_id`]; if (t) teams.add(t); }
+  const imp = new Map();
+  if (teams.size) {
+    const rows = await supabaseGet(env, "player_importance", { select: "af_team_id,af_player_id,season,position,importance", af_team_id: `in.(${[...teams].join(",")})`, order: "season.desc", limit: 5000 }).catch(() => []);
+    for (const r of rows) if (!imp.has(r.af_player_id)) imp.set(r.af_player_id, r);      // la stagione più recente per prima
+  }
+  for (const v of byGame.values()) if (v.inj?.list) v.inj.w = { home: weighAbsences(v.inj.list.home, imp), away: weighAbsences(v.inj.list.away, imp) };
 }
 
 /** Riassunto per le risposte delle API: quante partite hanno pronostico e quote, e se serve riprovare. */
