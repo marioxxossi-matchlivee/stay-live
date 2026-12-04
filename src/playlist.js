@@ -43,7 +43,9 @@ export function playHeadHtml({ play, legs, status }) {
   }
   const l = legs[0];
   const team = (n, logo) => `<span class="pl-team">${crest(n, logo, "crest md")}<span>${esc(n)}</span></span>`;
-  return `<span class="pl-teams">${team(l.home, l.homeLogo)}${team(l.away, l.awayLogo)}</span>${pill}`;
+  const sc = l.res ?? (l.live?.status === "final" && Number.isFinite(l.live.homeScore) ? [l.live.homeScore, l.live.awayScore] : null);   // risultato finale, se la partita è finita
+  const score = sc ? `<span class="pl-sc" role="img" aria-label="Risultato finale ${sc[0]} a ${sc[1]}"><b>${esc(sc[0])}</b><b>${esc(sc[1])}</b></span>` : "";
+  return `<span class="pl-teams">${team(l.home, l.homeLogo)}${team(l.away, l.awayLogo)}</span>${score}${pill}`;
 }
 
 /** Dopo questo tempo dal calcio d'inizio, senza risultato, la partita è «da aggiornare» (non più «in attesa» normale). */

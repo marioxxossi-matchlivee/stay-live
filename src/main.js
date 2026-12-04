@@ -570,6 +570,12 @@ function legHtml(l) {
     <span class="pl-res">${sc ? `<b>${sc[0]}–${sc[1]}</b>` : `<small>${l.live?.status === "in_progress" ? "in corso" : "da giocare"}</small>`}<span class="af-pill ${PLAY_PILL[l.status]}">${PLAY_IT[l.status]}</span></span></li>`;
 }
 /** Dettagli di una giocata (pannello espanso): la stessa card del preview (dalla fotografia salvata) senza ripetere squadre ed esito, già visibili nella riga. */
+/** Riquadro «Risultato finale»: punteggio grande e, accanto, il pronostico che era stato fatto e se è stato centrato. */
+function resultStripHtml(l, r, status) {
+  if (!r) return "";
+  const verdict = status === "won" ? `<em class="ok">✓ centrato</em>` : status === "lost" ? `<em class="ko">✗ mancato</em>` : status === "void" ? `<em>annullata</em>` : "";
+  return `<div class="rs-box ${esc(status)}"><span class="rs-k">Risultato finale</span><b class="rs-sc">${esc(r[0])} – ${esc(r[1])}</b><span class="rs-pk">Pronostico <b>${esc(l.label)}</b>${verdict}</span></div>`;
+}
 function playBody({ play, legs, status, profit }) {
   const foot = `<p class="pl-foot">Salvata ${esc(dayShort(play.savedAt))}${play.stake ? ` · puntata ${eur(play.stake)}` : ""}${profit != null ? ` · esito <b class="${profit >= 0 ? "pl-gain" : "pl-loss"}">${profit >= 0 ? "+" : ""}${eur(profit)}</b>` : ""}</p>`;
   const del = `<button class="btn-s danger" type="button" data-del-play="${esc(play.id)}">${icon("trash")}Elimina</button>`;
@@ -581,13 +587,13 @@ function playBody({ play, legs, status, profit }) {
     const item = { id: l.matchId, ...play.snap, status: r ? "final" : play.snap.status, corner: play.snap.corner ?? (r ? null : cornerCache.get(l.matchId) ?? null) };
     const markets = marketsHtml(item, { visible: VISIBLE_GROUPS, mode: "all", plain: true, compact: true, rules: state.rules ?? undefined, result: final, idPrefix: "pk" });
     const cb = play.snap.combo?.safe ? `<div class="cb-box pl-cb">${[["safe", play.snap.combo.safe], ["rich", play.snap.combo.rich]].filter(([, o]) => o).map(([k, o]) => `<div class="cb-line ${k}"><span class="cb-k">${k === "safe" ? "Combo sicura" : "Più ricca"}</span><b class="cb-l">${esc(o.label)}</b><span class="cb-p">${esc(pct(o.p))}</span><span class="cb-q" title="Quota stimata">~${esc(num(o.odds))}</span></div>`).join("")}</div>` : "";
-    return `<div class="pl-mk">${markets}</div>${cb}<span class="pv-btns"><button class="btn-s" type="button" data-open="${esc(l.matchId)}">${icon("soccer-ball")}Scheda partita</button>${del}</span>${foot}`;
+    return `${resultStripHtml(l, r, status)}<div class="pl-mk">${markets}</div>${cb}<span class="pv-btns"><button class="btn-s" type="button" data-open="${esc(l.matchId)}">${icon("soccer-ball")}Scheda partita</button>${del}</span>${foot}`;
   }
   if (play.snap && play.kind === "single") {
     const l = legs[0], r = sc(l);
     const item = { id: l.matchId, ...play.snap, status: r ? "final" : play.snap.status, homeScore: r?.[0], awayScore: r?.[1], cornerActual: actualOf(l.matchId) };
     if (!item.corner && !r) item.corner = cornerCache.get(l.matchId) ?? null;          // salvata prima che arrivassero i corner e partita non ancora giocata: si mostra ora
-    return singleCardHtml(item, { head: false, actions: `<span class="pv-btns"><button class="btn-s" type="button" data-open="${esc(l.matchId)}">${icon("soccer-ball")}Scheda partita</button>${del}</span>${foot}` });
+    return resultStripHtml(l, r, status) + singleCardHtml(item, { head: false, actions: `<span class="pv-btns"><button class="btn-s" type="button" data-open="${esc(l.matchId)}">${icon("soccer-ball")}Scheda partita</button>${del}</span>${foot}` });
   }
   if (play.snap && play.kind === "multiple") {
     const m = play.snap;
