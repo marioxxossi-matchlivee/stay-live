@@ -94,15 +94,18 @@ test("stati vuoti e storico", () => {
   assert.match(tennisMonitorHtml({ rows: [], backtest: null }, "hist"), /Rapporto storico non ancora calcolato/);
 });
 
-test("collegamento nell'HTML: menu sport a tendina, schermata iniziale con le due schede, script", () => {
+test("collegamento nell'HTML: menu sport a tendina, accesso con email e password, script", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.match(html, /id="sport-slot"/); assert.match(html, /src="\/src\/sport\.js"/); assert.match(html, /src="\/src\/main\.js"/);
-  assert.match(html, /sessionStorage\.getItem\("sl-sport"\)[^]*data-gate/, "senza scelta di sessione parte la schermata iniziale");
+  assert.match(html, /localStorage\.getItem\("sl-auth"\)[^]*data-gate/, "senza sessione salvata parte la schermata di accesso");
+  assert.match(html, /id="logout"/); assert.match(html, /id="account-email"/);
   const sport = fs.readFileSync(new URL("../src/sport.js", import.meta.url), "utf8");
   assert.match(sport, /import\("\.\/tennis\/app\.js"\)/); assert.match(sport, /sport-loader/);
-  assert.match(sport, /sg-tab football[^]*Calcio/); assert.match(sport, /sg-tab tennis[^]*Tennis/); assert.match(sport, /icon-192\.png/);
-  assert.match(sport, /sessionStorage/); assert.match(sport, /dataset\.sportScope = "tennis"/);
-  assert.match(sport, /else showGate\(\)/, "senza scelta: schermata iniziale");
+  assert.doesNotMatch(sport, /sg-tab|sl-sport|data-boot/, "nessuna scelta di sport all'apertura");
+  assert.match(sport, /dataset\.sportScope = "tennis"/);
+  assert.match(sport, /if \(!hasSession\(\)\) showGate\(\)/, "senza accesso: schermata di login");
+  assert.match(sport, /bindGate\(gate, \(\) => location\.reload\(\)\)/, "dopo l'accesso si riparte nel calcio");
+  assert.ok(html.indexOf("/src/authfetch.js") > -1 && html.indexOf("/src/authfetch.js") < html.indexOf("/src/main.js"), "authfetch prima di main.js");
   assert.doesNotMatch(fs.readFileSync(new URL("../src/main.js", import.meta.url), "utf8"), /tennis/i, "main.js del calcio non deve conoscere il tennis");
 });
 

@@ -12,11 +12,11 @@ test("palline: SVG pieni e colorati, ciascuno con i propri gradienti (id unici)"
   const id = (s) => s.match(/id="(bl\d+)b"/)[1];
   assert.notEqual(id(a), id(c));
 });
-test("schermata di scelta: nessun commento sotto Calcio e Tennis, palline colorate", () => {
-  const s = read("src/sport.js");
-  const gate = s.slice(s.indexOf("gate.innerHTML"), s.indexOf("const loader"));
-  assert.doesNotMatch(gate, /<small>/);
-  assert.match(gate, /ball\("football"\)/); assert.match(gate, /ball\("tennis"\)/);
+test("schermata iniziale: solo email e password, nessun pulsante Calcio/Tennis", () => {
+  const g = read("src/authgate.js"), s = read("src/sport.js");
+  assert.match(g, /type="email"/); assert.match(g, /type="password"/); assert.match(g, /autocomplete="current-password"/); assert.match(g, /icon-192\.png/);
+  assert.doesNotMatch(g, /data-sport-pick|sg-tab/); assert.doesNotMatch(s, /sg-tab|Scegli lo sport/);
+  assert.match(s, /gate\.innerHTML = gateHtml\(\)/);
 });
 test("barra del tennis: i due colori sono anche nel foglio del tennis (caricato per ultimo)", () => {
   const css = read("src/tennis/tennis.css");
