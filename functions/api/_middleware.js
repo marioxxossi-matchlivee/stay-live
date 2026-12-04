@@ -44,9 +44,12 @@ export async function onRequest({ request, env, next }) {
 
   if (!env.SUPABASE_URL) return reply(503, "Verifica dell'accesso non configurata.", "auth_unavailable");
   const apikey = env.SUPABASE_ANON_KEY || env.SUPABASE_PUBLISHABLE_KEY || DEFAULT_PUBLISHABLE_KEY;
+  let base;
+  try { base = new URL(env.SUPABASE_URL).origin; }   // solo il dominio: funziona anche se SUPABASE_URL contiene un percorso (es. /rest/v1)
+  catch { return reply(503, "Verifica dell'accesso non configurata: SUPABASE_URL non è un indirizzo valido.", "auth_misconfigured"); }
   let res;
   try {
-    res = await fetch(`${env.SUPABASE_URL.replace(/\/+$/, "")}/auth/v1/user`, {
+    res = await fetch(`${base}/auth/v1/user`, {
       headers: { apikey, authorization: `Bearer ${token}` },
     });
   } catch { return reply(503, "Verifica dell'accesso non disponibile. Riprova.", "auth_unavailable"); }
