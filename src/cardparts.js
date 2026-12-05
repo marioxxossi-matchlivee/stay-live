@@ -35,7 +35,7 @@ export function probBarHtml(m) {
   return `<div class="pb-1x2" role="img" aria-label="Probabilità 1X2: 1 ${esc(pct(x.home.p))}, X ${esc(pct(x.draw.p))}, 2 ${esc(pct(x.away.p))}">${segs.map(([k, c, v]) => `<span class="s-${c}${k === top ? " top" : ""}" style="flex:${Math.max(v, 0.05).toFixed(3)} 1 0"><b>${k}</b><i>${esc(pct(v))}</i></span>`).join("")}</div>`;
 }
 
-const comboLine = (o, kind) => `<div class="cb-line ${kind}"><span class="cb-k">${kind === "safe" ? "Combo sicura" : "Più ricca"}</span><b class="cb-l">${esc(o.label)}</b><span class="cb-p">${esc(pct(o.p))}</span><span class="cb-q" title="Quota stimata dalla probabilità, non quota reale">~${esc(num(o.odds))}</span></div>`;
+const comboLine = (o, kind) => `<div class="cb-line ${kind}"><span class="cb-k">${kind === "safe" ? "Combo sicura" : "Più ricca"}</span><b class="cb-l" title="${esc(o.explain ?? "")}">${esc(o.label)}</b><span class="cb-p">${esc(pct(o.p))}</span><span class="cb-q" title="Quota stimata dalla probabilità, non quota reale">~${esc(num(o.odds))}</span></div>${o.explain ? `<div class="cb-x" style="padding:0 12px 8px;font:500 11px var(--sl-font);color:var(--sl-ink-2)">${esc(o.explain)}</div>` : ""}`;
 export function comboHtml(m) {
   const c = combosOf(m); if (!c?.safe) return "";
   return `<div class="cb-box">${comboLine(c.safe, "safe")}${c.rich ? comboLine(c.rich, "rich") : ""}</div>`;
@@ -44,7 +44,7 @@ export function comboHtml(m) {
 /** Elenco completo delle combo possibili (pannello «Mercati»). */
 export function comboListHtml(m) {
   const c = combosOf(m); if (!c) return "";
-  const rows = c.all.slice(0, 6).map((o) => `<li class="${o === c.safe ? "safe" : o === c.rich ? "rich" : ""}"><span>${esc(o.label)}</span><b>${esc(pct(o.p))}</b><small>~${esc(num(o.odds))}</small></li>`).join("");
+  const rows = c.all.slice(0, 6).map((o) => `<li class="${o === c.safe ? "safe" : o === c.rich ? "rich" : ""}" title="${esc(o.explain ?? "")}"><span>${esc(o.label)}</span><b>${esc(pct(o.p))}</b><small>~${esc(num(o.odds))}</small></li>`).join("");
   return `<div class="cb-all"><h5>Combo possibili <small>quota stimata, non reale</small></h5><ol>${rows}</ol></div>`;
 }
 
