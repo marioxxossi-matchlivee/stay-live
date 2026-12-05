@@ -11,7 +11,7 @@ const players = [
   { player: { id: 9, name: "Dieci" }, statistics: [{ team: { id: 50 }, games: { appearences: 12, minutes: 1080, position: "Defender" }, goals: { total: 0, assists: 1 } }] },
 ];
 
-function setup({ have = [], apiStatus = 200 } = {}) {
+function setup({ have = [], apiStatus = 200, page2 = null } = {}) {
   const log = { af: [], upserts: [] };
   globalThis.fetch = async (url, init) => {
     const u = new URL(url), p = u.pathname;
@@ -23,6 +23,7 @@ function setup({ have = [], apiStatus = 200 } = {}) {
       return json([]);                                                    // af_usage, af_ledger, ecc.
     }
     log.af.push(u.pathname + u.search);
+    if (u.searchParams.get("page") === "2" && page2) return page2();
     return json({ errors: [], response: players, results: players.length, paging: { current: 1, total: 1 } }, apiStatus, { "x-ratelimit-requests-remaining": "5000" });
   };
   return log;
@@ -54,4 +55,14 @@ test("importance: senza chiavi 503; errore del provider non salva nulla e segnal
   const r = await call(), b = await r.json();
   assert.equal(r.status, 200); assert.equal(b.rows, 0); assert.equal(b.fetched, 0);
   assert.equal(log.upserts.filter(([p]) => p.endsWith("/player_importance")).length, 0, "nessuna importanza scritta (gli errori finiscono solo nella cache del provider)");
+});
+
+test("importance: se la seconda pagina della rosa fallisce non si salva una rosa a metà", async () => {
+  const full = Array.from({ length: 20 }, (_, i) => ({ player: { id: 100 + i, name: `g${i}` }, statistics: [{ team: { id: 50 }, games: { appearences: 10, minutes: 800, position: "Midfielder" }, goals: { total: 1, assists: 0 } }] }));
+  const log = setup({ page2: () => json({ errors: { rateLimit: "Too many requests." }, response: [] }, 200, { "x-ratelimit-requests-remaining": "5000" }) });
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { const u = new URL(url); if (u.hostname !== "sb.test" && u.searchParams.get("page") !== "2") { log.af.push(u.pathname + u.search); return json({ errors: [], response: full, results: 20 }, 200, { "x-ratelimit-requests-remaining": "5000" }); } return orig(url, init); };
+  const body = await (await call("?limit=3")).json();
+  assert.equal(body.rows, 0, "nessuna riga salvata"); assert.equal(body.fetched, 0); assert.ok(body.retry.pending >= 1);
+  assert.equal(log.upserts.filter(([p]) => p.endsWith("/player_importance")).length, 0);
 });
