@@ -40,11 +40,13 @@ export async function onRequest({ request, env }) {
       const s1 = first.sections[`${team}|1`];
       if (!s1?.data) { out.retry.pending += 1; out.retry.afterMs = Math.max(out.retry.afterMs, first.retry.afterMs); continue; }
       const pages = [s1.data];                                              // 20 giocatori a pagina: si prosegue finché la pagina è piena
+      let complete = true;
       for (let p = 2, prev = s1.results ?? s1.data.length; p <= MAX_PAGES && prev >= 20; p += 1) {
         const r = await loadSections(env, [req(p)], now, { maxLive: 1, source: "importance" }), sp = r.sections[`${team}|${p}`];
-        if (!sp?.data) { out.retry.pending += 1; break; }
+        if (!sp?.data) { complete = false; out.retry.pending += 1; out.retry.afterMs = Math.max(out.retry.afterMs, r.retry.afterMs); break; }
         pages.push(sp.data); prev = sp.results ?? sp.data.length;
       }
+      if (!complete) continue;                                              // rosa incompleta: non si salva (resterebbe «fresca» 14 giorni con metà giocatori); si riprova al prossimo giro
       const list = importanceRows(pages, { teamId: team, season: season.get(team) });
       if (list.length) { await supabaseUpsert(env, "player_importance", list, "af_team_id,af_player_id,season"); out.rows += list.length; out.fetched += 1; }
     }
