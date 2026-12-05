@@ -181,3 +181,25 @@ test("il report non contiene dati dell'altro sport e la lettura mancante è dich
   const h = learningHtml({ open: true, tab: "study", report: rep });
   assert.match(h, /vista non trovata/); assert.match(h, /HTTP 500/);
 });
+
+test("combo: le righe v1 (senza regola) e v2 si separano; la vista mostra la scheda per regola", () => {
+  const rows = [];
+  for (let g = 0; g < 60; g++) rows.push({ ...combo(g, "c:dc1x+over15", "sicura", 0.65, 0.8, 0.8, g % 3 ? 2 : 0, 1, g % 3 !== 0), rule: g < 30 ? null : "v2" });
+  const rec = comboRecords(rows).records;
+  assert.equal(rec.filter((r) => r.rule === "v1").length, 30); assert.equal(rec.filter((r) => r.rule === "v2").length, 30);
+  const c = studyCombos(rec);
+  assert.deepEqual(c.rules.map((r) => r.key), ["rule:v1", "rule:v2"]); assert.equal(c.rules[0].n, 30);
+  const rep = buildReport({ football: { rows: [], combos: rows } }, { now: Date.parse("2026-12-31T00:00:00Z"), lab: false });
+  const h = learningHtml({ open: true, tab: "study", report: rep });
+  assert.match(h, /Per regola di calcolo/); assert.ok(!/undefined|NaN|\[object/.test(h));
+});
+
+test("report: confronto tra i motori presente nello studio, con errore di lettura dichiarato", () => {
+  const eng = Array.from({ length: 60 }, (_, i) => ({ game_id: `g${i}`, kickoff_at: new Date(T0 + i * 36e5).toISOString(), outcome: i % 2 ? "home" : "away", c_home: 0.4, c_draw: 0.3, c_away: 0.3, w_home: i % 2 ? 0.55 : 0.2, w_draw: 0.25, w_away: i % 2 ? 0.2 : 0.55 }));
+  const rep = buildReport({ football: { rows: [], engines: eng } }, { now: Date.parse("2026-12-31T00:00:00Z"), lab: false });
+  assert.equal(rep.sports.football.study.engines.available, true); assert.equal(rep.sports.football.study.engines.verdict, "weighted");
+  const h = learningHtml({ open: true, tab: "study", report: rep });
+  assert.match(h, /Confronto tra i due motori/); assert.match(h, /Assenti pesati va meglio/); assert.ok(!/undefined|NaN|\[object/.test(h));
+  const bad = buildReport({ football: { rows: [], enginesError: "vista mancante" } }, { now: 1, lab: false });
+  assert.match(learningHtml({ open: true, tab: "study", report: bad }), /vista mancante/);
+});
