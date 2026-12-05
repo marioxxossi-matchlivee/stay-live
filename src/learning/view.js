@@ -85,6 +85,7 @@ export function combosHtml(c, skipped, error) {
     ${cost ? `<p class="cl-meta">Probabilità che la combo toglie al pronostico: dichiarata ${esc(sgn(-cost.declared))}, nella realtà ${esc(sgn(-cost.realized))}. Se nella realtà si perde più di quanto dichiarato, il secondo mercato costa più di quanto il modello pensi.</p>` : ""}</section>` : ""}
     <section class="cl-card"><h3>Per secondo mercato</h3>${studyList(c.seconds)}</section>
     <section class="cl-card"><h3>Per famiglia e per pronostico di partenza</h3>${studyList(c.families)}${studyList(c.anchors)}</section>
+    ${c.rules?.length ? `<section class="cl-card"><h3>Per regola di calcolo</h3><p class="cl-meta">La regola v2 corregge P(B|A), che nelle combo v1 risultava sovrastimata di circa 10 punti. Se v2 esce ancora meno del dichiarato, i fattori vanno rivisti.</p>${studyList(c.rules)}</section>` : ""}
     <section class="cl-card"><h3>Per P(B|A) dichiarata</h3><p class="cl-meta">Il modello abbina il secondo mercato solo con P(B|A) tra 55% e 93%. Se le fasce alte escono meno del dichiarato, la soglia o la formula vanno riviste.</p>${studyList(c.condBins)}</section>
     ${noteLimits(c.limits)}`;
 }
@@ -109,10 +110,18 @@ export function postmortemHtml(pm, ae, error) {
     <ul class="cl-rows">${pm.surprising.slice(0, 12).map((r) => `<li><span>${esc(r.home)} – ${esc(r.away)} ${esc(r.score)}<small>pronostico ${esc(OUT[r.pick])} ${esc(pct(r.p[r.pick], 0))} · uscito ${esc(OUT[r.outcome])} ${esc(pct(r.pOutcome, 0))}${r.xgHome != null ? ` · xG ${esc(num(r.xgHome, 1))}–${esc(num(r.xgAway, 1))}` : ""}${r.red ? ` · espulsioni ${esc(r.red)}` : ""}</small></span><b>${esc((CLS[r.cls] ?? "").split(":")[0])}</b></li>`).join("")}</ul>
     ${noteLimits(pm.limits)}</section>`;
 }
+export function enginesHtml(e, error) {
+  if (!e?.available) return `<section class="cl-card"><h3>Confronto tra i due motori</h3>${na(e?.reason ?? "Nessun dato.")}${error ? na(`Lettura non riuscita: ${error}`) : ""}</section>`;
+  const V = { few: "Troppo presto per dire quale sia meglio.", undetermined: "Nessuna differenza dimostrata.", count: "Il motore Classico va meglio, in modo significativo.", weighted: "Il motore Assenti pesati va meglio, in modo significativo." }, o = e.onDiff;
+  const row = (t, a) => `<li><span>${esc(t)}<small>log loss ${esc(num(a?.logLoss, 3))} · Brier ${esc(num(a?.brier, 3))} · centrato ${esc(pct(a?.hitRate, 0))} · ${esc(a?.n ?? 0)} partite</small></span></li>`;
+  return `<section class="cl-card"><h3>Confronto tra i due motori</h3><p class="cl-meta">${esc(e.n)} partite concluse · ${esc(per(e.period))} · in ${esc(e.diffGames)} i motori danno probabilità diverse</p>
+    <ul class="cl-rows">${row("Classico, partite diverse", o.count)}${row("Assenti pesati, partite diverse", o.weighted)}</ul>
+    <p class="cl-meta">${esc(V[e.verdict] ?? "")}${o.meanDiff != null ? ` Differenza media di log loss (pesato − classico): ${esc(num(o.meanDiff, 4))} ± ${esc(num(o.se, 4))}.` : ""}${e.verdict === "few" ? ` Servono almeno ${esc(e.minDiff)} partite diverse.` : ""}</p>${noteLimits(e.limits)}</section>`;
+}
 export function studyHtml(r) {
   const s = r?.sports?.football?.study;
   if (!s) return `<section class="cl-card">${na("Il report non contiene lo studio Multigol e combo: rigenera la diagnostica con la versione aggiornata dello script.")}</section>`;
-  return `<p class="cl-note">Studio dei soli pronostici concluse registrati prima della partita (calcio). Osservativo: <b>nulla viene applicato da solo</b>. Il confronto è sempre con una stima costante: abilità vicina a zero = la probabilità non distingue le partite meglio di una frequenza fissa.</p>${multigolHtml(s.multigol)}${combosHtml(s.combos, s.comboSkipped, s.comboError)}${postmortemHtml(s.postmortem, s.absenceEffect, s.postmortemError)}`;
+  return `<p class="cl-note">Studio dei soli pronostici concluse registrati prima della partita (calcio). Osservativo: <b>nulla viene applicato da solo</b>. Il confronto è sempre con una stima costante: abilità vicina a zero = la probabilità non distingue le partite meglio di una frequenza fissa.</p>${multigolHtml(s.multigol)}${combosHtml(s.combos, s.comboSkipped, s.comboError)}${enginesHtml(s.engines, s.enginesError)}${postmortemHtml(s.postmortem, s.absenceEffect, s.postmortemError)}`;
 }
 
 export function overviewHtml(r) {
