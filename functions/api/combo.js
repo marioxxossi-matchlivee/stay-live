@@ -21,6 +21,14 @@ export const COMBO_ANCHORS = ["home", "away", "dc1x", "dcx2", "dc12"];
 export const COMBO_SECOND = ["over15", "under35", "over25", "under25", "btts", "nobtts", "mg13", "mg14", "mg24", "mg25"];
 
 const SHORT = { home: "1", away: "2", dc1x: "1X", dcx2: "X2", dc12: "12", over15: "Over 1,5", under35: "Under 3,5", over25: "Over 2,5", under25: "Under 2,5", btts: "Gol", nobtts: "No Gol", mg13: "Multigol 1-3", mg14: "Multigol 1-4", mg24: "Multigol 2-4", mg25: "Multigol 2-5" };
+/**
+ * Regola delle combo. v1 = fino al 04/12/2026 (P(B|A) del solo Poisson). v2 = dal 05/12/2026: P(B|A) corretta e descrizioni chiare. Si registra con ogni combo, così le due regole non si mescolano nelle statistiche.
+ * Perché la correzione: su 197 combo concluse il pronostico (doppia chance, 77% dichiarato, 78% uscito) era calibrato, ma il secondo mercato usciva molto meno del dichiarato
+ * (P(B|A) dichiarata 69,7%, uscita 60,1%: Over 1,5 −12 punti, Multigol 1-3 −11, Multigol 2-4 −7, Gol −6; il Multigol 1-4 era invece centrato). Fattori = uscita / dichiarata per mercato,
+ * con Over 2,5 (solo 9 casi) tenuto prudente. PROVVISORI: la diagnostica a parte li ricontrolla sulle combo v2 e va rivisto quando i casi sono di più.
+ */
+export const COMBO_RULE = "v2";
+export const COND_FACTOR = { over15: 0.86, over25: 0.8, btts: 0.9, mg13: 0.85, mg24: 0.88, mg14: 1, mg25: 1, under35: 1, under25: 1, nobtts: 1 };
 export const comboKey = (a, b) => `c:${a}+${b}`;
 export const isComboKey = (key) => typeof key === "string" && key.startsWith("c:");
 export function parseCombo(key) {
@@ -28,7 +36,18 @@ export function parseCombo(key) {
   const [a, b] = key.slice(2).split("+");
   return EVENTS[a] && EVENTS[b] ? { a, b } : null;
 }
-export const comboLabel = (key) => { const c = parseCombo(key); return c ? `${SHORT[c.a]} + ${SHORT[c.b]}` : String(key); };
+// «No Gol» = almeno UNA squadra non segna (non «nessuna»). Con il pronostico 1, 2 o 12 vuol dire che l'altra squadra resta a secco: lo scriviamo nell'etichetta.
+const SECCO = { home: "ospiti a secco", away: "casa a secco", dc12: "una a secco" };
+export const comboLabel = (key) => { const c = parseCombo(key); if (!c) return String(key); return c.b === "nobtts" && SECCO[c.a] ? `${SHORT[c.a]} + No Gol (${SECCO[c.a]})` : `${SHORT[c.a]} + ${SHORT[c.b]}`; };
+const SAY = { home: "vince la casa", away: "vince la trasferta", dc1x: "la casa non perde", dcx2: "la trasferta non perde", dc12: "non finisce in pareggio", over15: "almeno 2 gol in totale", under35: "al massimo 3 gol in totale", over25: "almeno 3 gol in totale", under25: "al massimo 2 gol in totale", btts: "segnano entrambe le squadre", nobtts: "almeno una squadra non segna", mg13: "da 1 a 3 gol in totale", mg14: "da 1 a 4 gol in totale", mg24: "da 2 a 4 gol in totale", mg25: "da 2 a 5 gol in totale" };
+/** La combo in parole, senza ambiguità («12 + No Gol» = vince una squadra e l'altra non segna). */
+export function comboExplain(key) {
+  const c = parseCombo(key); if (!c) return "";
+  if (c.b === "nobtts" && c.a === "dc12") return "Vince una delle due squadre e l'altra non segna (vittoria a zero). Il pareggio, anche 0-0, non vale.";
+  if (c.b === "nobtts" && c.a === "home") return "Vince la casa e la trasferta non segna.";
+  if (c.b === "nobtts" && c.a === "away") return "Vince la trasferta e la casa non segna.";
+  const s = `${SAY[c.a]} e ${SAY[c.b]}.`; return s[0].toUpperCase() + s.slice(1);
+}
 export const secondLabel = (b) => SHORT[b] ?? b;
 /** Esito di una combo a partita finita (hs, as = gol): vera solo se lo sono entrambi i mercati. null se la chiave non è una combo. */
 export function comboWon(key, hs, as) {
@@ -50,8 +69,9 @@ export function comboOptions({ anchor, p, lh, la }) {
   }
   if (!(pA > 0)) return [];
   return COMBO_SECOND.map((b) => {
-    const cond = joint[b] / pA, pc = Math.min(p, p * cond);
-    return { key: comboKey(anchor, b), a: anchor, b, label: `${SHORT[anchor]} + ${SHORT[b]}`, cond, p: pc, odds: estimateOdds(pc) };
+    const condRaw = joint[b] / pA, cond = Math.min(1, condRaw * (COND_FACTOR[b] ?? 1)), pc = Math.min(p, p * cond);
+    const key = comboKey(anchor, b);
+    return { key, a: anchor, b, label: comboLabel(key), explain: comboExplain(key), condRaw, cond, p: pc, odds: estimateOdds(pc) };
   }).sort((x, y) => y.p - x.p);
 }
 

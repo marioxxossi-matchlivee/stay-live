@@ -174,12 +174,13 @@ export function studyCombos(recs) {
   const seconds = [...new Set(recs.map((r) => r.second))].sort().map((b) => add(`+ ${COMBO_NAME[b]}`, `second:${b}`, recs.filter((r) => r.second === b)));
   const families = [...new Set(recs.map((r) => comboFamily(r.second)))].sort().map((f) => add(f, `family:${f}`, recs.filter((r) => comboFamily(r.second) === f)));
   const CB = [[0.55, 0.7], [0.7, 0.85], [0.85, 0.931]], condBins = CB.map(([lo, hi]) => add(`P(B|A) ${Math.round(lo * 100)}–${Math.round(Math.min(hi, 0.93) * 100)}%`, `cond:${lo}`, recs.filter((r) => r.cond != null && r.cond >= lo && r.cond < hi)));
+  const rules = ["v1", "v2"].filter((v) => recs.some((r) => (r.rule ?? "v1") === v)).map((v) => add(v === "v1" ? "Regola v1 (fino al 04/12/2026)" : "Regola v2 (P(B|A) corretta, dal 05/12/2026)", `rule:${v}`, recs.filter((r) => (r.rule ?? "v1") === v)));
   const known = recs.filter((r) => r.anchorWon != null), aw = known.filter((r) => r.anchorWon === 1);
   const decomposition = known.length ? { n: known.length, anchor: { ...studyRow(known.map((r) => ({ p: r.pAnchor, y: r.anchorWon }))), label: "Il pronostico da solo" }, secondGivenAnchor: { ...studyRow(aw.filter((r) => r.cond != null).map((r) => ({ p: r.cond, y: r.secondWon }))), label: "Secondo mercato, quando il pronostico è uscito" }, combo: { ...studyRow(known.map((r) => ({ p: r.p, y: r.y }))), label: "La combo" } } : null;
   if (decomposition) rows.push(decomposition.anchor, decomposition.secondGivenAnchor);
   judgeRows(rows);
   const cost = decomposition ? { declared: r4(decomposition.anchor.meanP - decomposition.combo.meanP), realized: r4(decomposition.anchor.rate - decomposition.combo.rate) } : null;
-  return { available: true, n: recs.length, games: new Set(recs.map((r) => r.group)).size, period: period(recs), total, kinds, anchors, seconds, families, condBins, decomposition, costOfSecondLeg: cost, limits: [...STUDY_LIMITS, "Sicura e ricca della stessa partita possono coincidere in parte: le righe non sono del tutto indipendenti."] };
+  return { available: true, n: recs.length, games: new Set(recs.map((r) => r.group)).size, period: period(recs), total, kinds, anchors, seconds, families, condBins, rules, decomposition, costOfSecondLeg: cost, limits: [...STUDY_LIMITS, "Sicura e ricca della stessa partita possono coincidere in parte: le righe non sono del tutto indipendenti."] };
 }
 
 /* ───────────── STUDIO POST-PARTITA (puro, osservativo) ─────────────
@@ -285,4 +286,27 @@ export function studyAbsenceEffect(rows, { kPrior = 0.04, minRows = 200 } = {}) 
     return { n: d.length, enough: true, slope: r4(b), se: se == null ? null : r4(se), impliedK: r4(kMean - b), ci: se == null ? null : [r4(kMean - b - 1.96 * se), r4(kMean - b + 1.96 * se)] };
   };
   return { sides: sides.length, attack: fit((s) => s.att), defense: fit((s) => s.opp), note: "impliedK = coefficiente per unità di importanza che i dati suggeriscono (prior 0,04). Con meno di 200 squadre-partita con assenti non si stima." };
+}
+
+/** Confronto in tempo reale tra i due motori (righe di `engine_game_compare`: c_* classico, w_* assenti pesati). Stessa logica dell'endpoint dell'app, tenuta qui per non legare la diagnostica ai componenti operativi. */
+export function studyEngines(rows) {
+  const K = ["home", "draw", "away"], acc = () => ({ n: 0, ll: 0, br: 0, hit: 0 }), E = { count: acc(), weighted: acc() }, D = { count: acc(), weighted: acc() }, diffs = [];
+  const val = (x) => (x == null || x === "" ? NaN : Number(x)), norm = (a, b, c) => { const s = a + b + c; return s > 0 ? [a / s, b / s, c / s] : null; };
+  let n = 0, from = null, to = null;
+  for (const r of rows ?? []) {
+    const o = K.indexOf(r.outcome), pc = norm(val(r.c_home), val(r.c_draw), val(r.c_away)), pw = norm(val(r.w_home), val(r.w_draw), val(r.w_away));
+    if (o < 0 || !pc || !pw || pc.some(Number.isNaN) || pw.some(Number.isNaN)) continue;
+    n += 1; const t = String(r.kickoff_at ?? ""); if (t && (!from || t < from)) from = t; if (t && (!to || t > to)) to = t;
+    const differ = Math.max(...pc.map((x, i) => Math.abs(x - pw[i]))) >= 0.005, llc = -Math.log(Math.max(1e-6, pc[o])), llw = -Math.log(Math.max(1e-6, pw[o]));
+    for (const [name, p, ll] of [["count", pc, llc], ["weighted", pw, llw]]) {
+      const hit = p.indexOf(Math.max(...p)) === o ? 1 : 0, br = p.reduce((t2, x, i) => t2 + (x - (i === o ? 1 : 0)) ** 2, 0);
+      for (const a of differ ? [E[name], D[name]] : [E[name]]) { a.n += 1; a.ll += ll; a.br += br; a.hit += hit; }
+    }
+    if (differ) diffs.push(llw - llc);
+  }
+  if (!n) return { available: false, n: 0, reason: "Nessuna partita conclusa registrata da entrambi i motori: il confronto si riempie con gli aggiornamenti completi." };
+  const fin = (a) => (a.n ? { n: a.n, logLoss: r4(a.ll / a.n), brier: r4(a.br / a.n), hitRate: r4(a.hit / a.n) } : null);
+  const md = diffs.length ? mean(diffs) : null, sd = diffs.length > 1 ? Math.sqrt(diffs.reduce((t, x) => t + (x - md) ** 2, 0) / (diffs.length - 1)) : null, se = sd != null ? sd / Math.sqrt(diffs.length) : null, z = se ? md / se : null;
+  return { available: true, n, diffGames: diffs.length, period: { from, to }, all: { count: fin(E.count), weighted: fin(E.weighted) }, onDiff: { count: fin(D.count), weighted: fin(D.weighted), meanDiff: md == null ? null : r4(md), se: se == null ? null : r4(se), z: z == null ? null : Math.round(z * 100) / 100 }, verdict: diffs.length < 30 ? "few" : Math.abs(z ?? 0) < 1.96 ? "undetermined" : md < 0 ? "weighted" : "count", minDiff: 30,
+    limits: ["Solo le partite in cui i due motori danno probabilità diverse dicono quale sia meglio: nelle altre sono identici.", "Il confronto riguarda 1X2 e doppia chance sulle partite con quote reali di mercato.", "Una differenza non significativa non prova che i motori siano uguali, solo che non c'è ancora abbastanza evidenza."] };
 }

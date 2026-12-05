@@ -4,7 +4,7 @@
  */
 import { LEARNING } from "./_learning-core.js";
 import { tennisRecords, footballRecords, comboRecords, sourceUsage } from "./_learning-adapters.js";
-import { diagnose, studyMultigol, studyCombos, studyPostmortem, studyAbsenceEffect } from "./_learning-diagnostics.js";
+import { diagnose, studyMultigol, studyCombos, studyPostmortem, studyAbsenceEffect, studyEngines } from "./_learning-diagnostics.js";
 import { runLab, mergeLog } from "./_learning-lab.js";
 
 export const REPORT_SCHEMA = "learning-report-v1";
@@ -26,7 +26,8 @@ export function buildReport(inputs, { now = Date.now(), reps = LEARNING.reps, la
     const inWin = (r) => (since == null ? true : r.t >= since), all = footballRecords(inputs.football.rows, { includeReconstructed, includeMirrors: true }), cmb = comboRecords(inputs.football.combos ?? []), byId = new Map((inputs.football.matches ?? []).map((m) => [m.game_id, m]));
     sports.football.study = { multigol: studyMultigol(all.records.filter(inWin)), combos: studyCombos(cmb.records.filter(inWin)), comboSkipped: cmb.skipped, comboError: inputs.football.comboError ?? null,
       postmortem: studyPostmortem({ records: all.records.filter(inWin), matches: inputs.football.matches ?? [], registry: inputs.football.registry ?? [], stats: inputs.football.stats ?? [] }),
-      absenceEffect: studyAbsenceEffect((inputs.football.registry ?? []).map((r) => { const m = byId.get(r.game_id); return m ? { ...r, home_score: m.home_score, away_score: m.away_score } : null; }).filter(Boolean)), postmortemError: inputs.football.postmortemError ?? null };
+      absenceEffect: studyAbsenceEffect((inputs.football.registry ?? []).map((r) => { const m = byId.get(r.game_id); return m ? { ...r, home_score: m.home_score, away_score: m.away_score } : null; }).filter(Boolean)), postmortemError: inputs.football.postmortemError ?? null,
+      engines: studyEngines((inputs.football.engines ?? []).filter((r) => inWin({ t: Date.parse(r.kickoff_at) }))), enginesError: inputs.football.enginesError ?? null };
   }
   const newExperiments = Object.values(sports).flatMap((s) => s.lab.experiments), experimentLog = mergeLog(previousLog, newExperiments);
   const anomalies = Object.values(sports).flatMap((s) => s.diagnosis.anomalies ?? []), byVerdict = {};

@@ -84,7 +84,7 @@ export function comboRecords(rows) {
     if (p == null || pa == null) { skipped.badProbability++; continue; }
     if (!Number.isFinite(t)) { skipped.badDate++; continue; }
     const hs = num(r.home_score), as = num(r.away_score), scored = hs != null && as != null;
-    out.push({ id: `${r.game_id}|${r.sel_key}|${r.kind}`, sport: "football", t, p, y: r.won ? 1 : 0, group: String(r.game_id), version: r.model_ver ?? null, kind: r.kind ?? "n.d.", league: r.league ?? "n.d.", anchor: parts.a, second: parts.b, pAnchor: pa, cond: prob(r.cond),
+    out.push({ id: `${r.game_id}|${r.sel_key}|${r.kind}`, sport: "football", rule: r.rule ?? "v1", t, p, y: r.won ? 1 : 0, group: String(r.game_id), version: r.model_ver ?? null, kind: r.kind ?? "n.d.", league: r.league ?? "n.d.", anchor: parts.a, second: parts.b, pAnchor: pa, cond: prob(r.cond),
       anchorWon: scored ? (COMBO_EVENTS[parts.a](hs, as) ? 1 : 0) : null, secondWon: scored ? (COMBO_EVENTS[parts.b](hs, as) ? 1 : 0) : null });
   }
   return { records: out, skipped };

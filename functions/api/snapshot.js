@@ -1,8 +1,8 @@
 import { errorMessage, json, loadFinals, missingConfig, supabaseGet } from "./_lib.js";
-import { VISIBLE_KEYS, analyzeMatch, buildContext } from "./model.js";
+import { MODEL, VISIBLE_KEYS, analyzeMatch, buildContext } from "./model.js";
 import { loadBrainInputs } from "./_brain.js";
-import { applyEngine } from "./_engine.js";
-import { comboRows, legRows, modelVersion, predictionRow, recordCombos, recordLegs, recordPredictions } from "./_predictions.js";
+import { applyEngine, otherEngine, withEngine } from "./_engine.js";
+import { comboRows, engineRows, legRows, modelVersion, predictionRow, recordCombos, recordEngine, recordLegs, recordPredictions } from "./_predictions.js";
 
 /**
  * GET|POST /api/snapshot?hours=36&live=0   (header x-sync-secret = SYNC_SECRET)
@@ -36,9 +36,16 @@ export async function onRequest({ request, env }) {
     const rows = analyses.map(([m, a]) => predictionRow(m, a, { now, ver })).filter(Boolean);
     const legs = analyses.flatMap(([m, a]) => legRows(m, a, { now, ver, multigol: true }));
     const combos = analyses.flatMap(([m, a]) => comboRows(m, a, { now, ver }));
+    // Confronto in tempo reale: si calcola anche l'ALTRO motore sulle stesse partite e si registrano entrambi (tabella engine_legs). Non tocca i pronostici mostrati e non fa mai fallire il giro.
+    let engineLegs = 0;
+    try {
+      const active = MODEL.absenceMode ?? "count", alt = otherEngine(active), verAlt = withEngine(alt, () => modelVersion());
+      const altRows = complete.flatMap((m) => engineRows(m, withEngine(alt, () => analyzeMatch(m, ctx, { only: VISIBLE_KEYS, ...(br.byGame.get(m.game_id) ?? {}) })), alt, { now, ver: verAlt }));
+      engineLegs = await recordEngine(env, [...analyses.flatMap(([m, a]) => engineRows(m, a, active, { now, ver })), ...altRows]);
+    } catch (e) { console.error("Stay Live confronto motori:", errorMessage(e)); }
     const [stored, storedLegs] = await Promise.all([recordPredictions(env, rows), recordLegs(env, legs), recordCombos(env, combos)]);
     const by = (f) => rows.reduce((o, r) => ({ ...o, [f(r)]: (o[f(r)] ?? 0) + 1 }), {});
-    return json({ ok: true, matches: matches.length, stored, legs: storedLegs, bets: rows.filter((r) => r.verdict === "BET").length, basis: by((r) => r.basis ?? "?"), version: ver });
+    return json({ ok: true, matches: matches.length, stored, legs: storedLegs, engineLegs, bets: rows.filter((r) => r.verdict === "BET").length, basis: by((r) => r.basis ?? "?"), version: ver });
   } catch (error) {
     console.error("Stay Live snapshot:", errorMessage(error));
     return json({ error: errorMessage(error) }, 502);

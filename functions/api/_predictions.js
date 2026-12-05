@@ -1,6 +1,6 @@
 import { MARKET_SCOPE, MODEL, multigolOf } from "./model.js";
 import { ABS } from "./_absences.js";
-import { bestCombos, comboOptions } from "./combo.js";
+import { COMBO_RULE, bestCombos, comboOptions } from "./combo.js";
 import { NM_PARAMS } from "./_newmodel-params.js";
 import { errorMessage, supabaseUpsert } from "./_lib.js";
 
@@ -70,8 +70,26 @@ export function comboRows(match, analysis, { now = Date.now(), ver = modelVersio
   const cb = bestCombos(comboOptions({ anchor: pick.key, p: pick.p, lh, la }));
   return [["sicura", cb.safe], ["ricca", cb.rich]].filter(([, o]) => o).map(([kind, o]) => ({
     game_id: match.game_id, sel_key: o.key, kind, league: match.league, kickoff_at: new Date(kickoff).toISOString(),
-    p: o.p, p_anchor: pick.p, cond: o.cond, lh, la, odds_est: o.odds, model_ver: ver, computed_at: new Date(now).toISOString(),
+    p: o.p, p_anchor: pick.p, cond: o.cond, lh, la, odds_est: o.odds, model_ver: ver, rule: COMBO_RULE, computed_at: new Date(now).toISOString(),
   }));
+}
+
+/**
+ * Righe del confronto tra motori (tabella `engine_legs`): le sei probabilità 1X2 / doppia chance di UN motore sulla partita, più i gol totali attesi.
+ * Si registrano entrambi i motori insieme, prima del calcio d'inizio, così si confrontano sulle stesse partite senza dover cambiare quello attivo.
+ */
+export const ENGINE_KEYS = ["home", "draw", "away", "dc1x", "dcx2", "dc12"];
+export function engineRows(match, analysis, engine, { now = Date.now(), ver = modelVersion() } = {}) {
+  const kickoff = Date.parse(match?.kickoff_at);
+  if (!analysis?.selections || !Number.isFinite(kickoff) || kickoff <= now || (match.status && match.status !== "scheduled")) return [];
+  const lam = analysis.lambda?.total ?? null;
+  return analysis.selections.filter((s) => ENGINE_KEYS.includes(s.key) && Number.isFinite(s.p)).map((s) => ({
+    game_id: match.game_id, engine, sel_key: s.key, league: match.league, kickoff_at: new Date(kickoff).toISOString(), p: s.p, lam, model_ver: ver, computed_at: new Date(now).toISOString(),
+  }));
+}
+export async function recordEngine(env, rows) {
+  if (!rows?.length) return 0;
+  try { await supabaseUpsert(env, "engine_legs", rows, "game_id,engine,sel_key"); return rows.length; } catch (e) { console.error("Stay Live engine legs:", errorMessage(e)); return 0; }
 }
 
 /** Registra le righe (upsert per partita). Dopo il calcio d'inizio il database ignora ogni modifica (trigger): la previsione resta quella fatta prima. Non fa mai fallire la richiesta. */
