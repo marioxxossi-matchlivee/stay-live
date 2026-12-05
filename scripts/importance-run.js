@@ -15,6 +15,7 @@ async function main() {
     const body = await r.json().catch(() => ({}));
     if (r.status !== 200) { console.log(`Giro ${i}: ${body.error ?? r.status}`); await sleep(15000); continue; }
     total += body.rows ?? 0;
+    if (!body.rows && /budget/i.test(body.reason ?? "")) { console.log(`Giro ${i}: rimandato dal Budget Manager crediti (${body.reason}). Inutile insistere: rilancia più tardi.`); break; }
     console.log(`Giro ${i}: squadre con assenti ${body.teams}, scaricate ${body.fetched}, righe ${body.rows}, ancora da fare ${body.remaining}${body.retry?.pending ? `, in sospeso ${body.retry.pending}` : ""}`);
     if (!body.remaining && !body.retry?.pending) break;
     await sleep(Math.max(15000, body.retry?.afterMs ?? 0));      // pausa tra un gruppo e l'altro: il provider limita le richieste al minuto
