@@ -18,8 +18,8 @@ test("stati: chiusa, in caricamento, errore, nessun report generato (nessun nume
   assert.equal(JSON.parse(read("public/learning/report.json")).schema, "learning-report-v1"); assert.match(stub, /Nessun report generato/); assert.match(stub, /scripts\/learning-run\.js/); assert.ok(!/data-cl-tab/.test(stub)); assert.ok(!/\d+,\d{3}/.test(stub.replace(/<[^>]+>/g, "")), "nessun numero statistico");
 });
 
-test("sei schede come richiesto e tutte renderizzabili", () => {
-  assert.deepEqual(TABS.map(([, l]) => l), ["Panoramica", "Tennis", "Calcio", "Errori", "Laboratorio", "Registro"]);
+test("schede nell'ordine previsto e tutte renderizzabili", () => {
+  assert.deepEqual(TABS.map(([, l]) => l), ["Cosa migliorare", "Multigol e combo", "Panoramica", "Tennis", "Calcio", "Errori", "Laboratorio", "Registro"]);
   for (const [k] of TABS) { const h = learningHtml(ui({ tab: k })); assert.ok(h.length > 500, k); assert.match(h, new RegExp(`data-cl-tab="${k}" aria-pressed="true"`)); }
 });
 

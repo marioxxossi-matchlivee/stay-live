@@ -18,7 +18,8 @@ test("tennis: filtri come tendina animata e pulsante piccolo; seleziona-giocate 
   assert.match(css, /\.tn-facc\s*\{[^}]*grid-template-rows:0fr/); assert.match(css, /\.tn-facc\.open\s*\{[^}]*grid-template-rows:1fr/);
 });
 test("selettori a segmenti: numero di voci nel markup e indicatore che scorre", () => {
-  assert.match(read("index.html"), /id="mode-seg"[^>]*--segn:2/);
+  assert.match(read("src/main.js"), /id="pl-seg"[^>]*--segn:3/);                    // il selettore sport «mode-seg» non esiste più: resta quello dei filtri giocate
+  assert.match(read("src/tennis/app.js"), /id="tn-seg"[^>]*--segn:2/);
   assert.match(read("src/tennis/playsview.js"), /id="tn-pl-seg"[^>]*--segn:3/);
   assert.match(read("src/main.js"), /--segn:3;--i:\$\{PL_FILTERS/);
   const css = read("src/design/matchcard.css");
