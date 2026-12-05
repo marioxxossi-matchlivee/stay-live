@@ -44,8 +44,11 @@ export async function loadFromSupabase(env, sports, now, f = fetch) {
   if (sports.includes("football")) {
     inputs.football = { rows: await getAll(env, "prediction_leg_results", { select: "game_id,league,kickoff_at,sel_key,p,p_model,p_api,p_market,odds,n_books,verdict,basis,model_ver,won", won: "not.is.null", order: "kickoff_at.asc,game_id.asc,sel_key.asc" }, { f }) };
     // Combo (vista combo_leg_results, creata dalla migrazione del 03/12/2026): se la vista non c'è ancora, lo studio delle combo resta vuoto e il resto del report non cambia.
-    try { inputs.football.combos = await getAll(env, "combo_leg_results", { select: "game_id,sel_key,kind,league,kickoff_at,p,p_anchor,cond,model_ver,home_score,away_score,won", won: "not.is.null", order: "kickoff_at.asc,game_id.asc,sel_key.asc" }, { f }); }
+    try { inputs.football.combos = await getAll(env, "combo_leg_results", { select: "game_id,sel_key,kind,league,kickoff_at,p,p_anchor,cond,model_ver,home_score,away_score,won,rule", won: "not.is.null", order: "kickoff_at.asc,game_id.asc,sel_key.asc" }, { f }); }
     catch (e) { inputs.football.combos = []; inputs.football.comboError = String(e.message).slice(0, 160); }
+    // Confronto in tempo reale tra i due motori (vista engine_game_compare, partite concluse registrate da entrambi).
+    try { inputs.football.engines = await getAll(env, "engine_game_compare", { select: "*", order: "kickoff_at.asc,game_id.asc" }, { f }); }
+    catch (e) { inputs.football.engines = []; inputs.football.enginesError = String(e.message).slice(0, 160); }
     // Studio post-partita: partite concluse, registro dei gol attesi/assenti e statistiche di fine partita già in cache (nessuna richiesta al provider). Se manca qualcosa lo studio resta parziale.
     try {
       const since = new Date(Date.now() - 60 * 86400e3).toISOString();
