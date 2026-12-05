@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { onRequest } from "../functions/api/importance.js";
+import { createBudget, memoryStore } from "../functions/api/_budget.js";
 
 const env = { SUPABASE_URL: "https://sb.test", SUPABASE_SERVICE_ROLE_KEY: "k", API_FOOTBALL_KEY: "key", SYNC_SECRET: "s" };
 const json = (b, s = 200, h = {}) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json", ...h } });
@@ -65,4 +66,18 @@ test("importance: se la seconda pagina della rosa fallisce non si salva una rosa
   const body = await (await call("?limit=3")).json();
   assert.equal(body.rows, 0, "nessuna riga salvata"); assert.equal(body.fetched, 0); assert.ok(body.retry.pending >= 1);
   assert.equal(log.upserts.filter(([p]) => p.endsWith("/player_importance")).length, 0);
+});
+
+test("importance: usa la priorità «week» del Budget Manager e, se i crediti sono oltre il ritmo, lo dice invece di restare in silenzio", async () => {
+  const at = Date.UTC(2026, 11, 5, 7, 15);
+  const mk = (official) => createBudget({ store: memoryStore({ official }), now: () => at });
+  // 2.614 crediti usati alle 07:15 UTC: «background» sarebbe già bloccata (tetto 2.401), «week» no (tetto 4.146)
+  let log = setup();
+  const ok = await (await onRequest({ request: new Request("https://s.test/api/importance?limit=3", { headers: { "x-sync-secret": "s" } }), env: { ...env, __budget: mk(2614) } })).json();
+  assert.equal(ok.fetched, 1, JSON.stringify(ok)); assert.equal(ok.rows, 2);
+  // 4.300 crediti usati: oltre anche il ritmo di «week»: nessuna chiamata, motivo dichiarato
+  log = setup();
+  const no = await (await onRequest({ request: new Request("https://s.test/api/importance?limit=3", { headers: { "x-sync-secret": "s" } }), env: { ...env, __budget: mk(4300) } })).json();
+  assert.equal(no.fetched, 0); assert.equal(no.rows, 0); assert.equal(log.af.length, 0, "nessuna richiesta al provider");
+  assert.match(no.reason ?? "", /budget/i); assert.ok(no.retry.pending >= 1);
 });
