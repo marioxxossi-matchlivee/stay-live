@@ -109,7 +109,7 @@ export async function loadBrainInputs(env, matches, now = Date.now(), { live = t
 }
 
 /** Modalità «assenti pesati»: dà a ogni assente la sua importanza (tabella player_importance; se manca, valore medio e ruolo ignoto). Mai una richiesta al provider. */
-async function attachAbsenceWeights(env, byGame, maps) {
+export async function attachAbsenceWeights(env, byGame, maps) {
   const teams = new Set();
   for (const [id, v] of byGame) for (const side of ["home", "away"]) if (v.inj?.list?.[side]?.length) { const t = maps.get(id)?.[`${side}_team_id`]; if (t) teams.add(t); }
   const imp = new Map();
