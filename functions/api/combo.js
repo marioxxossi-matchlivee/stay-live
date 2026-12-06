@@ -22,13 +22,14 @@ export const COMBO_SECOND = ["over15", "under35", "over25", "under25", "btts", "
 
 const SHORT = { home: "1", away: "2", dc1x: "1X", dcx2: "X2", dc12: "12", over15: "Over 1,5", under35: "Under 3,5", over25: "Over 2,5", under25: "Under 2,5", btts: "Gol", nobtts: "No Gol", mg13: "Multigol 1-3", mg14: "Multigol 1-4", mg24: "Multigol 2-4", mg25: "Multigol 2-5" };
 /**
- * Regola delle combo. v1 = fino al 04/12/2026 (P(B|A) del solo Poisson). v2 = dal 05/12/2026: P(B|A) corretta e descrizioni chiare. Si registra con ogni combo, così le due regole non si mescolano nelle statistiche.
- * Perché la correzione: su 197 combo concluse il pronostico (doppia chance, 77% dichiarato, 78% uscito) era calibrato, ma il secondo mercato usciva molto meno del dichiarato
- * (P(B|A) dichiarata 69,7%, uscita 60,1%: Over 1,5 −12 punti, Multigol 1-3 −11, Multigol 2-4 −7, Gol −6; il Multigol 1-4 era invece centrato). Fattori = uscita / dichiarata per mercato,
- * con Over 2,5 (solo 9 casi) tenuto prudente. PROVVISORI: la diagnostica a parte li ricontrolla sulle combo v2 e va rivisto quando i casi sono di più.
+ * Regola delle combo. v1 = fino al 04/12/2026 (P(B|A) del solo Poisson). v2 = 05/12/2026: correzione su tutti i mercati (fattori stimati su sole 197 combo: troppo aggressivi). v3 = dal 06/12/2026:
+ * correzione solo dove i dati la sostengono. Si registra con ogni combo, così le regole non si mescolano nelle statistiche.
+ * Su 742 combo v1 concluse il pronostico (doppia chance) era calibrato; il secondo mercato usciva meno del dichiarato SOLO per Over 1,5 (P(B|A) dichiarata 82,1%, uscita 74,5%, rapporto 0,91, IC 0,83–0,99,
+ * 161 casi) e, con meno certezza, Over 2,5 (0,91, 38 casi). Multigol 1-3, 1-4, 2-4, Gol e Under 3,5 risultavano centrati (rapporti 0,94–1,05): niente correzione. La stima su 197 combo (Multigol −7/−11 punti)
+ * era rumore. PROVVISORI: la diagnostica a parte li ricontrolla sulle combo v3 e vanno rivisti con più casi.
  */
-export const COMBO_RULE = "v2";
-export const COND_FACTOR = { over15: 0.86, over25: 0.8, btts: 0.9, mg13: 0.85, mg24: 0.88, mg14: 1, mg25: 1, under35: 1, under25: 1, nobtts: 1 };
+export const COMBO_RULE = "v3";
+export const COND_FACTOR = { over15: 0.91, over25: 0.92, btts: 1, mg13: 1, mg24: 1, mg14: 1, mg25: 1, under35: 1, under25: 1, nobtts: 1 };
 export const comboKey = (a, b) => `c:${a}+${b}`;
 export const isComboKey = (key) => typeof key === "string" && key.startsWith("c:");
 export function parseCombo(key) {

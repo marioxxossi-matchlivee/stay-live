@@ -7,6 +7,8 @@
 import { LEARNING, summarize, period, blockMean, blockDiffIndependent, holm, calibrationFit, calibrationBins, ece, psi, lossLog, lossBrier, mean, r4, hash128, weekOf, wilson } from "./_learning-core.js";
 
 const DIMS = { tennis: ["surface", "tour"], football: ["market", "league", "basis", "version"] };
+/** Mercati e basi dati hanno entropia diversa (un 50/50 ha log loss ≈ 0,69 qualunque sia il modello): confrontarli col «resto» dà falsi allarmi («btts», «mg36», «home»…). Restano in tabella, non nel test del divario. */
+const NO_GAP_TEST = new Set(["market", "basis"]);
 const FLAG_LABEL = { h2h: "scontri diretti", ranking: "ranking", serveStats: "statistiche di servizio e risposta", history: "storico partite", format: "formato dell'incontro", form: "forma recente", noApi: "probabilità dell'API", noMarket: "quote di mercato" };
 const dimOf = (r, d) => (d === "version" ? r.version ?? "n.d." : r.segs[d] ?? "n.d.");
 const LIMIT_COMMON = ["Le previsioni della stessa partita, torneo o campionato non sono indipendenti: gli intervalli usano blocchi (torneo/campionato e settimana), ma restano stime.", "Un'associazione statistica non dimostra una causa.", "Analisi sui soli dati registrati dall'app: nessun dato esterno."];
@@ -53,7 +55,7 @@ export function diagnose(records, { sport, reps = LEARNING.reps, dims = DIMS[spo
     for (const v of values.sort()) {
       const inS = recs.filter((r) => dimOf(r, d) === v), out = recs.filter((r) => dimOf(r, d) !== v), s = summarize(inS, { reps: Math.min(reps, 300) });
       const row = { dim: d, value: v, n: s.n, blocks: s.blocks, logLoss: s.logLoss.est, brier: s.brier.est, accuracy: s.accuracy.est, ece: s.ece, bias: s.bias, diff: null };
-      if (inS.length >= LEARNING.minSegment && out.length >= LEARNING.minSegment) { const diff = blockDiffIndependent(vals(inS, (r) => lossLog(r.p, r.y)), vals(out, (r) => lossLog(r.p, r.y)), opt); row.diff = diff; row.outN = out.length; tests.push({ row, diff, inS }); }
+      if (!NO_GAP_TEST.has(d) && inS.length >= LEARNING.minSegment && out.length >= LEARNING.minSegment) { const diff = blockDiffIndependent(vals(inS, (r) => lossLog(r.p, r.y)), vals(out, (r) => lossLog(r.p, r.y)), opt); row.diff = diff; row.outN = out.length; tests.push({ row, diff, inS }); }
       segTable.push(row);
     }
   }
@@ -174,7 +176,8 @@ export function studyCombos(recs) {
   const seconds = [...new Set(recs.map((r) => r.second))].sort().map((b) => add(`+ ${COMBO_NAME[b]}`, `second:${b}`, recs.filter((r) => r.second === b)));
   const families = [...new Set(recs.map((r) => comboFamily(r.second)))].sort().map((f) => add(f, `family:${f}`, recs.filter((r) => comboFamily(r.second) === f)));
   const CB = [[0.55, 0.7], [0.7, 0.85], [0.85, 0.931]], condBins = CB.map(([lo, hi]) => add(`P(B|A) ${Math.round(lo * 100)}–${Math.round(Math.min(hi, 0.93) * 100)}%`, `cond:${lo}`, recs.filter((r) => r.cond != null && r.cond >= lo && r.cond < hi)));
-  const rules = ["v1", "v2"].filter((v) => recs.some((r) => (r.rule ?? "v1") === v)).map((v) => add(v === "v1" ? "Regola v1 (fino al 04/12/2026)" : "Regola v2 (P(B|A) corretta, dal 05/12/2026)", `rule:${v}`, recs.filter((r) => (r.rule ?? "v1") === v)));
+  const RULE_LABEL = { v1: "Regola v1 (fino al 04/12/2026)", v2: "Regola v2 (correzione ampia, 05/12/2026)", v3: "Regola v3 (correzione solo Over, dal 06/12/2026)" };
+  const rules = ["v1", "v2", "v3"].filter((v) => recs.some((r) => (r.rule ?? "v1") === v)).map((v) => add(RULE_LABEL[v], `rule:${v}`, recs.filter((r) => (r.rule ?? "v1") === v)));
   const known = recs.filter((r) => r.anchorWon != null), aw = known.filter((r) => r.anchorWon === 1);
   const decomposition = known.length ? { n: known.length, anchor: { ...studyRow(known.map((r) => ({ p: r.pAnchor, y: r.anchorWon }))), label: "Il pronostico da solo" }, secondGivenAnchor: { ...studyRow(aw.filter((r) => r.cond != null).map((r) => ({ p: r.cond, y: r.secondWon }))), label: "Secondo mercato, quando il pronostico è uscito" }, combo: { ...studyRow(known.map((r) => ({ p: r.p, y: r.y }))), label: "La combo" } } : null;
   if (decomposition) rows.push(decomposition.anchor, decomposition.secondGivenAnchor);
