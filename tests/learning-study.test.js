@@ -203,3 +203,19 @@ test("report: confronto tra i motori presente nello studio, con errore di lettur
   const bad = buildReport({ football: { rows: [], enginesError: "vista mancante" } }, { now: 1, lab: false });
   assert.match(learningHtml({ open: true, tab: "study", report: bad }), /vista mancante/);
 });
+
+test("segment_gap: mercati e basi dati non vengono confrontati tra loro (entropia diversa), i campionati sì", async () => {
+  const { diagnose } = await import("../functions/api/_learning-diagnostics.js");
+  const recs = [];
+  for (let g = 0; g < 3000; g++) {
+    const t = T0 + g * 3 * 36e5, lg = g % 12, hard = lg < 6, base = { t, sport: "football", group: `af-${g}`, version: "v1", prospective: true, flags: {}, sources: {} };
+    // campionati 0-5: mercato 50/50 (log loss ≈ 0,69 qualunque cosa faccia il modello); campionati 6-11: mercato facile (≈ 0,33)
+    recs.push(hard ? { ...base, id: `${g}|a`, p: 0.5, y: g % 2, segs: { market: "btts", league: `L${lg}`, basis: "fascia" } } : { ...base, id: `${g}|b`, p: 0.9, y: g % 10 === 0 ? 0 : 1, segs: { market: "over15", league: `L${lg}`, basis: "api+mercato" } });
+  }
+  const d = diagnose(recs, { sport: "football", reps: 30 });
+  const gaps = d.anomalies.filter((a) => a.type === "segment_gap");
+  assert.ok(!gaps.some((a) => /market|basis/.test(a.evidence?.dimension ?? "")), "nessun allarme per mercato/basi dati");
+  assert.ok(d.segments.filter((s) => s.dim === "market" || s.dim === "basis").every((s) => s.diff === null), "per mercati e basi dati il divario con il resto non viene nemmeno testato");
+  assert.ok(d.segments.filter((s) => s.dim === "league").every((s) => s.diff !== null), "per i campionati il confronto con il resto resta");
+  assert.ok(d.segments.some((s) => s.dim === "market" && s.value === "btts"), "il mercato resta nella tabella");
+});

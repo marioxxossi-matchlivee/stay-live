@@ -28,7 +28,7 @@ test("etichette e spiegazioni: «No Gol» non è più ambiguo", () => {
   }
 });
 
-test("v2: P(B|A) corretta con i fattori, mai oltre 1, combo mai sopra il pronostico; condRaw conserva il valore del solo Poisson", () => {
+test("v3: P(B|A) corretta con i fattori, mai oltre 1, combo mai sopra il pronostico; condRaw conserva il valore del solo Poisson", () => {
   const opts = comboOptions({ anchor: "dc1x", p: 0.8, lh: 1.7, la: 1.1 });
   assert.ok(opts.length === 10);
   for (const o of opts) {
@@ -36,8 +36,10 @@ test("v2: P(B|A) corretta con i fattori, mai oltre 1, combo mai sopra il pronost
     assert.ok(Math.abs(o.cond - Math.min(1, o.condRaw * (COND_FACTOR[o.b] ?? 1))) < 1e-9, o.key);
     assert.ok(o.explain.length > 10 && o.label.length > 3);
   }
-  const o15 = opts.find((o) => o.b === "over15"), mg14 = opts.find((o) => o.b === "mg14");
-  assert.ok(o15.cond < o15.condRaw, "over 1,5 corretto al ribasso"); assert.ok(Math.abs(mg14.cond - mg14.condRaw) < 1e-9, "Multigol 1-4 era centrato: invariato");
+  const by = Object.fromEntries(opts.map((o) => [o.b, o]));
+  assert.ok(by.over15.cond < by.over15.condRaw && by.over25.cond < by.over25.condRaw, "Over corretti al ribasso");
+  for (const b of ["mg13", "mg14", "mg24", "mg25", "btts", "under35", "under25", "nobtts"]) assert.ok(Math.abs(by[b].cond - by[b].condRaw) < 1e-9, `${b}: i dati lo mostrano centrato, nessuna correzione`);
+  assert.deepEqual(Object.entries(COND_FACTOR).filter(([, f]) => f !== 1).map(([b]) => b).sort(), ["over15", "over25"]);
 });
 
 test("v2: la correzione fa uscire combo meno ottimistiche e può togliere dalla vetrina quelle sotto soglia", () => {
@@ -49,10 +51,10 @@ test("v2: la correzione fa uscire combo meno ottimistiche e può togliere dalla 
   assert.equal(bestCombos([]).safe, null);
 });
 
-test("comboRows registra la regola v2 e la probabilità corretta", () => {
+test("comboRows registra la regola v3 e la probabilità corretta", () => {
   const future = new Date(Date.now() + 5 * 3600e3).toISOString();
   const analysis = { pick: { key: "dc1x", p: 0.8 }, lambda: { home: 1.7, away: 1.1 }, confidence: "alta" };
   const rows = comboRows({ game_id: "af-1", league: "seriea", kickoff_at: future, status: "scheduled" }, analysis, { now: Date.now(), ver: "x" });
-  assert.ok(rows.length >= 1); assert.equal(COMBO_RULE, "v2");
-  assert.ok(rows.every((r) => r.rule === "v2" && r.p <= 0.8 && r.cond <= 1));
+  assert.ok(rows.length >= 1); assert.equal(COMBO_RULE, "v3");
+  assert.ok(rows.every((r) => r.rule === "v3" && r.p <= 0.8 && r.cond <= 1));
 });
