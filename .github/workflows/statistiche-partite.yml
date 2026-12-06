@@ -1,0 +1,28 @@
+name: Statistiche partite
+
+# Scarica da API-Football le statistiche di fine partita (xG, tiri, espulsioni) delle partite concluse che hanno un pronostico registrato.
+# Servono allo studio partita per partita (sfortuna o errore di valutazione). 1 richiesta a partita, poi cache per sempre.
+# Ogni esecuzione scarica al massimo 450 partite (opzione `max`): rilancia finché il log dice «da scaricare 0». Solo avvio manuale.
+on:
+  workflow_dispatch:
+    inputs:
+      max:
+        description: "Massimo di partite da scaricare in questa esecuzione"
+        required: false
+        default: "450"
+
+jobs:
+  statistiche:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Scarica le statistiche di fine partita
+        env:
+          SITE_URL: ${{ secrets.SITE_URL }}
+          SYNC_SECRET: ${{ secrets.SYNC_SECRET }}
+          MAX: ${{ github.event.inputs.max }}
+        run: node scripts/matchstats-run.js

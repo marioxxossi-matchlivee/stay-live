@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: "0 6 * * 1"
   workflow_dispatch:
+    inputs:
+      since:
+        description: "Inizio dell'analisi (AAAA-MM-GG). Vuoto = ultimi 14 giorni, per non mescolare versioni vecchie del motore."
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -36,20 +41,31 @@ jobs:
       - name: Verifica sintassi dello script
         run: node --check scripts/learning-run.js
 
+      # Finestra di analisi: la data indicata, oppure gli ultimi 14 giorni.
+      - name: Calcola la finestra di analisi
+        shell: bash
+        env:
+          SINCE_INPUT: ${{ github.event.inputs.since }}
+        run: |
+          S="$SINCE_INPUT"
+          if [ -z "$S" ]; then S=$(date -u -d '14 days ago' +%F); fi
+          echo "SINCE=$S" >> "$GITHUB_ENV"
+          echo "Analisi dal $S"
+
       # Prima esegue la stessa elaborazione senza scrivere il report.
       # Se la lettura o l'elaborazione fallisce, il workflow si ferma qui.
       - name: Prova preliminare in sola lettura (dry-run)
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: node scripts/learning-run.js --dry-run
+        run: node scripts/learning-run.js --since "$SINCE" --dry-run
 
       # Solo se il dry-run è riuscito, genera il report locale.
       - name: Genera report reale
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: node scripts/learning-run.js
+        run: node scripts/learning-run.js --since "$SINCE"
 
       - name: Verifica report generato
         shell: bash
