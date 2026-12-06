@@ -85,7 +85,7 @@ export function combosHtml(c, skipped, error) {
     ${cost ? `<p class="cl-meta">Probabilità che la combo toglie al pronostico: dichiarata ${esc(sgn(-cost.declared))}, nella realtà ${esc(sgn(-cost.realized))}. Se nella realtà si perde più di quanto dichiarato, il secondo mercato costa più di quanto il modello pensi.</p>` : ""}</section>` : ""}
     <section class="cl-card"><h3>Per secondo mercato</h3>${studyList(c.seconds)}</section>
     <section class="cl-card"><h3>Per famiglia e per pronostico di partenza</h3>${studyList(c.families)}${studyList(c.anchors)}</section>
-    ${c.rules?.length ? `<section class="cl-card"><h3>Per regola di calcolo</h3><p class="cl-meta">La regola v2 corregge P(B|A), che nelle combo v1 risultava sovrastimata di circa 10 punti. Se v2 esce ancora meno del dichiarato, i fattori vanno rivisti.</p>${studyList(c.rules)}</section>` : ""}
+    ${c.rules?.length ? `<section class="cl-card"><h3>Per regola di calcolo</h3><p class="cl-meta">La regola v3 corregge P(B|A) solo per Over 1,5 e Over 2,5, gli unici secondi mercati sovrastimati con abbastanza casi. Se v3 esce ancora meno del dichiarato, i fattori vanno rivisti.</p>${studyList(c.rules)}</section>` : ""}
     <section class="cl-card"><h3>Per P(B|A) dichiarata</h3><p class="cl-meta">Il modello abbina il secondo mercato solo con P(B|A) tra 55% e 93%. Se le fasce alte escono meno del dichiarato, la soglia o la formula vanno riviste.</p>${studyList(c.condBins)}</section>
     ${noteLimits(c.limits)}`;
 }
