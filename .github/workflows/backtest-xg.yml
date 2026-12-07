@@ -1,0 +1,36 @@
+name: Backtest motore con xG
+
+# Backtest walk-forward del motore con xG a più pesi (0 = solo gol, come oggi). SOLA LETTURA: nessuna scrittura, nessuna chiamata a API-Football.
+# Usa le statistiche già in database (tabella match_xg: circa il 60% delle partite di agosto-ottobre). Si avvia a mano. Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
+on:
+  workflow_dispatch:
+    inputs:
+      until:
+        description: "Ultimo giorno dei dati (AAAA-MM-GG). Dopo il 19/11 gli xG mancano ancora."
+        required: false
+        default: "2026-11-19"
+
+permissions:
+  contents: read
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Backtest con xG
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          UNTIL: ${{ github.event.inputs.until }}
+        run: node scripts/backtest-xg.js --source supabase --until "${UNTIL:-2026-11-19}" --out backtest-xg > backtest-xg.log && cp backtest-xg/report.md "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backtest-xg
+          path: backtest-xg/
+          if-no-files-found: error
+          retention-days: 30
