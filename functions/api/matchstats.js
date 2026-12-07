@@ -1,4 +1,5 @@
-import { errorMessage, json, missingConfig, supabaseGet } from "./_lib.js";
+import { errorMessage, json, missingConfig, supabaseGet, supabaseUpsert } from "./_lib.js";
+import { matchXgRow } from "./_matchxg.js";
 import { cacheKey, loadSections, ttlFor } from "./_apifootball.js";
 
 const D = 86400e3;
@@ -34,7 +35,9 @@ export async function onRequest({ request, env }) {
     if (batch.length) {
       const reqs = batch.map((c) => ({ section: c.id, endpoint: "fixtures/statistics", params: { fixture: c.fixture }, ttl: ttlFor("fixture", { finished: true }), tier }));
       const r = await loadSections(env, reqs, now, { maxLive: batch.length, source: "matchstats" });
-      for (const c of batch) { const s = r.sections[c.id]; if (s?.data) out.fetched += 1; else if (s?.deferred || !s) { out.retry.pending += 1; out.reason = out.reason ?? s?.error ?? null; } }
+      const xgRows = [];
+      for (const c of batch) { const s = r.sections[c.id]; if (s?.data) { out.fetched += 1; const row = matchXgRow(c.id, s.data, now); if (row) xgRows.push(row); } else if (s?.deferred || !s) { out.retry.pending += 1; out.reason = out.reason ?? s?.error ?? null; } }
+      if (xgRows.length) { try { await supabaseUpsert(env, "match_xg", xgRows, "game_id"); out.xg = xgRows.length; } catch (e) { out.xgError = errorMessage(e).slice(0, 120); } }
       out.retry.afterMs = Math.max(out.retry.afterMs, r.retry?.afterMs ?? 0);
     }
     return json(out, 200, { "cache-control": "no-store" });

@@ -51,6 +51,7 @@ export const MODEL = {
   forecastMinOdds: 1.0,   // nessun vincolo di quota: serve solo una quota reale di mercato (senza, la partita non si pronostica)
   marketMargin: 0.03,     // sulla probabilità del mercato si tolgono 3 punti per la probabilità prudente
   spreadPenalty: 0.30,    // se le fonti sono in disaccordo, la probabilità prudente cala del 30% della distanza tra la più alta e la più bassa
+  xgWeight: 0,            // 0 = solo gol (motore di sempre). Con xG nello storico: peso degli xG nella forza delle squadre, 0–1 (gol attesi misurati dalle occasioni, meno casuali dei gol). Vedi scripts/backtest-xg.js.
   absenceMode: "count",   // "count" = motore classico (gli assenti toccano solo la probabilità prudente) · "weighted" = assenti pesati sui gol attesi (vedi _absences.js). Si cambia dalle Impostazioni.
   injPenalty: 0.008,      // ogni assente confermato (max 8) toglie 0,8 punti alla probabilità prudente: più incertezza, non una previsione sul singolo giocatore
   // Multiple: una gamba per partita, SOLO con quote reali di mercato e valore atteso prudente non negativo (pLow x quota >= legMinEv).
@@ -379,11 +380,14 @@ export function buildContext(finals) {
   };
   const teams = new Map();
   const push = (id, row) => { if (!teams.has(id)) teams.set(id, []); teams.get(id).push(row); };
+  // Gol «misurati»: con xgWeight > 0 e xG disponibili (home_xg / away_xg) si mescolano ai gol; senza xG o con peso 0 sono i gol veri (stesso risultato di sempre).
+  const mix = (goals, xg) => (MODEL.xgWeight > 0 && Number.isFinite(xg) ? (1 - MODEL.xgWeight) * goals + MODEL.xgWeight * xg : goals);
   for (const f of valid) {
     const g = baseline(f.league).perTeam;
     const t = Date.parse(f.kickoff_at);
-    push(f.home_id, { t, gf: f.home_score, ga: f.away_score, att: f.home_score / g, def: f.away_score / g, venue: "C", opp: f.away_name, league: f.league });
-    push(f.away_id, { t, gf: f.away_score, ga: f.home_score, att: f.away_score / g, def: f.home_score / g, venue: "T", opp: f.home_name, league: f.league });
+    const sh = mix(f.home_score, f.home_xg), sa = mix(f.away_score, f.away_xg);
+    push(f.home_id, { t, gf: f.home_score, ga: f.away_score, att: sh / g, def: sa / g, venue: "C", opp: f.away_name, league: f.league });
+    push(f.away_id, { t, gf: f.away_score, ga: f.home_score, att: sa / g, def: sh / g, venue: "T", opp: f.home_name, league: f.league });
   }
   for (const list of teams.values()) list.sort((x, y) => y.t - x.t);
   return { baseline, baseRates, teams, matchCount: valid.length };
