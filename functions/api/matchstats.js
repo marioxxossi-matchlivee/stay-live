@@ -4,7 +4,7 @@ import { cacheKey, loadSections, ttlFor } from "./_apifootball.js";
 const D = 86400e3;
 
 /**
- * GET|POST /api/matchstats?limit=20&days=30   (header x-sync-secret oppure accesso utente)
+ * GET|POST /api/matchstats?limit=10&days=30   (header x-sync-secret oppure accesso utente)
  * Scarica le statistiche di fine partita (API-Football `fixtures/statistics`: xG, tiri, espulsioni) delle partite CONCLUSE che hanno un pronostico registrato e non le hanno ancora.
  * Servono allo studio partita per partita (distinguere sfortuna ed errore di valutazione). Non dipende dall'interruttore dei corner. 1 richiesta a partita, poi cache per sempre.
  * Risposta: { missing, fetched, remaining, retry, reason }. `remaining` > 0 = richiamare (lo fa scripts/matchstats-run.js). Si parte dalle partite più recenti.
@@ -12,7 +12,7 @@ const D = 86400e3;
 export async function onRequest({ request, env }) {
   const missingEnv = missingConfig(env, { apifootball: true });
   if (missingEnv.length) return json({ error: `Variabili mancanti: ${missingEnv.join(", ")}` }, 503);
-  const url = new URL(request.url), limit = Math.min(40, Math.max(1, Number(url.searchParams.get("limit")) || 20)), days = Math.min(60, Math.max(1, Number(url.searchParams.get("days")) || 30)), now = Date.now();
+  const url = new URL(request.url), limit = Math.min(40, Math.max(1, Number(url.searchParams.get("limit")) || 10)), days = Math.min(60, Math.max(1, Number(url.searchParams.get("days")) || 30)), now = Date.now();
   const tier = ["week", "tomorrow", "today"].includes(url.searchParams.get("tier")) ? url.searchParams.get("tier") : "week";
   try {
     const since = new Date(now - days * D).toISOString();
