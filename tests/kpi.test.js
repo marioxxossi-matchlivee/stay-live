@@ -109,3 +109,14 @@ test("buildKpi e scheda HTML: nessun dato, errore e dati", () => {
   const html = kpiHtml({ data: buildKpi({ rows, picks: [], ver: "v1" }) }, deps);
   assert.match(html, /scarto dal mercato/); assert.match(html, /Per tipo di mercato/);
 });
+
+test("scheda «Scelta del mercato»: assente senza dati, registrazione attiva senza partite, tabella con confronti", async () => {
+  const { marketHtml } = await import("../src/kpireliability.js");
+  const { reportPicks, PICK_RULE } = await import("../functions/api/_pick-market.js");
+  const deps = { esc: (s) => String(s), pct: (v, d = 0) => (v == null ? "—" : `${(v * 100).toFixed(d)}%`) };
+  assert.equal(marketHtml(null, deps), "");
+  assert.match(marketHtml({ rule: PICK_RULE, ...reportPicks([]) }, deps), /Registrazione attiva/);
+  const r = (id, o) => ({ game_id: id, rule: "pick-1", settled: true, abstain: false, pick_key: "dc1x", pick_p: 0.75, pick_odds: 1.3, won_pick: true, ctl_a_key: "home", ctl_a_p: 0.5, won_a: false, ctl_b_key: "dc1x", ctl_b_p: 0.75, won_b: true, ctl_c_key: "dc12", ctl_c_p: 0.8, won_c: true, ...o });
+  const html = marketHtml({ rule: PICK_RULE, ...reportPicks([r(1), r(2, { abstain: true, reason: "below_threshold", pick_key: null, won_pick: null })]) }, deps);
+  assert.match(html, /Scelta dell'app/); assert.match(html, /Stessa regola sul mercato/); assert.match(html, /Astensioni: 1 su 2/); assert.match(html, /probabilità sotto soglia/);
+});
