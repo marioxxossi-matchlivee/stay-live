@@ -46,6 +46,9 @@ export async function loadFromSupabase(env, sports, now, f = fetch) {
     // Combo (vista combo_leg_results, creata dalla migrazione del 03/12/2026): se la vista non c'è ancora, lo studio delle combo resta vuoto e il resto del report non cambia.
     try { inputs.football.combos = await getAll(env, "combo_leg_results", { select: "game_id,sel_key,kind,league,kickoff_at,p,p_anchor,cond,model_ver,home_score,away_score,won,rule", won: "not.is.null", order: "kickoff_at.asc,game_id.asc,sel_key.asc" }, { f }); }
     catch (e) { inputs.football.combos = []; inputs.football.comboError = String(e.message).slice(0, 160); }
+    // Scelta del mercato (vista market_pick_results, migrazione del 08/12/2026): se la vista non c'è ancora lo studio resta vuoto e il resto del report non cambia.
+    try { inputs.football.picks = await getAll(env, "market_pick_results", { select: "game_id,kickoff_at,rule,settled,abstain,pick_key,pick_p,ctl_a_key,ctl_a_p,ctl_b_key,ctl_b_p,ctl_c_key,ctl_c_p,won_pick,won_a,won_b,won_c", settled: "eq.true", order: "kickoff_at.asc,game_id.asc" }, { f }); }
+    catch (e) { inputs.football.picks = []; inputs.football.picksError = String(e.message).slice(0, 160); }
     // Confronto in tempo reale tra i due motori (vista engine_game_compare, partite concluse registrate da entrambi).
     try { inputs.football.engines = await getAll(env, "engine_game_compare", { select: "*", order: "kickoff_at.asc,game_id.asc" }, { f }); }
     catch (e) { inputs.football.engines = []; inputs.football.enginesError = String(e.message).slice(0, 160); }

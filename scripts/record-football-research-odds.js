@@ -10,10 +10,12 @@ import { AF_LEAGUES, afFetch } from "../functions/api/_apifootball.js";
 import { AfBudgetBlocked } from "../functions/api/_budget.js";
 import { supabaseGetAll, supabaseUpsert } from "../functions/api/_lib.js";
 
-export const WANTED_BETS = new Set([1, 12, 38, 349, 186, 223]);   // 1X2, doppia chance e mercati sui gol totali (Multigol): niente Over/Under
+export const WANTED_BETS = new Set([1, 12, 38, 349, 186, 223, 5, 8]);   // 1X2, doppia chance, mercati sui gol totali (Multigol), Over/Under (5) e Gol/No Gol (8). La richiesta `odds?fixture=` restituisce già tutti i mercati per 1 credito: tenerli costa solo righe, non crediti.
 export const WINDOW_H = 72;          // partite nelle prossime 72 ore
 export const NEAR_H = 6;             // entro 6 ore dal calcio d'inizio: rilevazioni più frequenti (chiusura)
 export const GAP_NEAR_H = 2.5, GAP_FAR_H = 11;
+export const CLOSE_H = 3;             // entro 3 ore dal calcio d'inizio la rilevazione ha priorità «today» (non «background»): la quota di chiusura è quella che serve a misurare il valore oltre il mercato, e il sabato il budget in background si esaurisce
+export const tierFor = (kickoffAt, now = Date.now()) => (Date.parse(kickoffAt) - now <= CLOSE_H * 3600e3 ? "today" : "background");
 const H = 3600e3;
 
 /** Partite da rilevare adesso: finestra, cadenza minima per partita, mai dopo il calcio d'inizio. Pura. */
@@ -65,7 +67,7 @@ async function main() {
       const capturedAt = Date.now(), rows = [];
       let page = 1, total = 1;
       do {
-        const r = await afFetch(env, "odds", { fixture: t.fixture_id, page }, { tier: "background", source: "ricerca-quote", retries: 1 });
+        const r = await afFetch(env, "odds", { fixture: t.fixture_id, page }, { tier: tierFor(t.kickoff_at), source: "ricerca-quote", retries: 1 });
         calls += 1; total = r.paging?.total ?? 1;
         rows.push(...extractRows(r.response, t, capturedAt));
         page += 1;
