@@ -1,0 +1,43 @@
+// Stay Live — «Misure oneste»: scarto dal mercato, abilità per tipo di mercato e tasso di centro per fascia. Solo versione/motore attuale.
+// Dati: /api/reliability-kpi (calcoli in functions/api/_kpi.js). Qui solo HTML.
+import { LABELS } from "./efficiency.js";
+
+const f3 = (v) => (v == null || !Number.isFinite(v) ? "—" : v.toFixed(3).replace(".", ","));
+const sg = (v) => (v == null || !Number.isFinite(v) ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(3).replace(".", ",")}`);
+const VERDICT = { skill: "ha abilità", worse: "peggio della frequenza", none: "non dimostrata", few: "pochi casi" };
+
+export function kpiHtml({ data, error, still = false }, { esc, pct }) {
+  const head = `<div class="lrv-head"><h3>Misure oneste</h3><p>Solo il modello attuale · stesse partite, differenze accoppiate</p></div>`;
+  const wrap = (b) => `<section class="ef-card lrv kpi${still ? " still" : ""}">${head}${b}</section>`;
+  if (error) return wrap(`<p class="ef-empty">Non disponibile: ${esc(error)}</p>`);
+  if (!data) return wrap(`<div class="lrv-skel" aria-hidden="true"><i></i><i></i></div>`);
+  const g = data.gap, P = (v, d = 0) => pct(v, d);
+  const gapBlock = g.n
+    ? `<div class="mn-kpis"><div><b>${sg(g.mean)}</b><span>scarto dal mercato (obiettivo ≤ 0)</span></div><div><b>${g.n}</b><span>partite con quote</span></div><div><b>${f3(g.brierFinal)}</b><span>Brier nostro 1X2</span></div><div><b>${f3(g.brierMarket)}</b><span>Brier mercato 1X2</span></div></div>
+       <p class="mn-verdict">${esc(data.gap.verdict)}</p><p class="mn-note">Errore standard ${f3(g.se)}${g.p != null ? ` · p ${f3(g.p)}` : ""}. Senza quote: ${g.noQuotes.n} partite${g.noQuotes.brier != null ? `, Brier del solo modello ${f3(g.noQuotes.brier)}` : ""}.</p>`
+    : `<p class="ef-empty">${esc(data.gap.verdict)}</p>`;
+  const rows = data.markets.map((m) => `<tr><th>${esc(LABELS[m.key] ?? m.key)}</th><td>${m.n}</td><td>${f3(m.brier)}</td><td>${sg(m.skill)}</td><td class="${m.verdict === "skill" ? "ok" : m.verdict === "worse" ? "bad" : ""}">${esc(VERDICT[m.verdict])}</td><td>${m.vsMarket.n ? sg(m.vsMarket.mean) : "—"}</td></tr>`).join("");
+  const mk = data.markets.length ? `<h4>Per tipo di mercato</h4><div class="mn-scroll"><table class="mn-table"><thead><tr><th>Mercato</th><th>Casi</th><th>Brier</th><th>Abilità</th><th>Giudizio (Holm)</th><th>Δ mercato</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="mn-note">Abilità = 1 − Brier / Brier di una frequenza costante calcolata solo sul passato (0 = come indovinare la frequenza media). «Non dimostrata» = non distinguibile da zero dopo la correzione di Holm. Δ mercato negativo = meglio del mercato.</p>` : "";
+  const h = data.hits;
+  const bands = h.bands.length ? `<h4>Tasso di centro per fascia di confidenza</h4><div class="mn-scroll"><table class="mn-table"><thead><tr><th>Fascia</th><th>Casi</th><th>Centrati</th><th>Int. 95%</th><th>Dichiarato</th></tr></thead><tbody>${h.bands.map((b) => `<tr><th>${P(b.lo)}–${P(b.hi)}</th><td>${b.n}</td><td>${P(b.rate, 1)}</td><td>${b.ci ? `${P(b.ci.lo)}–${P(b.ci.hi)}` : "—"}</td><td>${P(b.claimed, 1)}</td></tr>`).join("")}</tbody></table></div>
+    <p class="mn-note">Pronostico principale di ogni partita. Dal 70% in su: ${h.highConf.n ? `${h.highConf.won} centrati su ${h.highConf.n} (${P(h.highConf.rate, 1)})` : "nessun caso"}${h.losses.length ? `. Perse ad alta confidenza: ${h.losses.slice(0, 4).map((l) => `${esc(LABELS[l.key] ?? l.key)} ${l.n}`).join(", ")}` : ""}.</p>` : "";
+  return wrap(`${gapBlock}${mk}${bands}<p class="mn-note">${data.games} partite · dal ${esc(data.since ?? "—")} · versione ${esc(data.version ?? "—")}. Sotto ${data.minSample} casi non è una prova.</p>`);
+}
+
+export function mountKpiReliability(host, deps) {
+  const st = { data: null, error: null, at: 0 };
+  let painted = false;
+  const paint = () => { host.innerHTML = kpiHtml({ ...st, still: painted }, deps); painted = Boolean(st.data); };
+  async function reload() {
+    if (st.data && Date.now() - st.at < 5 * 60e3) return;
+    try {
+      const res = await fetch("/api/reliability-kpi"), j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error ?? `Errore ${res.status}`);
+      st.data = j; st.error = null; st.at = Date.now();
+    } catch (e) { st.error = e.message; }
+    paint();
+  }
+  paint(); void reload();
+  return { reload };
+}

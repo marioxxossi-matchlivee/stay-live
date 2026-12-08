@@ -1,17 +1,24 @@
 // Collega la scheda «Affidabilità» alla barra del calcio senza toccare main.js: main.js nasconde le sue viste, qui si mostra/nasconde la nostra.
 const tabbar = document.querySelector(".tabbar");
 const view = document.querySelector("#view-reliability");
-let ctl = null, lrCtl = null, cbCtl = null, loading = false;
+let ctl = null, lrCtl = null, cbCtl = null, kpiCtl = null, loading = false;
 
 async function open() {
   if (!view) return;
   view.hidden = false;
-  if (ctl) { void lrCtl?.reload(); void cbCtl?.reload(); return void ctl.reload(); }
+  if (ctl) { void kpiCtl?.reload(); void lrCtl?.reload(); void cbCtl?.reload(); return void ctl.reload(); }
   if (loading) return;
   loading = true;
   try {
     const mod = await import("./monitor.js");
     ctl = mod.mountMonitor(view.querySelector("#rel-root"));
+    // Misure oneste (scarto dal mercato, abilità per mercato, centro per fascia): in cima, prima del Brier assoluto.
+    try {
+      const [kp, fmt] = await Promise.all([import("./kpireliability.js"), import("./format.js")]);
+      let kpiHost = view.querySelector("#kpi-root");
+      if (!kpiHost) { kpiHost = document.createElement("div"); kpiHost.id = "kpi-root"; view.querySelector("#rel-root").before(kpiHost); }
+      kpiCtl = kp.mountKpiReliability(kpiHost, { esc: fmt.esc, pct: fmt.pct });
+    } catch (e) { console.error("Misure oneste non caricate:", e); }
     // Campionati con la percentuale di affidabilità più alta in ogni mercato: sotto il monitor, sopra la sezione di osservazione.
     try {
       const [lr, fmt] = await Promise.all([import("./leaguereliability.js"), import("./format.js")]);
