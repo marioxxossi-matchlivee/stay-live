@@ -89,3 +89,22 @@ export function comboRecords(rows) {
   }
   return { records: out, skipped };
 }
+
+/**
+ * Scelta del mercato (vista `market_pick_results`, motore weighted): una riga per partita conclusa con la scelta dell'app o l'astensione e le tre politiche di riferimento
+ * (A: 1X2 più probabile · B: stessa regola sul mercato · C: sempre il più probabile). Studio di sola lettura: tassi di centro, copertura, Brier della probabilità dichiarata
+ * e confronto accoppiato con la regola sul mercato. Nessun effetto sulla diagnostica principale.
+ */
+export function studyPicks(rows) {
+  const rs = (rows ?? []).filter((r) => r && r.settled === true), games = rs.length;
+  const hit = (r, k) => (typeof r[k] === "boolean" ? (r[k] ? 1 : 0) : null);
+  const pol = (keyF, pF, wonF) => {
+    const ps = rs.filter((r) => r[keyF] != null && hit(r, wonF) != null && prob(r[pF]) != null);
+    const n = ps.length, hits = ps.reduce((t, r) => t + hit(r, wonF), 0);
+    return { picks: n, coverage: games ? r4(n / games) : null, rate: n ? r4(hits / n) : null, claimed: n ? r4(ps.reduce((t, r) => t + prob(r[pF]), 0) / n) : null, brier: n ? r4(ps.reduce((t, r) => t + (prob(r[pF]) - hit(r, wonF)) ** 2, 0) / n) : null };
+  };
+  const both = rs.filter((r) => hit(r, "won_pick") != null && hit(r, "won_b") != null), onlyS = both.filter((r) => r.won_pick && !r.won_b).length, onlyB = both.filter((r) => !r.won_pick && r.won_b).length;
+  const byKey = {}; for (const r of rs) if (r.pick_key) { const o = byKey[r.pick_key] ?? (byKey[r.pick_key] = { n: 0, won: 0 }); o.n++; o.won += hit(r, "won_pick") ?? 0; }
+  return { games, abstained: rs.filter((r) => r.abstain).length, policies: { scelta: pol("pick_key", "pick_p", "won_pick"), A: pol("ctl_a_key", "ctl_a_p", "won_a"), B: pol("ctl_b_key", "ctl_b_p", "won_b"), C: pol("ctl_c_key", "ctl_c_p", "won_c") },
+    paired: { n: both.length, onlyScelta: onlyS, onlyMercato: onlyB }, byKey: Object.entries(byKey).map(([k, v]) => ({ key: k, n: v.n, rate: r4(v.won / v.n) })).sort((a, b) => b.n - a.n) };
+}

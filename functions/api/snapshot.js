@@ -2,6 +2,7 @@ import { errorMessage, json, loadFinals, missingConfig, supabaseGet } from "./_l
 import { MODEL, VISIBLE_KEYS, analyzeMatch, buildContext } from "./model.js";
 import { loadBrainInputs } from "./_brain.js";
 import { applyEngine, otherEngine, withEngine } from "./_engine.js";
+import { pickRow, recordPicks } from "./_pick-market.js";
 import { comboRows, engineRows, legRows, modelVersion, predictionRow, recordCombos, recordEngine, recordLegs, recordPredictions } from "./_predictions.js";
 
 /**
@@ -43,9 +44,16 @@ export async function onRequest({ request, env }) {
       const altRows = complete.flatMap((m) => engineRows(m, withEngine(alt, () => analyzeMatch(m, ctx, { only: VISIBLE_KEYS, ...(br.byGame.get(m.game_id) ?? {}) })), alt, { now, ver: verAlt }));
       engineLegs = await recordEngine(env, [...analyses.flatMap(([m, a]) => engineRows(m, a, active, { now, ver })), ...altRows]);
     } catch (e) { console.error("Stay Live confronto motori:", errorMessage(e)); }
+    // Scelta del mercato per partita (SOLO motore «weighted», qualunque sia quello attivo): una riga per partita in market_picks, con astensione e politiche di riferimento. Non tocca i pronostici mostrati e non fa mai fallire il giro.
+    let picks = 0;
+    try {
+      const verW = withEngine("weighted", () => modelVersion());
+      const pickRows = complete.map((m) => pickRow(m, withEngine("weighted", () => analyzeMatch(m, ctx, { ...(br.byGame.get(m.game_id) ?? {}) })), { now, ver: verW })).filter(Boolean);
+      picks = await recordPicks(env, pickRows);
+    } catch (e) { console.error("Stay Live scelta mercato:", errorMessage(e)); }
     const [stored, storedLegs] = await Promise.all([recordPredictions(env, rows), recordLegs(env, legs), recordCombos(env, combos)]);
     const by = (f) => rows.reduce((o, r) => ({ ...o, [f(r)]: (o[f(r)] ?? 0) + 1 }), {});
-    return json({ ok: true, matches: matches.length, stored, legs: storedLegs, engineLegs, bets: rows.filter((r) => r.verdict === "BET").length, basis: by((r) => r.basis ?? "?"), version: ver });
+    return json({ ok: true, matches: matches.length, stored, legs: storedLegs, engineLegs, picks, bets: rows.filter((r) => r.verdict === "BET").length, basis: by((r) => r.basis ?? "?"), version: ver });
   } catch (error) {
     console.error("Stay Live snapshot:", errorMessage(error));
     return json({ error: errorMessage(error) }, 502);
