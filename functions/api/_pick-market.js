@@ -17,6 +17,7 @@ export const PICK_RULE = Object.freeze({ ver: "pick-1", minP: 0.70, minOdds: 1.2
 export const ENGINE = "weighted";
 export const REASONS = { no_allowed: "nessun mercato ammesso", below_threshold: "probabilità sotto soglia", odds_below_min: "quota sotto il minimo", gate: "abilità non dimostrata" };
 const ONE_X_TWO = ["home", "draw", "away"];
+export const TRIVIAL = ["over05"];             // Over 0,5: p ≈ 95% ma quota ≈ 1,03, non è un pronostico: mai nella politica C («sempre il più probabile»)
 const r4 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 1e4) / 1e4);
 const best = (list, f) => list.reduce((b, x) => (b == null || f(x) > f(b) ? x : b), null);
 
@@ -55,7 +56,7 @@ export function choosePick(cands, rule = PICK_RULE) {
   }
   const a = best(evald.filter((c) => c.type === "sel" && ONE_X_TWO.includes(c.k)), (c) => c.p);
   const b = best(evald.filter((c) => c.type === "sel" && !whyNot(c, rule, { useMarket: true })), (c) => c.pm);
-  const c = best(evald.filter((x) => x.type !== "combo"), (x) => x.p);
+  const c = best(evald.filter((x) => x.type !== "combo" && !TRIVIAL.includes(x.k)), (x) => x.p);
   return { evald, pick, reason, a, b, c };
 }
 
@@ -81,7 +82,7 @@ export async function recordPicks(env, rows) {
 
 /** Confronto accoppiato tra la scelta (x) e una politica di riferimento (y) sulle partite in cui ENTRAMBE hanno scelto: differenza di tasso e test sui casi discordanti. */
 export function pairCompare(rows, xKey, yKey) {
-  const both = rows.filter((r) => typeof r[xKey] === "boolean" && typeof r[yKey] === "boolean");
+  const both = rows.filter((r) => typeof r[xKey] === "boolean" && typeof r[yKey] === "boolean" && !TRIVIAL.includes(r[yKey === "won_c" ? "ctl_c_key" : "pick_key"]));
   const b = both.filter((r) => r[xKey] && !r[yKey]).length, c = both.filter((r) => !r[xKey] && r[yKey]).length, n = both.length;
   const z = b + c > 0 ? (b - c) / Math.sqrt(b + c) : null;
   return { n, rateX: n ? r4(both.filter((r) => r[xKey]).length / n) : null, rateY: n ? r4(both.filter((r) => r[yKey]).length / n) : null, onlyX: b, onlyY: c, z: z == null ? null : +z.toFixed(2), p: z == null ? null : r4(pTwoSided(z)) };
@@ -91,8 +92,9 @@ export function pairCompare(rows, xKey, yKey) {
 export function reportPicks(rows, { rule = null } = {}) {
   const settled = (rows ?? []).filter((r) => r.settled === true && (!rule || r.rule === rule));
   const games = settled.length;
+  // Over 0,5 escluso anche dalle righe già congelate (la politica C lo sceglieva prima della correzione del 09/12/2026).
   const pol = (id, label, keyF, pF, wonF, oddsF) => {
-    const ps = settled.filter((r) => r[keyF] != null && typeof r[wonF] === "boolean"), hits = ps.filter((r) => r[wonF]).length, n = ps.length;
+    const ps = settled.filter((r) => r[keyF] != null && !TRIVIAL.includes(r[keyF]) && typeof r[wonF] === "boolean"), hits = ps.filter((r) => r[wonF]).length, n = ps.length;
     const withOdds = oddsF ? ps.filter((r) => Number(r[oddsF]) > 1) : [];
     return { id, label, games, picks: n, coverage: games ? r4(n / games) : null, hits, rate: n ? r4(hits / n) : null, ci: n ? wilson(hits, n) : null, claimed: n ? r4(ps.reduce((t, r) => t + Number(r[pF]), 0) / n) : null,
       roi: withOdds.length ? r4(withOdds.reduce((t, r) => t + (r[wonF] ? Number(r[oddsF]) - 1 : -1), 0) / withOdds.length) : null, roiN: withOdds.length };

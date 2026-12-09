@@ -99,7 +99,7 @@ export function studyPicks(rows) {
   const rs = (rows ?? []).filter((r) => r && r.settled === true), games = rs.length;
   const hit = (r, k) => (typeof r[k] === "boolean" ? (r[k] ? 1 : 0) : null);
   const pol = (keyF, pF, wonF) => {
-    const ps = rs.filter((r) => r[keyF] != null && hit(r, wonF) != null && prob(r[pF]) != null);
+    const ps = rs.filter((r) => r[keyF] != null && r[keyF] !== "over05" && hit(r, wonF) != null && prob(r[pF]) != null);
     const n = ps.length, hits = ps.reduce((t, r) => t + hit(r, wonF), 0);
     return { picks: n, coverage: games ? r4(n / games) : null, rate: n ? r4(hits / n) : null, claimed: n ? r4(ps.reduce((t, r) => t + prob(r[pF]), 0) / n) : null, brier: n ? r4(ps.reduce((t, r) => t + (prob(r[pF]) - hit(r, wonF)) ** 2, 0) / n) : null };
   };
