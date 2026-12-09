@@ -120,3 +120,11 @@ test("scheda «Scelta del mercato»: assente senza dati, registrazione attiva se
   const html = marketHtml({ rule: PICK_RULE, ...reportPicks([r(1), r(2, { abstain: true, reason: "below_threshold", pick_key: null, won_pick: null })]) }, deps);
   assert.match(html, /Scelta dell'app/); assert.match(html, /Stessa regola sul mercato/); assert.match(html, /Astensioni: 1 su 2/); assert.match(html, /probabilità sotto soglia/);
 });
+
+test("scheda scelta del mercato: titolo personalizzabile e regola ammessa elencata", async () => {
+  const { marketHtml } = await import("../src/kpireliability.js");
+  const { reportPicks, PICK_RULE_V1 } = await import("../functions/api/_pick-market.js");
+  const deps = { esc: (s) => String(s), pct: (v, d = 0) => (v == null ? "—" : `${(v * 100).toFixed(d)}%`) };
+  const html = marketHtml({ rule: PICK_RULE_V1, ...reportPicks([]) }, deps, "Regola prudente (riferimento)");
+  assert.match(html, /Regola prudente \(riferimento\)/); assert.match(html, /Regola pick-1: mercati ammessi/);
+});

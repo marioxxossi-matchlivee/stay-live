@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { MODEL, analyzeMatch, buildContext } from "../functions/api/model.js";
-import { PICK_RULE, candidatesOf, choosePick, pairCompare, pickRow, recordPicks, reportPicks, whyNot } from "../functions/api/_pick-market.js";
+import { PICK_RULE, PICK_RULES, PICK_RULE_V1, candidatesOf, choosePick, pairCompare, pickRow, recordPicks, reportPicks, whyNot } from "../functions/api/_pick-market.js";
 
+const choose = (c) => choosePick(c, PICK_RULE_V1);          // i test storici sono sulla regola prudente
 const day = 86400e3;
 function league(nRounds = 12) {
   const finals = []; let t = Date.parse("2026-08-20T18:00:00Z");
@@ -27,7 +28,7 @@ test("candidati: mercati, fasce Multigol e combo da un'analisi vera del modello"
 });
 
 test("scelta: solo mercati ammessi, il più probabile sopra soglia; Multigol e 12 mai (abilità non dimostrata)", () => {
-  const r = choosePick([sel("dc12", 0.92), sel("mg14", 0.85, { type: "mg" }), sel("dc1x", 0.78), sel("home", 0.55), sel("over15", 0.88)]);
+  const r = choose([sel("dc12", 0.92), sel("mg14", 0.85, { type: "mg" }), sel("dc1x", 0.78), sel("home", 0.55), sel("over15", 0.88)]);
   assert.equal(r.pick.k, "dc1x");
   assert.equal(r.c.k, "dc12");                                   // politica C: sempre il più probabile, senza vincoli
   assert.equal(r.a.k, "home");                                   // politica A: 1X2 più probabile
@@ -35,25 +36,25 @@ test("scelta: solo mercati ammessi, il più probabile sopra soglia; Multigol e 1
 });
 
 test("astensione: sotto soglia, quota sotto il minimo, nessun mercato ammesso", () => {
-  assert.equal(choosePick([sel("dc1x", 0.66), sel("home", 0.5)]).reason, "below_threshold");
-  assert.equal(choosePick([sel("dc1x", 0.9, { odds: 1.1 })]).reason, "odds_below_min");
-  assert.equal(choosePick([sel("dc12", 0.9), sel("mg14", 0.8, { type: "mg" })]).reason, "no_allowed");
-  assert.equal(choosePick([sel("dc1x", 0.9, { odds: 1.1 }), sel("dcx2", 0.72)]).pick.k, "dcx2");   // la quota bassa esclude solo quel candidato
-  assert.equal(choosePick([sel("dc1x", PICK_RULE.minP)]).pick.k, "dc1x");                          // la soglia è inclusiva
+  assert.equal(choose([sel("dc1x", 0.66), sel("home", 0.5)]).reason, "below_threshold");
+  assert.equal(choose([sel("dc1x", 0.9, { odds: 1.1 })]).reason, "odds_below_min");
+  assert.equal(choose([sel("dc12", 0.9), sel("mg14", 0.8, { type: "mg" })]).reason, "no_allowed");
+  assert.equal(choose([sel("dc1x", 0.9, { odds: 1.1 }), sel("dcx2", 0.72)]).pick.k, "dcx2");   // la quota bassa esclude solo quel candidato
+  assert.equal(choose([sel("dc1x", PICK_RULE_V1.minP)]).pick.k, "dc1x");                          // la soglia è inclusiva
 });
 
 test("combo vicine al 50% o non ammesse non sono mai scelte", () => {
-  const r = choosePick([{ k: "dc1x_over15", p: 0.52, pm: null, odds: null, type: "combo" }, sel("dc1x", 0.6)]);
+  const r = choose([{ k: "dc1x_over15", p: 0.52, pm: null, odds: null, type: "combo" }, sel("dc1x", 0.6)]);
   assert.equal(r.pick, null); assert.equal(r.evald[0].why, "gate");
 });
 
 test("politica B: stessa regola sulle probabilità del mercato (richiede p_market)", () => {
-  const r = choosePick([sel("dc1x", 0.74, { pm: 0.80 }), sel("dcx2", 0.9, { pm: null }), sel("home", 0.5, { pm: 0.5 })]);
+  const r = choose([sel("dc1x", 0.74, { pm: 0.80 }), sel("dcx2", 0.9, { pm: null }), sel("home", 0.5, { pm: 0.5 })]);
   assert.equal(r.b.k, "dc1x"); assert.equal(r.pick.k, "dcx2");
-  assert.equal(choosePick([sel("dc1x", 0.9, { pm: 0.6 })]).b, null);       // mercato sotto soglia: B si astiene
-  const d = choosePick([sel("dc1x", 0.74, { pm: 0.60 }), sel("dcx2", 0.5, { pm: 0.72 })]);
+  assert.equal(choose([sel("dc1x", 0.9, { pm: 0.6 })]).b, null);       // mercato sotto soglia: B si astiene
+  const d = choose([sel("dc1x", 0.74, { pm: 0.60 }), sel("dcx2", 0.5, { pm: 0.72 })]);
   assert.equal(d.pick.k, "dc1x"); assert.equal(d.b.k, "dcx2"); assert.equal(d.b.pm, 0.72);   // B guarda solo p_market, non la probabilità del modello
-  const e = choosePick([sel("dc1x", 0.78, { pm: 0.71 }), sel("dcx2", 0.72, { pm: 0.80 })]);
+  const e = choose([sel("dc1x", 0.78, { pm: 0.71 }), sel("dcx2", 0.72, { pm: 0.80 })]);
   assert.equal(e.pick.k, "dc1x"); assert.equal(e.b.k, "dcx2");                                // entrambi ammessi: B ordina per p_market
   assert.equal(whyNot(sel("dc1x", 0.9), PICK_RULE, { useMarket: true }), "gate");
 });
@@ -100,10 +101,50 @@ test("confronto accoppiato: nessun caso discordante → nessuna conclusione; z e
 });
 
 test("Over 0,5 (p ≈ 95%, quota ≈ 1,03) non è mai «il più probabile» della politica C, nemmeno nelle righe già congelate", () => {
-  const r = choosePick([sel("over05", 0.96), sel("dc12", 0.81), sel("dc1x", 0.74)]);
+  const r = choose([sel("over05", 0.96), sel("dc12", 0.81), sel("dc1x", 0.74)]);
   assert.equal(r.c.k, "dc12");
   const legacy = [row(1, { ctl_c_key: "over05", ctl_c_p: 0.95, won_c: true }), row(2, { ctl_c_key: "dc12", ctl_c_p: 0.8, won_c: false })];
   const c = reportPicks(legacy).policies.find((p) => p.id === "C");
   assert.equal(c.picks, 1); assert.equal(c.hits, 0); assert.equal(c.claimed, 0.8);
   assert.equal(reportPicks(legacy).pairs.vsMostLikely.n, 1);
+});
+
+test("regola pick-2: ammette Multigol e «12», soglia 0,75 inclusiva, quota minima, e resta in parallelo alla prudente", () => {
+  assert.deepEqual(PICK_RULES.map((r) => r.ver), ["pick-1", "pick-2"]); assert.equal(PICK_RULES.at(-1), PICK_RULE);
+  const mg = (k, p) => sel(k, p, { type: "mg" });
+  const a = choosePick([mg("mg14", 0.78), sel("dc1x", 0.74), sel("home", 0.5)], PICK_RULE);
+  assert.equal(a.pick.k, "mg14");
+  assert.equal(choosePick([mg("mg14", 0.78), sel("dc1x", 0.74)], PICK_RULE_V1).pick.k, "dc1x");          // la prudente non ammette Multigol
+  assert.equal(choosePick([sel("dc1x", 0.74)], PICK_RULE).reason, "below_threshold");
+  assert.equal(choosePick([sel("dc1x", 0.75)], PICK_RULE).pick.k, "dc1x");
+  assert.equal(choosePick([sel("dc12", 0.8, { odds: 1.23 })], PICK_RULE).reason, "odds_below_min");       // «12» quasi mai: la quota è sotto 1,25
+  assert.equal(choosePick([sel("dc12", 0.8, { odds: 1.3 })], PICK_RULE).pick.k, "dc12");
+  assert.equal(choosePick([mg("mg36", 0.74), mg("mg13", 0.6)], PICK_RULE).reason, "below_threshold");
+});
+
+test("rapporto per regola: le righe di un'altra regola non entrano", () => {
+  const rows = [row(1), row(2, { rule: "pick-2", won_pick: false }), row(3, { rule: "pick-2", won_pick: false })];
+  assert.equal(reportPicks(rows, { rule: "pick-1" }).games, 1); assert.equal(reportPicks(rows, { rule: "pick-2" }).games, 2);
+  assert.equal(reportPicks(rows, { rule: "pick-2" }).policies[0].hits, 0);
+});
+
+test("recordPicks: upsert sulla chiave (partita, motore, regola) così le regole in parallelo non si sovrascrivono", async () => {
+  const seen = [], real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { seen.push({ url: String(url), body: JSON.parse(init.body) }); return new Response("[]", { status: 201, headers: { "content-type": "application/json" } }); };
+  try {
+    const n = await recordPicks({ SUPABASE_URL: "http://sb.test", SUPABASE_SERVICE_ROLE_KEY: "k" }, [{ game_id: "g", rule: "pick-1" }, { game_id: "g", rule: "pick-2" }]);
+    assert.equal(n, 2); assert.match(seen[0].url, /on_conflict=game_id(,|%2C)engine(,|%2C)rule/); assert.equal(seen[0].body.length, 2);
+  } finally { globalThis.fetch = real; }
+});
+
+test("pickRowsAll: una riga per partita e per regola, analisi calcolata una volta sola per partita", async () => {
+  const { pickRowsAll } = await import("../functions/api/_pick-market.js");
+  const a = analyzeMatch({ league: "seriea", kickoff_at: "2026-10-30T18:00:00Z", home_id: "a", away_id: "b", neutral_site: false }, buildContext(league()), { n: 8 });
+  const ms = ["g1", "g2", "g3"].map((id) => ({ game_id: id, league: "seriea", kickoff_at: "2026-10-30T18:00:00Z", status: "scheduled" }));
+  let calls = 0;
+  const rows = pickRowsAll(ms, () => { calls += 1; return a; }, { now: Date.parse("2026-10-30T10:00:00Z"), ver: "v" });
+  assert.equal(calls, 3); assert.equal(rows.length, 6);
+  assert.deepEqual([...new Set(rows.map((r) => r.rule))].sort(), ["pick-1", "pick-2"]);
+  assert.equal(new Set(rows.map((r) => `${r.game_id}|${r.engine}|${r.rule}`)).size, 6);
+  assert.equal(pickRowsAll(ms, () => a, { now: Date.parse("2026-10-30T19:00:00Z") }).length, 0);     // calcio d'inizio passato: nessuna riga
 });
