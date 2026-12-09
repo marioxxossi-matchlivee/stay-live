@@ -148,3 +148,15 @@ test("pickRowsAll: una riga per partita e per regola, analisi calcolata una volt
   assert.equal(new Set(rows.map((r) => `${r.game_id}|${r.engine}|${r.rule}`)).size, 6);
   assert.equal(pickRowsAll(ms, () => a, { now: Date.parse("2026-10-30T19:00:00Z") }).length, 0);     // calcio d'inizio passato: nessuna riga
 });
+
+test("stato delle quote: registrato per ogni riga; il rapporto separa partite con quote e senza (righe vecchie = con quote)", async () => {
+  const { pickRowsAll } = await import("../functions/api/_pick-market.js");
+  const a = analyzeMatch({ league: "seriea", kickoff_at: "2026-10-30T18:00:00Z", home_id: "a", away_id: "b", neutral_site: false }, buildContext(league()), { n: 8 });
+  const ms = ["g1", "g2"].map((id) => ({ game_id: id, league: "seriea", kickoff_at: "2026-10-30T18:00:00Z", status: "scheduled" })), now = Date.parse("2026-10-30T10:00:00Z");
+  const rows = pickRowsAll(ms, () => a, { now, ver: "v", stateOf: (m) => (m.game_id === "g1" ? "used" : "missing") });
+  assert.deepEqual(rows.filter((r) => r.rule === "pick-2").map((r) => r.market_state), ["used", "missing"]);
+  assert.equal(pickRowsAll(ms, () => a, { now })[0].market_state, "used");                       // senza indicazione: con quote (comportamento di sempre)
+  const rep = reportPicks([row(1), row(2, { market_state: "used" }), row(3, { market_state: "missing", won_pick: false }), row(4, { market_state: "waiting", abstain: true, pick_key: null, won_pick: null })]);
+  assert.equal(rep.bySource.quote.games, 2); assert.equal(rep.bySource.quote.hits, 2);
+  assert.equal(rep.bySource.noQuote.games, 2); assert.equal(rep.bySource.noQuote.picks, 1); assert.equal(rep.bySource.noQuote.hits, 0);
+});

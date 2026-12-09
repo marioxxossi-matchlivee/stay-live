@@ -54,7 +54,8 @@ function world() {
   return { finals, ctx: MODELS.buildContext(finals), teams };
 }
 
-test("engineRows: sei mercati per motore, solo partite future, gol attesi e versione del motore; i due motori differiscono solo con pesi noti", () => {
+test("engineRows: sei mercati per motore, solo partite future, gol attesi e versione del motore; i due motori differiscono solo con pesi noti", (t) => {
+  const eta0 = MODELS.MODEL.onlineEta; MODELS.MODEL.onlineEta = 0; t.after(() => { MODELS.MODEL.onlineEta = eta0; });     // si isola l'effetto degli assenti: il rating per avversario del weighted è coperto da online-ratings.test.js
   const { ctx, teams } = world(), future = new Date(Date.now() + 6 * 3600e3).toISOString();
   const m = { game_id: "af-9", league: "seriea", kickoff_at: future, status: "scheduled", home_id: teams[0], away_id: teams[3], home_name: "h", away_name: "a", neutral_site: false };
   const w = { home: { n: 2, known: 2, att: 1.2, def: 0.2 }, away: { n: 1, known: 1, att: 0.1, def: 0.8 } }, extra = { only: MODELS.VISIBLE_KEYS, inj: { home: 2, away: 1, w } };

@@ -58,7 +58,8 @@ test("la versione del modello cambia con il motore, quella classica resta la ste
   assert.match(c1, /^[0-9a-f]{8}$/);
 });
 
-test("assenti pesati: tocca i gol attesi solo in modalità weighted e con pesi noti; il classico registra senza applicare", () => {
+test("assenti pesati: tocca i gol attesi solo in modalità weighted e con pesi noti; il classico registra senza applicare", (t) => {
+  const eta0 = NEW.MODEL.onlineEta; NEW.MODEL.onlineEta = 0; t.after(() => { NEW.MODEL.onlineEta = eta0; });     // si isola l'effetto degli assenti: il rating per avversario del weighted è coperto da online-ratings.test.js
   const { finals, match } = world(), ctx = NEW.buildContext(finals), w = { home: { n: 2, known: 2, att: 1.1, def: 0.2 }, away: { n: 1, known: 1, att: 0, def: 0.7 } };
   NEW.MODEL.absenceMode = "count";
   const base = NEW.analyzeMatch(match(3), ctx, {}), shadow = NEW.analyzeMatch(match(3), ctx, { inj: { home: 2, away: 1, w } });

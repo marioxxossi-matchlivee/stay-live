@@ -128,3 +128,13 @@ test("scheda scelta del mercato: titolo personalizzabile e regola ammessa elenca
   const html = marketHtml({ rule: PICK_RULE_V1, ...reportPicks([]) }, deps, "Regola prudente (riferimento)");
   assert.match(html, /Regola prudente \(riferimento\)/); assert.match(html, /Regola pick-1: mercati ammessi/);
 });
+
+test("scheda scelta del mercato: la riga «senza quote» compare solo se ci sono partite senza quote", async () => {
+  const { marketHtml } = await import("../src/kpireliability.js");
+  const { reportPicks, PICK_RULE } = await import("../functions/api/_pick-market.js");
+  const deps = { esc: (s) => String(s), pct: (v, d = 0) => (v == null ? "—" : `${(v * 100).toFixed(d)}%`) };
+  const r = (id, o) => ({ game_id: id, rule: "pick-2", settled: true, abstain: false, pick_key: "mg14", pick_p: 0.78, pick_odds: null, won_pick: true, ctl_a_key: "home", ctl_a_p: 0.5, won_a: false, ctl_b_key: null, ctl_b_p: null, won_b: null, ctl_c_key: "dc12", ctl_c_p: 0.8, won_c: true, ...o });
+  assert.doesNotMatch(marketHtml({ rule: PICK_RULE, ...reportPicks([r(1)]) }, deps), /Senza quote/);
+  assert.match(marketHtml({ rule: PICK_RULE, ...reportPicks([r(1), r(2, { market_state: "missing" })]) }, deps), /Senza quote \(solo modello\): 1 scelte su 1 partite, centrate 100\.0%/);
+  assert.match(marketHtml({ rule: PICK_RULE, ...reportPicks([r(1)]) }, deps), /Multigol 1-4/);
+});
