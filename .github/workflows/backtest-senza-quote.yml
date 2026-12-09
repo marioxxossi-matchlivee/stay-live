@@ -1,0 +1,30 @@
+name: Backtest solo modello (senza quote)
+
+# Backtest walk-forward del SOLO modello dove il mercato manca: forza casa/trasferta, riposo, vantaggio casa per campionato, Dixon-Coles, decadimento, rating per avversario.
+# SOLA LETTURA: nessuna scrittura, nessuna chiamata a API-Football (zero crediti). Si avvia a mano, uno alla volta. Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Backtest senza quote
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/backtest-nomarket.js --source supabase --out backtest-nomarket > backtest-nomarket.log && cp backtest-nomarket/report.md "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backtest-nomarket
+          path: backtest-nomarket/
+          if-no-files-found: error
+          retention-days: 30
