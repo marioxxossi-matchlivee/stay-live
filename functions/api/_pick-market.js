@@ -13,7 +13,13 @@ import { wilson } from "../../src/efficiency.js";
 import { pTwoSided } from "./_kpi.js";
 import { errorMessage, supabaseUpsert } from "./_lib.js";
 
-export const PICK_RULE = Object.freeze({ ver: "pick-1", minP: 0.70, minOdds: 1.25, allowed: Object.freeze(["home", "away", "dc1x", "dcx2"]) });
+// pick-1 (prudente): solo mercati con abilità dimostrata. pick-2 (scelta di Davide del 09/12/2026, più copertura): ammette anche Multigol e «12» a soglia 0,75.
+// Soglia scelta sul solo periodo 26-30/11 (sotto 0,75 il tasso di centro cala, sopra la copertura si dimezza senza guadagno), poi verificata dal 1/12:
+// copertura 78% → 72%, centrate 75,3% → 79,9% (dichiarato ≈ 79%). Attenzione: il 97% delle scelte di pick-2 sono Multigol, mercato SENZA abilità dimostrata
+// contro la frequenza fissa: il tasso di centro sale perché la probabilità di base è alta, non perché il modello sappia di più. «12» passa quasi mai (quota minima 1,25).
+export const PICK_RULE_V1 = Object.freeze({ ver: "pick-1", minP: 0.70, minOdds: 1.25, allowed: Object.freeze(["home", "away", "dc1x", "dcx2"]) });
+export const PICK_RULE = Object.freeze({ ver: "pick-2", minP: 0.75, minOdds: 1.25, allowed: Object.freeze(["home", "away", "dc1x", "dcx2", "dc12", "mg13", "mg14", "mg24", "mg25", "mg36"]) });
+export const PICK_RULES = Object.freeze([PICK_RULE_V1, PICK_RULE]);   // tutte registrate in parallelo; l'ultima è quella in uso
 export const ENGINE = "weighted";
 export const REASONS = { no_allowed: "nessun mercato ammesso", below_threshold: "probabilità sotto soglia", odds_below_min: "quota sotto il minimo", gate: "abilità non dimostrata" };
 const ONE_X_TWO = ["home", "draw", "away"];
@@ -74,10 +80,15 @@ export function pickRow(match, analysis, { now = Date.now(), ver = null, rule = 
   };
 }
 
+/** Righe per tutte le partite e TUTTE le regole in parallelo: l'analisi si calcola una sola volta per partita. */
+export function pickRowsAll(matches, analyzeFn, { now = Date.now(), ver = null, rules = PICK_RULES } = {}) {
+  return matches.flatMap((m) => { const a = analyzeFn(m); return rules.map((rule) => pickRow(m, a, { now, ver, rule })); }).filter(Boolean);
+}
+
 /** Registra le scelte (upsert per partita); dopo il calcio d'inizio il database ignora ogni modifica. Non fa mai fallire la richiesta. */
 export async function recordPicks(env, rows) {
   if (!rows?.length) return 0;
-  try { await supabaseUpsert(env, "market_picks", rows, "game_id,engine"); return rows.length; } catch (e) { console.error("Stay Live market picks:", errorMessage(e)); return 0; }
+  try { await supabaseUpsert(env, "market_picks", rows, "game_id,engine,rule"); return rows.length; } catch (e) { console.error("Stay Live market picks:", errorMessage(e)); return 0; }
 }
 
 /** Confronto accoppiato tra la scelta (x) e una politica di riferimento (y) sulle partite in cui ENTRAMBE hanno scelto: differenza di tasso e test sui casi discordanti. */

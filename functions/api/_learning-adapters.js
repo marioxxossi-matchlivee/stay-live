@@ -95,8 +95,8 @@ export function comboRecords(rows) {
  * (A: 1X2 più probabile · B: stessa regola sul mercato · C: sempre il più probabile). Studio di sola lettura: tassi di centro, copertura, Brier della probabilità dichiarata
  * e confronto accoppiato con la regola sul mercato. Nessun effetto sulla diagnostica principale.
  */
-export function studyPicks(rows) {
-  const rs = (rows ?? []).filter((r) => r && r.settled === true), games = rs.length;
+export function studyPicks(rows, rule = null) {
+  const rs = (rows ?? []).filter((r) => r && r.settled === true && (!rule || r.rule === rule)), games = rs.length;
   const hit = (r, k) => (typeof r[k] === "boolean" ? (r[k] ? 1 : 0) : null);
   const pol = (keyF, pF, wonF) => {
     const ps = rs.filter((r) => r[keyF] != null && r[keyF] !== "over05" && hit(r, wonF) != null && prob(r[pF]) != null);

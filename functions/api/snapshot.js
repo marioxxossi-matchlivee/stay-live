@@ -2,7 +2,7 @@ import { errorMessage, json, loadFinals, missingConfig, supabaseGet } from "./_l
 import { MODEL, VISIBLE_KEYS, analyzeMatch, buildContext } from "./model.js";
 import { loadBrainInputs } from "./_brain.js";
 import { applyEngine, otherEngine, withEngine } from "./_engine.js";
-import { pickRow, recordPicks } from "./_pick-market.js";
+import { pickRowsAll, recordPicks } from "./_pick-market.js";
 import { comboRows, engineRows, legRows, modelVersion, predictionRow, recordCombos, recordEngine, recordLegs, recordPredictions } from "./_predictions.js";
 
 /**
@@ -48,7 +48,7 @@ export async function onRequest({ request, env }) {
     let picks = 0;
     try {
       const verW = withEngine("weighted", () => modelVersion());
-      const pickRows = complete.map((m) => pickRow(m, withEngine("weighted", () => analyzeMatch(m, ctx, { ...(br.byGame.get(m.game_id) ?? {}) })), { now, ver: verW })).filter(Boolean);
+      const pickRows = pickRowsAll(complete, (m) => withEngine("weighted", () => analyzeMatch(m, ctx, { ...(br.byGame.get(m.game_id) ?? {}) })), { now, ver: verW });
       picks = await recordPicks(env, pickRows);
     } catch (e) { console.error("Stay Live scelta mercato:", errorMessage(e)); }
     const [stored, storedLegs] = await Promise.all([recordPredictions(env, rows), recordLegs(env, legs), recordCombos(env, combos)]);

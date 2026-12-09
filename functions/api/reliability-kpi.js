@@ -2,7 +2,7 @@ import { errorMessage, json, missingConfig, supabaseGetAll } from "./_lib.js";
 import { applyEngine } from "./_engine.js";
 import { modelVersion } from "./_predictions.js";
 import { buildKpi } from "./_kpi.js";
-import { PICK_RULE, reportPicks } from "./_pick-market.js";
+import { PICK_RULE, PICK_RULE_V1, reportPicks } from "./_pick-market.js";
 
 /**
  * GET /api/reliability-kpi
@@ -24,10 +24,10 @@ export async function onRequest({ env }) {
       }, 1000, 12),
       // Scelta del mercato (tabella nuova): se la vista non c'è ancora il resto non cambia.
       supabaseGetAll(env, "market_pick_results", {
-        select: "game_id,rule,engine,settled,abstain,reason,pick_key,pick_p,pick_odds,ctl_a_key,ctl_a_p,ctl_b_key,ctl_b_p,ctl_c_key,ctl_c_p,won_pick,won_a,won_b,won_c,kickoff_at", rule: `eq.${PICK_RULE.ver}`, settled: "eq.true", order: "kickoff_at.asc,game_id.asc",
-      }, 1000, 12).catch(() => null),
+        select: "game_id,rule,engine,settled,abstain,reason,pick_key,pick_p,pick_odds,ctl_a_key,ctl_a_p,ctl_b_key,ctl_b_p,ctl_c_key,ctl_c_p,won_pick,won_a,won_b,won_c,kickoff_at", settled: "eq.true", order: "kickoff_at.asc,game_id.asc",
+      }, 1000, 20).catch(() => null),
     ]);
-    return json({ ...buildKpi({ rows, picks, ver }), market: markets ? { rule: PICK_RULE, ...reportPicks(markets, { rule: PICK_RULE.ver }) } : null }, 200, { "cache-control": "public, max-age=60" });
+    return json({ ...buildKpi({ rows, picks, ver }), market: markets ? { rule: PICK_RULE, ...reportPicks(markets, { rule: PICK_RULE.ver }) } : null, marketRef: markets ? { rule: PICK_RULE_V1, ...reportPicks(markets, { rule: PICK_RULE_V1.ver }) } : null }, 200, { "cache-control": "public, max-age=60" });
   } catch (error) {
     console.error("Stay Live reliability-kpi:", errorMessage(error));
     return json({ error: errorMessage(error) }, 502);
