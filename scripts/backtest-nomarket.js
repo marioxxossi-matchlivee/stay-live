@@ -16,7 +16,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { MODEL, buildContext, marketsFromMatrix, outcomes, scoreMatrix, teamForm } from "../functions/api/model.js";
+import { MODEL, buildContext, createOnlineRatings, marketsFromMatrix, outcomes, scoreMatrix, teamForm } from "../functions/api/model.js";
 import { normalize, withModel } from "./backtest.js";
 import { holm, pairedStats } from "../functions/api/_kpi.js";
 
@@ -73,32 +73,12 @@ function lambdasOf(hyp, cfg, r, before, ctxFor, st) {
   return { lh: clamp(lh, MODEL.lambdaMin, MODEL.lambdaMax), la: clamp(la, MODEL.lambdaMin, MODEL.lambdaMax), sample };
 }
 
-/** Stato dei rating online: medie di campionato (stessa formula del modello) e un rating attacco/difesa per squadra e per ogni eta della griglia. */
-function newState(etas) {
-  const lg = new Map(), pooled = { n: 0, h: 0, a: 0 };
-  const shrink = (x) => ({ home: (x.h + MODEL.priorWeight * MODEL.priorHome) / (x.n + MODEL.priorWeight), away: (x.a + MODEL.priorWeight * MODEL.priorAway) / (x.n + MODEL.priorWeight) });
-  return {
-    online: new Map(etas.map((e) => [e, new Map()])),
-    means(league) { const own = lg.get(league); return own && own.n >= MODEL.minLeagueMatches ? shrink(own) : shrink(pooled); },
-    update(r) {
-      const m = this.means(r.league), neutral = Boolean(r.neutral_site);
-      for (const [eta, s] of this.online) {
-        const h = s.get(r.home_id) ?? { ...ONE }, a = s.get(r.away_id) ?? { ...ONE };
-        const eh = (neutral ? (m.home + m.away) / 2 : m.home) * h.a * a.d, ea = (neutral ? (m.home + m.away) / 2 : m.away) * a.a * h.d;
-        const gh = r.home_score / clamp(eh, 0.2, 4) - 1, ga = r.away_score / clamp(ea, 0.2, 4) - 1;
-        s.set(r.home_id, { a: h.a * Math.exp(eta * gh), d: h.d * Math.exp(eta * ga) }); s.set(r.away_id, { a: a.a * Math.exp(eta * ga), d: a.d * Math.exp(eta * gh) });
-      }
-      if (!neutral) { const x = lg.get(r.league) ?? lg.set(r.league, { n: 0, h: 0, a: 0 }).get(r.league); x.n += 1; x.h += r.home_score; x.a += r.away_score; pooled.n += 1; pooled.h += r.home_score; pooled.a += r.away_score; }
-    },
-  };
-}
-
 export function run(rowsIn, { hyps = Object.keys(GRID), quoteFrom = QUOTE_FROM, trainFrac = 0.6, valFrac = 0.2, keepDetail = false, minNoQuote = MIN_NOQUOTE } = {}) {
   const rows = normalize(rowsIn.map((r) => ({ ...r, has_quote: r.has_quote === true || r.has_quote === "true" || r.has_quote === "t" })));
   const i1 = Math.floor(rows.length * trainFrac), i2 = Math.floor(rows.length * (trainFrac + valFrac));
   const configs = [{ id: "base", hyp: "base", cfg: {} }];
   for (const h of hyps) for (const cfg of GRID[h]) configs.push({ id: cfgId(h, cfg), hyp: h, cfg });
-  const etas = hyps.includes("online") ? GRID.online.map((c) => c.eta) : [], st = newState(etas);
+  const etas = hyps.includes("online") ? GRID.online.map((c) => c.eta) : [], st = createOnlineRatings(etas);
   const pws = [...new Set(hyps.includes("homeAdv") ? GRID.homeAdv.map((c) => c.pw) : [])];
   const evalRows = [], out = new Map(configs.map((c) => [c.id, []]));
   let ptr = 0;
