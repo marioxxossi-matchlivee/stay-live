@@ -22,3 +22,8 @@ test("report: lo studio delle scelte compare con i dati e resta vuoto senza la v
   const without = buildReport({ football: { rows, picks: [], picksError: "vista assente" } }, { now: Date.parse("2026-12-11T00:00:00Z"), lab: false, reps: 100 });
   assert.equal(without.sports.football.study.picks.games, 0); assert.equal(without.sports.football.study.picksError, "vista assente");
 });
+
+test("studio scelte: la politica C ignora Over 0,5", () => {
+  const s = studyPicks([r(1, { ctl_c_key: "over05", ctl_c_p: 0.95, won_c: true }), r(2, { ctl_c_key: "dc12", ctl_c_p: 0.8, won_c: false })]);
+  assert.equal(s.policies.C.picks, 1); assert.equal(s.policies.C.rate, 0);
+});

@@ -98,3 +98,12 @@ test("confronto accoppiato: nessun caso discordante → nessuna conclusione; z e
   assert.ok(c.z > 5 && c.p < 0.001);
   assert.equal(pairCompare([row(1, { won_b: null })], "won_pick", "won_b").n, 0);
 });
+
+test("Over 0,5 (p ≈ 95%, quota ≈ 1,03) non è mai «il più probabile» della politica C, nemmeno nelle righe già congelate", () => {
+  const r = choosePick([sel("over05", 0.96), sel("dc12", 0.81), sel("dc1x", 0.74)]);
+  assert.equal(r.c.k, "dc12");
+  const legacy = [row(1, { ctl_c_key: "over05", ctl_c_p: 0.95, won_c: true }), row(2, { ctl_c_key: "dc12", ctl_c_p: 0.8, won_c: false })];
+  const c = reportPicks(legacy).policies.find((p) => p.id === "C");
+  assert.equal(c.picks, 1); assert.equal(c.hits, 0); assert.equal(c.claimed, 0.8);
+  assert.equal(reportPicks(legacy).pairs.vsMostLikely.n, 1);
+});
