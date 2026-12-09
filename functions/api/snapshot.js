@@ -48,7 +48,8 @@ export async function onRequest({ request, env }) {
     let picks = 0;
     try {
       const verW = withEngine("weighted", () => modelVersion());
-      const pickRows = pickRowsAll(complete, (m) => withEngine("weighted", () => analyzeMatch(m, ctx, { ...(br.byGame.get(m.game_id) ?? {}) })), { now, ver: verW });
+      // Tutte le partite (anche senza quote: lì decide il solo modello), ciascuna con lo stato delle quote: used = quote di mercato usate, altrimenti solo modello.
+      const pickRows = pickRowsAll(matches, (m) => withEngine("weighted", () => analyzeMatch(m, ctx, { ...(br.byGame.get(m.game_id) ?? {}) })), { now, ver: verW, stateOf: (m) => br.marketState?.get(m.game_id) ?? "missing" });
       picks = await recordPicks(env, pickRows);
     } catch (e) { console.error("Stay Live scelta mercato:", errorMessage(e)); }
     const [stored, storedLegs] = await Promise.all([recordPredictions(env, rows), recordLegs(env, legs), recordCombos(env, combos)]);

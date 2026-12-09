@@ -67,12 +67,12 @@ export function choosePick(cands, rule = PICK_RULE) {
 }
 
 /** Riga di `market_picks` per una partita (stesse condizioni di `legRows`: prima del calcio d'inizio, campione sufficiente). */
-export function pickRow(match, analysis, { now = Date.now(), ver = null, rule = PICK_RULE } = {}) {
+export function pickRow(match, analysis, { now = Date.now(), ver = null, rule = PICK_RULE, marketState = "used" } = {}) {
   const kickoff = Date.parse(match?.kickoff_at);
   if (!analysis?.selections?.length || analysis.confidence === "insufficiente" || !Number.isFinite(kickoff) || kickoff <= now || (match.status && match.status !== "scheduled")) return null;
   const { evald, pick, reason, a, b, c } = choosePick(candidatesOf(analysis), rule);
   return {
-    game_id: match.game_id, engine: ENGINE, rule: rule.ver, league: match.league, kickoff_at: new Date(kickoff).toISOString(), model_ver: ver ?? "?",
+    game_id: match.game_id, engine: ENGINE, rule: rule.ver, league: match.league, kickoff_at: new Date(kickoff).toISOString(), model_ver: ver ?? "?", market_state: marketState,
     pick_key: pick?.k ?? null, pick_p: pick ? r4(pick.p) : null, pick_odds: pick?.odds != null ? r4(pick.odds) : null, abstain: !pick, reason,
     ctl_a_key: a?.k ?? null, ctl_a_p: a ? r4(a.p) : null, ctl_b_key: b?.k ?? null, ctl_b_p: b ? r4(b.pm) : null, ctl_c_key: c?.k ?? null, ctl_c_p: c ? r4(c.p) : null,
     cands: evald.map((x) => ({ k: x.k, p: r4(x.p), ...(x.pm != null ? { pm: r4(x.pm) } : {}), ...(x.odds != null ? { odds: r4(x.odds) } : {}), ok: x.why ? 0 : 1, ...(x.why ? { why: x.why } : {}) })),
@@ -81,8 +81,8 @@ export function pickRow(match, analysis, { now = Date.now(), ver = null, rule = 
 }
 
 /** Righe per tutte le partite e TUTTE le regole in parallelo: l'analisi si calcola una sola volta per partita. */
-export function pickRowsAll(matches, analyzeFn, { now = Date.now(), ver = null, rules = PICK_RULES } = {}) {
-  return matches.flatMap((m) => { const a = analyzeFn(m); return rules.map((rule) => pickRow(m, a, { now, ver, rule })); }).filter(Boolean);
+export function pickRowsAll(matches, analyzeFn, { now = Date.now(), ver = null, rules = PICK_RULES, stateOf = () => "used" } = {}) {
+  return matches.flatMap((m) => { const a = analyzeFn(m), marketState = stateOf(m); return rules.map((rule) => pickRow(m, a, { now, ver, rule, marketState })); }).filter(Boolean);
 }
 
 /** Registra le scelte (upsert per partita); dopo il calcio d'inizio il database ignora ogni modifica. Non fa mai fallire la richiesta. */
@@ -115,8 +115,10 @@ export function reportPicks(rows, { rule = null } = {}) {
   const abst = {}; for (const r of settled) if (r.abstain) abst[r.reason ?? "?"] = (abst[r.reason ?? "?"] ?? 0) + 1;
   const sameKey = settled.filter((r) => r.pick_key && r.ctl_b_key);
   const byKey = {}; for (const r of settled) if (r.pick_key) byKey[r.pick_key] = (byKey[r.pick_key] ?? 0) + 1;
+  const quoted = (r) => (r.market_state ?? "used") === "used";                      // righe senza stato (registrate prima del 09/12/2026) hanno tutte le quote
+  const split = (f) => { const g = settled.filter(f), ps = g.filter((r) => r.pick_key && typeof r.won_pick === "boolean"), h = ps.filter((r) => r.won_pick).length; return { games: g.length, picks: ps.length, hits: h, rate: ps.length ? r4(h / ps.length) : null, ci: ps.length ? wilson(h, ps.length) : null }; };
   return {
-    games, policies, abstained: settled.filter((r) => r.abstain).length, reasons: Object.entries(abst).map(([k, n]) => ({ k, label: REASONS[k] ?? k, n })).sort((x, y) => y.n - x.n),
+    games, bySource: { quote: split(quoted), noQuote: split((r) => !quoted(r)) }, policies, abstained: settled.filter((r) => r.abstain).length, reasons: Object.entries(abst).map(([k, n]) => ({ k, label: REASONS[k] ?? k, n })).sort((x, y) => y.n - x.n),
     pairs: { vsMarket: pairCompare(settled, "won_pick", "won_b"), vsTop1x2: pairCompare(settled, "won_pick", "won_a"), vsMostLikely: pairCompare(settled, "won_pick", "won_c"), sameKeyAsMarket: sameKey.length ? r4(sameKey.filter((r) => r.pick_key === r.ctl_b_key).length / sameKey.length) : null, bothPicked: sameKey.length },
     picksByKey: Object.entries(byKey).map(([k, n]) => ({ k, n })).sort((x, y) => y.n - x.n),
   };

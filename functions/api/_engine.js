@@ -11,7 +11,7 @@ import { supabaseGet, supabaseUpsert } from "./_lib.js";
 
 export const ENGINES = {
   count: { label: "Classico", text: "Gli assenti rendono solo più prudente la probabilità: 0,8 punti per assente." },
-  weighted: { label: "Assenti pesati", text: "Ogni assente sposta i gol attesi in base a importanza e ruolo: attaccanti tolgono gol alla propria squadra, difensori e portiere ne regalano all'avversario." },
+  weighted: { label: "Assenti pesati", text: "Ogni assente sposta i gol attesi in base a importanza e ruolo: attaccanti tolgono gol alla propria squadra, difensori e portiere ne regalano all'avversario. La forza delle squadre è un rating corretto per la forza degli avversari." },
 };
 const FRESH_MS = 30e3;
 let cache = null;     // { mode, at }

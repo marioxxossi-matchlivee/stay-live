@@ -52,6 +52,7 @@ export const MODEL = {
   marketMargin: 0.03,     // sulla probabilità del mercato si tolgono 3 punti per la probabilità prudente
   spreadPenalty: 0.30,    // se le fonti sono in disaccordo, la probabilità prudente cala del 30% della distanza tra la più alta e la più bassa
   xgWeight: 0,            // 0 = solo gol (motore di sempre). Con xG nello storico: peso degli xG nella forza delle squadre, 0–1 (gol attesi misurati dalle occasioni, meno casuali dei gol). Vedi scripts/backtest-xg.js.
+  onlineEta: 0.07,        // SOLO motore weighted: passo del rating attacco/difesa aggiornato partita per partita e corretto per la forza dell'avversario (backtest senza quote 09/12/2026: Brier 1X2 −0,0209 ± 0,0063 su 415 partite, p Holm 0,005; 0 = spento)
   absenceMode: "count",   // "count" = motore classico (gli assenti toccano solo la probabilità prudente) · "weighted" = assenti pesati sui gol attesi (vedi _absences.js). Si cambia dalle Impostazioni.
   injPenalty: 0.008,      // ogni assente confermato (max 8) toglie 0,8 punti alla probabilità prudente: più incertezza, non una previsione sul singolo giocatore
   // Multiple: una gamba per partita, SOLO con quote reali di mercato e valore atteso prudente non negativo (pLow x quota >= legMinEv).
@@ -344,6 +345,32 @@ export function outcomes(hg, ag) {
 }
 
 /** finals: righe {league,kickoff_at,home_id,away_id,home_name,away_name,home_score,away_score,neutral_site} */
+/**
+ * Rating attacco/difesa per squadra aggiornato partita per partita, CORRETTO PER L'AVVERSARIO: dopo ogni partita il rating sale se i gol superano quelli attesi dato il
+ * rating dell'avversario (gol/attesi − 1, mediamente zero se il modello è giusto). Medie di campionato con lo stesso restringimento di buildContext. Usato SOLO dal motore weighted;
+ * lo condivide scripts/backtest-nomarket.js, così ciò che si è misurato è ciò che gira.
+ */
+export function createOnlineRatings(etas) {
+  const lg = new Map(), pooled = { n: 0, h: 0, a: 0 }, online = new Map(etas.map((e) => [e, new Map()])), ONE = { a: 1, d: 1 };
+  const shrink = (x) => ({ home: (x.h + MODEL.priorWeight * MODEL.priorHome) / (x.n + MODEL.priorWeight), away: (x.a + MODEL.priorWeight * MODEL.priorAway) / (x.n + MODEL.priorWeight) });
+  const cl = (x) => Math.min(4, Math.max(0.2, x));
+  return {
+    online,
+    means(league) { const own = lg.get(league); return own && own.n >= MODEL.minLeagueMatches ? shrink(own) : shrink(pooled); },
+    rating(eta, id) { return online.get(eta)?.get(id) ?? ONE; },
+    update(r) {
+      const m = this.means(r.league), neutral = Boolean(r.neutral_site), mid = (m.home + m.away) / 2;
+      for (const [eta, s] of online) {
+        const h = s.get(r.home_id) ?? { ...ONE }, a = s.get(r.away_id) ?? { ...ONE };
+        const eh = (neutral ? mid : m.home) * h.a * a.d, ea = (neutral ? mid : m.away) * a.a * h.d;
+        const gh = r.home_score / cl(eh) - 1, ga = r.away_score / cl(ea) - 1;
+        s.set(r.home_id, { a: h.a * Math.exp(eta * gh), d: h.d * Math.exp(eta * ga) }); s.set(r.away_id, { a: a.a * Math.exp(eta * ga), d: a.d * Math.exp(eta * gh) });
+      }
+      if (!neutral) { const x = lg.get(r.league) ?? lg.set(r.league, { n: 0, h: 0, a: 0 }).get(r.league); x.n += 1; x.h += r.home_score; x.a += r.away_score; pooled.n += 1; pooled.h += r.home_score; pooled.a += r.away_score; }
+    },
+  };
+}
+
 export function buildContext(finals) {
   // Le partite decise ai supplementari o ai rigori hanno nel punteggio anche i gol oltre il 90': falserebbero medie e frequenze (nel database sono ~0,7%).
   const valid = finals.filter((f) => Number.isFinite(f.home_score) && Number.isFinite(f.away_score) && Date.parse(f.kickoff_at) && f.decided_in !== "extra_time" && f.decided_in !== "penalties");
@@ -390,7 +417,13 @@ export function buildContext(finals) {
     push(f.away_id, { t, gf: f.away_score, ga: f.home_score, att: sa / g, def: sh / g, venue: "T", opp: f.home_name, league: f.league });
   }
   for (const list of teams.values()) list.sort((x, y) => y.t - x.t);
-  return { baseline, baseRates, teams, matchCount: valid.length };
+  // Rating per avversario: calcolati solo quando serve (motore weighted), una volta per contesto.
+  const onlineCache = new Map();
+  const online = (eta) => {
+    if (!onlineCache.has(eta)) { const o = createOnlineRatings([eta]); for (const f of [...valid].sort((x, y) => Date.parse(x.kickoff_at) - Date.parse(y.kickoff_at))) o.update(f); onlineCache.set(eta, o); }
+    return onlineCache.get(eta);
+  };
+  return { baseline, baseRates, teams, matchCount: valid.length, online };
 }
 
 export function teamForm(teamId, before, ctx, n) {
@@ -482,8 +515,15 @@ export function analyzeMatch(match, ctx, { n = MODEL.recentN, af = null, market 
   const neutral = Boolean(match.neutral_site);
   const muH = neutral ? base.perTeam : base.home;
   const muA = neutral ? base.perTeam : base.away;
-  const lhBase = clamp(muH * home.attack * away.defense, MODEL.lambdaMin, MODEL.lambdaMax);
-  const laBase = clamp(muA * away.attack * home.defense, MODEL.lambdaMin, MODEL.lambdaMax);
+  // Motore weighted: forza delle squadre dal rating per avversario (backtest 09/12/2026). Classico: forma recente come sempre.
+  const onl = MODEL.absenceMode === "weighted" && MODEL.onlineEta > 0 ? ctx.online?.(MODEL.onlineEta) : null;
+  let lhRaw = muH * home.attack * away.defense, laRaw = muA * away.attack * home.defense;
+  if (onl) {
+    const m = onl.means(match.league), mid = (m.home + m.away) / 2, h = onl.rating(MODEL.onlineEta, match.home_id), a = onl.rating(MODEL.onlineEta, match.away_id);
+    lhRaw = (neutral ? mid : m.home) * h.a * a.d; laRaw = (neutral ? mid : m.away) * a.a * h.d;
+  }
+  const lhBase = clamp(lhRaw, MODEL.lambdaMin, MODEL.lambdaMax);
+  const laBase = clamp(laRaw, MODEL.lambdaMin, MODEL.lambdaMax);
   const ab = MODEL.absenceMode === "weighted" && inj?.w ? absenceAdjust(lhBase, laBase, inj.w) : null;     // classico: ab = null e nulla cambia
   const lh0 = ab ? clamp(ab.lh, MODEL.lambdaMin, MODEL.lambdaMax) : lhBase;
   const la0 = ab ? clamp(ab.la, MODEL.lambdaMin, MODEL.lambdaMax) : laBase;
