@@ -5,7 +5,6 @@ import "./design/football.css";
 import "./design/chrome.css";
 import "./design/matchcard.css";
 import "./design/refine.css";
-import { MIN_ODDS_DEFAULT, adjustPick, clampMinOdds } from "./rules.js";
 import { dayKey, dayParts, eur, esc, fmtTime, num, pct } from "./format.js";
 import { buildPlaysPdf } from "./report.js";
 import { renderAfDetail } from "./afdetail.js";
@@ -17,6 +16,7 @@ import { dqChipHtml, dqListHtml, saveDayState } from "./dataquality.js";
 import { absorbCorners, absorbResults, addPlay, evaluate, simulatedNet, loadPlays, pendingCornerIds, pendingMatchIds, playFromItem, savePlays, signature, duplicateMatchIds } from "./plays.js";
 import { cornerHtml } from "./corners.js";
 import { actionsHtml, comboHtml, comboListHtml, combosOf, panelHtml, pickBannerHtml, probBarHtml } from "./cardparts.js";
+import { weekendHtml, weekendMultiple } from "./weekend.js";
 import { icon, iconFill } from "./icons.js";
 import { accordionHtml, filterRows, groupByDay, playHeadHtml, searchRows, groupByDayLeague, splitRows } from "./playlist.js";
 import { showToast } from "./toast.js";
@@ -42,10 +42,9 @@ const openAcc = new Set();
 const reduceMotion = () => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 const state = {
   matches: [], leagues: [], continents: [], league: "all", navOpen: false, day: null, q: "", usage: null,
-  n: 24, minOdds: MIN_ODDS_DEFAULT, loading: false, error: null, banner: null, syncTried: false, updatedAt: null,
+  n: 24, loading: false, error: null, banner: null, syncTried: false, updatedAt: null,
 };
-const MINODDS_KEY = "stayLive.minOdds";
-try { localStorage.removeItem(MINODDS_KEY); } catch { /* nessuna quota minima: il valore salvato in passato non si usa più */ }
+try { localStorage.removeItem("stayLive.minOdds"); } catch { /* nessuna quota minima: il valore salvato in passato non si usa più */ }
 state.rules = null;            // regole del motore (soglie) inviate con l'elenco, per spiegare i verdetti
 state.onlyNew = false;         // filtro «Nuovi»: solo i pronostici comparsi dopo l'ultima visita
 /** «Nuovo pronostico»: partite con un pronostico mai visto su questo dispositivo (di solito generato ad app chiusa). Stato in localStorage. */
@@ -177,8 +176,8 @@ async function fillCrests(leagueIds) {
 /* ---------- Lista ---------- */
 /** Etichetta delle fonti usate dal cervello unico: API = pronostico di API-Football, Q = quote di mercato. */
 const basisTag = (b) => (!b || b === "storico" ? "" : `<i class="api-tag" title="${b === "mercato" ? "Calcolato con le quote di mercato" : b === "api" ? "Calcolato con il pronostico di API-Football" : "Calcolato con il pronostico di API-Football e le quote di mercato"}">${b === "api+mercato" ? "API+Q" : b === "api" ? "API" : "Q"}</i>`);
-/** Scelta della partita con la quota minima scelta dall'utente (Impostazioni). */
-const pk = (m) => adjustPick(m.pick, state.minOdds);
+/** Pronostico pubblicato della partita (solo se la probabilità arriva alla soglia; nessuna quota minima). */
+const pk = (m) => m.pick;
 /** Ricerca libera: ogni parola digitata deve comparire nel nome di una squadra, del campionato (esteso o breve) o della nazione. Senza accenti né maiuscole. */
 const fold = (x) => String(x ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 function matchesQuery(m) {
@@ -308,6 +307,12 @@ function renderSaveDay() {
   cd.hidden = !todo || state.loading || Boolean(state.error);
   if (!cd.dataset.busy) { cd.disabled = false; cd.textContent = `Completa i dati (${todo} da completare)`; }
 }
+/** «Multipla del weekend» sopra la lista (solo motore «Assenti pesati», vista per giorno, senza ricerca): giocate pubblicate con quota reale, una per campionato. */
+function weekendBoxHtml() {
+  if (state.day === "results" || state.q.trim() || state.loading || state.error || state.rules?.star == null) return "";       // solo con il motore «Assenti pesati» (nessuna soglia di pronostico nel classico)
+  const multi = weekendMultiple(state.matches.filter((m) => inScope(m.league)));
+  return weekendHtml(multi, { league: (id) => leagueName(id, true), fmt: (iso) => `${dayParts(dayKey(iso)).dm} ${fmtTime.format(new Date(iso))}` });
+}
 function render() {
   renderLeagueNav();
   renderDays();
@@ -333,7 +338,7 @@ function render() {
   const listEl = $("#list");
   if (animateNext) { listEl.classList.add("anim"); animateNext = false; clearTimeout(animTimer); animTimer = setTimeout(() => listEl.classList.remove("anim"), 700); } else listEl.classList.remove("anim");   // un ridisegno senza cambio di filtro non rilancia l'ingresso delle righe
   listEl.innerHTML = state.loading && !state.matches.length ? Array.from({ length: 4 }, () => `<div class="row skel" aria-hidden="true"><i></i><i></i><i></i></div>`).join("")
-    : list.length ? (state.onlyNew ? `<div class="np-bar"><span>${list.length === 1 ? "1 partita nuova" : `${list.length} partite nuove`}</span><button class="btn-s" type="button" data-np-clear>${icon("check")}Segna come viste</button></div>` : "") + list.map((m, k) => rowHtml(m, k)).join("")
+    : list.length ? (state.onlyNew ? `<div class="np-bar"><span>${list.length === 1 ? "1 partita nuova" : `${list.length} partite nuove`}</span><button class="btn-s" type="button" data-np-clear>${icon("check")}Segna come viste</button></div>` : weekendBoxHtml()) + list.map((m, k) => rowHtml(m, k)).join("")
     : `<div class="empty">${state.loading ? "Carico i dati…" : state.error ? "" : state.q.trim() ? `Nessuna partita trovata per «${esc(state.q.trim())}».` : "Nessuna partita per questa selezione."}</div>`;
   $("#refresh").disabled = state.loading;
   $("#refresh").classList.toggle("spin", state.loading || Boolean(state.syncing));
@@ -349,7 +354,7 @@ async function openDetail(id) {
   $("#detail").showModal();
   $("#detail-body").innerHTML = `<div class="af-loading"><i></i>Calcolo in corso…</div>`;
   try {
-    detailState = { id, af: null, afStarted: false, data: await getJson(`/api/analysis?id=${encodeURIComponent(id)}&n=${state.n}&minodds=${state.minOdds}`) };
+    detailState = { id, af: null, afStarted: false, data: await getJson(`/api/analysis?id=${encodeURIComponent(id)}&n=${state.n}`) };
     renderDetail();
   } catch (e) {
     $("#detail-body").innerHTML = `<h2 class="d-title">Analisi non disponibile</h2><p class="d-sub">${esc(e.message)}</p>`;
@@ -379,7 +384,7 @@ function scheduleAnalysisRetry() {
   anTimer = setTimeout(async () => {
     if (detailState?.id !== id) return;
     try {
-      const data = await getJson(`/api/analysis?id=${encodeURIComponent(id)}&n=${state.n}&minodds=${state.minOdds}`);
+      const data = await getJson(`/api/analysis?id=${encodeURIComponent(id)}&n=${state.n}`);
       if (detailState?.id !== id) return;
       const box = $("#detail"), y = box.scrollTop;
       detailState.data = data; detailState.anTries = tries + 1; renderDetail(); box.scrollTop = y;
@@ -880,7 +885,6 @@ document.addEventListener("click", (e) => {
 document.addEventListener("change", (e) => {
   const t = e.target;
   if (t.matches("[data-plsel]")) { t.checked ? playSel.ids.add(t.dataset.plsel) : playSel.ids.delete(t.dataset.plsel); paintPlaySel(); return; }
-  if (t.id === "min-odds") { state.minOdds = clampMinOdds(t.value); t.value = String(state.minOdds); try { localStorage.setItem(MINODDS_KEY, String(state.minOdds)); } catch { /* preferenza non salvata */ } render(); showToast(`Quota minima ${num(state.minOdds)}`); if (detailState?.id) openDetailKeep(); return; }
 });
 document.addEventListener("input", (e) => {
   const t = e.target;
@@ -888,7 +892,7 @@ document.addEventListener("input", (e) => {
 });
 async function openDetailKeep() {
   const id = detailState.id;
-  detailState = { ...detailState, id, data: await getJson(`/api/analysis?id=${encodeURIComponent(id)}&n=${state.n}&minodds=${state.minOdds}`) };
+  detailState = { ...detailState, id, data: await getJson(`/api/analysis?id=${encodeURIComponent(id)}&n=${state.n}`) };
   renderDetail();
 }
 /* Fogli (dettaglio e preview): chiusura animata, Esc, sfondo e trascinamento verso il basso sono in sheet.js. */
@@ -1098,7 +1102,6 @@ async function autoCorners({ force = false } = {}) {
     }
   } finally { cornerBusy = false; state.cornerNote = ""; render(); }
 }
-{ const mi = $("#min-odds"); if (mi) mi.value = String(state.minOdds); }
 $("#refresh").addEventListener("click", () => { if (document.body.dataset.view === "plays") refreshPlays(); else manualRefresh(); });
 setInterval(() => { if (document.visibilityState === "visible" && !state.error) { state.syncTried = false; load(); } }, 5 * 60e3);
 

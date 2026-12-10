@@ -21,6 +21,7 @@ export function combosOf(m) {
 
 export function pickBannerHtml(m) {
   const pick = m.pick && m.pick.confidence !== "insufficiente" ? m.pick : null;
+  if (!pick && m.skipped && m.skipped.confidence !== "insufficiente") return `<div class="pb-banner none"><span class="pb-tag">Nessun pronostico</span><span class="pb-sub">il più probabile (${esc(pickParts(m.skipped).key)}) è al ${esc(pct(m.skipped.p))}, sotto la soglia del ${esc(pct(m.skipped.min))}</span></div>`;
   if (!pick) return `<div class="pb-banner none"><span class="pb-tag">Pronostico</span><span class="pb-sub">dati ancora insufficienti</span></div>`;
   const { key, sub } = pickParts(pick), p = m.mk?.x?.[pick.key]?.p ?? pick.p;
   return `<div class="pb-banner"><div class="pb-l"><span class="pb-tag">Pronostico</span><span class="pb-line"><b class="pb-key">${esc(key)}</b><span class="pb-sub">${esc(sub)}</span></span></div>

@@ -42,8 +42,9 @@ export function combosBlockHtml(a, pick) {
 }
 
 export function forecastHtml(a) {
-  const pick = forecastOf(a);
+  const below = a?.skipped?.reason === "below_threshold" && !a?.pick, pick = below ? null : forecastOf(a);   // sotto la soglia di pubblicazione: nessun pronostico (i mercati restano)
   const head = (extra = "") => `<header class="fc-head"><span class="fc-tag">Pronostico</span>${a?.confidence ? `<small>affidabilità ${esc(a.confidence)}</small>` : ""}${extra}</header>`;
+  if (below && a.confidence !== "insufficiente") return `<article class="fc none">${head()}<p class="fc-empty">Nessun pronostico: l'esito più probabile (${esc(a.skipped.label)}) è al ${pct(a.skipped.p)}, sotto la soglia del ${pct(a.skipped.min)}. Probabilità e mercati restano visibili qui sotto.</p></article>`;
   if (!pick) return `<article class="fc none">${head()}<p class="fc-empty">Dati insufficienti per un pronostico su questa partita.</p></article>`;
   const inf = influences(a, pick);
   const odd = pick.odds?.median > 1 ? `<span class="fc-odd">quota ${num(pick.odds.median)}</span>` : "";
