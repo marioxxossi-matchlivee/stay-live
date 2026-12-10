@@ -27,6 +27,9 @@ test("weighAbsences: importanza nota usata, ignota = valore medio e ruolo ignoto
   assert.ok(Math.abs(w.def - (0.8 * 0 + 0.6 * 1 + ABS.defaultImportance * ABS.posDef.U)) < 1e-3);
   assert.deepEqual(weighAbsences([], imp), { n: 0, known: 0, att: 0, def: 0 });
   assert.equal(weighAbsences([{ id: 5 }], new Map([[5, { position: "Attacker", importance: 7 }]])).att, 1, "importanza oltre 1 limitata a 1");
+  const teamScoped = new Map([["10:9", { position: "Attacker", importance: 0.9 }], ["20:9", { position: "Attacker", importance: 0.2 }]]);
+  assert.equal(weighAbsences([{ id: 9 }], teamScoped, 10).att, 0.9, "usa l'importanza della squadra corretta");
+  assert.equal(weighAbsences([{ id: 9 }], teamScoped, 20).att, 0.2, "lo stesso giocatore in un'altra squadra non eredita il peso precedente");
 });
 
 test("absenceAdjust: senza assenti nulla cambia; attaccanti tolgono alla propria squadra, difensori regalano all'avversario; tetto rispettato", () => {

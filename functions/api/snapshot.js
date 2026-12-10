@@ -1,7 +1,7 @@
 import { errorMessage, json, loadFinals, missingConfig, supabaseGet } from "./_lib.js";
-import { MODEL, VISIBLE_KEYS, analyzeMatch, buildContext } from "./model.js";
+import { ENGINE_VARIANTS, MODEL, VISIBLE_KEYS, analyzeMatch, buildContext } from "./model.js";
 import { loadBrainInputs } from "./_brain.js";
-import { applyEngine, otherEngine, withEngine } from "./_engine.js";
+import { applyEngine, withEngine } from "./_engine.js";
 import { pickRowsAll, recordPicks } from "./_pick-market.js";
 import { comboRows, engineRows, legRows, modelVersion, predictionRow, recordCombos, recordEngine, recordLegs, recordPredictions } from "./_predictions.js";
 
@@ -37,13 +37,29 @@ export async function onRequest({ request, env }) {
     const rows = analyses.map(([m, a]) => predictionRow(m, a, { now, ver })).filter(Boolean);
     const legs = analyses.flatMap(([m, a]) => legRows(m, a, { now, ver, multigol: true }));
     const combos = analyses.flatMap(([m, a]) => comboRows(m, a, { now, ver }));
-    // Confronto in tempo reale: si calcola anche l'ALTRO motore sulle stesse partite e si registrano entrambi (tabella engine_legs). Non tocca i pronostici mostrati e non fa mai fallire il giro.
+    // Esperimento shadow a quattro bracci: count / solo rating online / soli assenti / entrambi.
+    // Registra anche partite senza quote: la presenza del mercato viene classificata da market_pick_results.market_state.
+    // La copertura infortuni viene codificata nel suffisso model_ver (i1 = risposta injuries in cache, i0 = dato non disponibile).
+    // Nessuna variante modifica il motore attivo, le predictionRows o i pronostici mostrati.
     let engineLegs = 0;
     try {
-      const active = MODEL.absenceMode ?? "count", alt = otherEngine(active), verAlt = withEngine(alt, () => modelVersion());
-      const altRows = complete.flatMap((m) => engineRows(m, withEngine(alt, () => analyzeMatch(m, ctx, { only: VISIBLE_KEYS, ...(br.byGame.get(m.game_id) ?? {}) })), alt, { now, ver: verAlt }));
-      engineLegs = await recordEngine(env, [...analyses.flatMap(([m, a]) => engineRows(m, a, active, { now, ver })), ...altRows]);
-    } catch (e) { console.error("Stay Live confronto motori:", errorMessage(e)); }
+      const variants = Object.keys(ENGINE_VARIANTS);
+      for (const variant of variants) {
+        const config = ENGINE_VARIANTS[variant];
+        const variantModel = { ...MODEL, absenceMode: config.absences ? "weighted" : "count" };
+        const verVariant = modelVersion(variantModel, variant);
+        const variantRows = matches.flatMap((m) => {
+          const extra = br.byGame?.get(m.game_id) ?? null;
+          const injuriesLoaded = Array.isArray(extra?.inj?.list?.home) && Array.isArray(extra?.inj?.list?.away);
+          const marketLoaded = br.marketState?.get(m.game_id) === "used";
+          const analysis = analyzeMatch(m, ctx, { only: VISIBLE_KEYS, ...(extra ?? {}), variant });
+          const coverageVersion = `${verVariant}|m${marketLoaded ? 1 : 0}|i${injuriesLoaded ? 1 : 0}`;
+          const engineKey = marketLoaded ? variant : `${variant}_no_market`;
+          return engineRows(m, analysis, engineKey, { now, ver: coverageVersion });
+        });
+        engineLegs += await recordEngine(env, variantRows);
+      }
+    } catch (e) { console.error("Stay Live esperimento quattro motori:", errorMessage(e)); }
     // Scelta del mercato per partita (SOLO motore «weighted», qualunque sia quello attivo): una riga per partita in market_picks, con astensione e politiche di riferimento. Non tocca i pronostici mostrati e non fa mai fallire il giro.
     let picks = 0;
     try {

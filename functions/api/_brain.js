@@ -115,9 +115,15 @@ export async function attachAbsenceWeights(env, byGame, maps) {
   const imp = new Map();
   if (teams.size) {
     const rows = await supabaseGet(env, "player_importance", { select: "af_team_id,af_player_id,season,position,importance", af_team_id: `in.(${[...teams].join(",")})`, order: "season.desc", limit: 5000 }).catch(() => []);
-    for (const r of rows) if (!imp.has(r.af_player_id)) imp.set(r.af_player_id, r);      // la stagione più recente per prima
+    for (const r of rows) { const key = `${r.af_team_id}:${r.af_player_id}`; if (!imp.has(key)) imp.set(key, r); }      // stagione più recente per squadra/giocatore
   }
-  for (const v of byGame.values()) if (v.inj?.list) v.inj.w = { home: weighAbsences(v.inj.list.home, imp), away: weighAbsences(v.inj.list.away, imp) };
+  for (const [id, v] of byGame) if (v.inj?.list) {
+    const map = maps.get(id);
+    v.inj.w = {
+      home: weighAbsences(v.inj.list.home, imp, map?.home_team_id),
+      away: weighAbsences(v.inj.list.away, imp, map?.away_team_id),
+    };
+  }
 }
 
 /** Riassunto per le risposte delle API: quante partite hanno pronostico e quote, e se serve riprovare. */

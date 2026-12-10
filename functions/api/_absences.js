@@ -39,11 +39,11 @@ export function listAbsent(list, map) {
 }
 
 /** Attacco e difesa persi da una squadra. `importance`: Map(id giocatore → { position, importance }). */
-export function weighAbsences(players, importance) {
+export function weighAbsences(players, importance, teamId = null) {
   let att = 0, def = 0, known = 0;
   const list = players ?? [];
   for (const p of list) {
-    const r = p?.id != null ? importance?.get?.(p.id) : null;
+    const r = p?.id != null ? (importance?.get?.(`${teamId}:${p.id}`) ?? importance?.get?.(p.id)) : null;
     const imp = r && Number.isFinite(Number(r.importance)) ? Math.min(1, Math.max(0, Number(r.importance))) : ABS.defaultImportance, pos = r ? posClass(r.position) : "U";
     if (r) known += 1;
     att += imp * ABS.posAtt[pos];

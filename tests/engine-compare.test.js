@@ -76,6 +76,27 @@ test("engineRows: sei mercati per motore, solo partite future, gol attesi e vers
   assert.deepEqual(engineRows(m, all, "count", { now: Date.now(), ver: "v" }).map((r) => r.sel_key).sort(), [...ENGINE_KEYS].sort(), "nel confronto entrano solo 1X2 e doppia chance");
 });
 
+
+test("le quattro varianti shadow isolano rating online e assenti senza cambiare il motore operativo", () => {
+  const { ctx, teams } = world();
+  const m = { game_id: "af-shadow", league: "seriea", kickoff_at: "2026-12-20T18:00:00Z", status: "scheduled", home_id: teams[0], away_id: teams[3], home_name: "h", away_name: "a", neutral_site: false };
+  const inj = { home: 2, away: 1, w: { home: { n: 2, known: 2, att: 1.2, def: 0.2 }, away: { n: 1, known: 1, att: 0.1, def: 0.8 } } };
+  const before = MODELS.MODEL.absenceMode;
+  const variants = Object.fromEntries(["count", "online", "absence", "weighted"].map((variant) => [variant, MODELS.analyzeMatch(m, ctx, { only: MODELS.VISIBLE_KEYS, inj, variant })]));
+  assert.equal(MODELS.MODEL.absenceMode, before, "le varianti shadow non modificano il motore operativo");
+  const home = (a) => a.selections.find((s) => s.key === "home").p;
+  assert.notEqual(home(variants.count), home(variants.online), "online aggiunge solo il rating avversario");
+  assert.notEqual(home(variants.count), home(variants.absence), "absence aggiunge solo la correzione degli assenti");
+  assert.notEqual(home(variants.count), home(variants.weighted), "weighted combina le due componenti");
+  assert.notEqual(modelVersion(), modelVersion({ ...MODELS.MODEL, absenceMode: "count" }, "online"), "versioni shadow separate dalla versione operativa");
+  const eta = MODELS.MODEL.onlineEta;
+  const model = { ...MODELS.MODEL, absenceMode: "count" };
+  const absenceVersion = modelVersion(model, "absence"), onlineVersion = modelVersion(model, "online");
+  model.onlineEta = eta + 0.01;
+  assert.equal(modelVersion(model, "absence"), absenceVersion, "la versione solo assenti non dipende dal rating online");
+  assert.notEqual(modelVersion(model, "online"), onlineVersion, "la versione online dipende dal suo eta");
+});
+
 test("compareHtml: vuoto, pochi casi e verdetto; nessun undefined/NaN", () => {
   assert.match(compareHtml(null), /nessuna partita conclusa/i);
   const few = compareHtml(compareEngines(Array.from({ length: 10 }, (_, i) => row(i, "home", [0.4, 0.3, 0.3], [0.5, 0.25, 0.25]))));
