@@ -56,7 +56,7 @@ per_game as (
       when max(m.home_score) = max(m.away_score) then 'draw'
       else 'away'
     end as outcome,
-    bool_or(coalesce(mp.market_used, false)) as market_used,
+    max(split_part(split_part(p.model_ver, '|m', 2), '|', 1)) filter (where p.engine in ('count', 'count_no_market')) as market_loaded,
     max(split_part(p.model_ver, '|i', 2)) filter (where p.engine in ('count', 'count_no_market')) as injuries_loaded,
     max(p.ph) filter (where p.engine in ('count', 'count_no_market')) as c_h,
     max(p.pd) filter (where p.engine in ('count', 'count_no_market')) as c_d,
@@ -72,11 +72,6 @@ per_game as (
     max(p.pa) filter (where p.engine in ('weighted', 'weighted_no_market')) as w_a
   from per_engine p
   join public.matches m on m.game_id = p.game_id
-  left join (
-    select game_id, bool_or(market_state = 'used') as market_used
-    from public.market_pick_results
-    group by game_id
-  ) mp on mp.game_id = p.game_id
   where m.status = 'final'
     and m.home_score is not null and m.away_score is not null
     and coalesce(m.decided_in, '') not in ('extra_time', 'penalties')
@@ -95,7 +90,7 @@ scored as (
   from per_game
 )
 select
-  case when market_used then 'con_quote' else 'senza_quote_o_non_usate' end as mercato,
+  case when market_loaded = '1' then 'con_quote' else 'senza_quote_o_non_usate' end as mercato,
   case when injuries_loaded = '1' then 'injuries_disponibili' else 'injuries_non_disponibili' end as copertura_infortuni,
   count(*) as partite,
   round(avg(b_count)::numeric, 5) as brier_count,
