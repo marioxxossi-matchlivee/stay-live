@@ -93,10 +93,9 @@ test("le quattro varianti shadow isolano rating online e assenti senza cambiare 
   try {
     const model = { ...MODELS.MODEL, absenceMode: "count" };
     const absenceVersion = modelVersion(model, "absence"), onlineVersion = modelVersion(model, "online");
-    MODELS.MODEL.onlineEta = eta + 0.01;
+    model.onlineEta = eta + 0.01;
     assert.equal(modelVersion(model, "absence"), absenceVersion, "la versione solo assenti non dipende dal rating online");
     assert.notEqual(modelVersion(model, "online"), onlineVersion, "la versione online dipende dal suo eta");
-  } finally { MODELS.MODEL.onlineEta = eta; }
 });
 
 test("compareHtml: vuoto, pochi casi e verdetto; nessun undefined/NaN", () => {
