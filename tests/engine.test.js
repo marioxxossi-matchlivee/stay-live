@@ -120,3 +120,13 @@ test("endpoint /api/engine: GET restituisce motori e versioni, POST valida il co
     const nokey = await engineRoute({ request: new Request("https://s.test/api/engine"), env: {} }); assert.equal(nokey.status, 503);
   } finally { undo(); NEW.MODEL.absenceMode = "count"; }
 });
+
+test("soglia della stella: cambia la versione del solo motore weighted; il classico resta quello del backup", async () => {
+  const old = await loadBackupVersion(), keep = NEW.MODEL.starMinP, mode = NEW.MODEL.absenceMode;
+  try {
+    NEW.MODEL.absenceMode = "count"; NEW.MODEL.starMinP = 0.75; const c75 = modelVersion(); NEW.MODEL.starMinP = 0.8;
+    assert.equal(modelVersion(), c75, "classico: la soglia non lo riguarda"); assert.equal(c75, old.modelVersion());
+    NEW.MODEL.absenceMode = "weighted"; NEW.MODEL.starMinP = 0.75; const w75 = modelVersion(); NEW.MODEL.starMinP = 0.8;
+    assert.notEqual(modelVersion(), w75, "weighted: la soglia fa parte della versione"); assert.notEqual(w75, c75);
+  } finally { NEW.MODEL.starMinP = keep; NEW.MODEL.absenceMode = mode; }
+});

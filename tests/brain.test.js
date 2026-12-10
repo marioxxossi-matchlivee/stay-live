@@ -161,3 +161,35 @@ test("calibrateStorico: neutra senza parametri adattati; con parametri normalizz
   assert.ok(Math.abs(cal.home + cal.draw + cal.away - 1) < 1e-9);
   for (const k of ["home", "draw", "away", "dc1x", "dcx2", "dc12"]) assert.ok(cal[k] > 0 && cal[k] < 1);
 });
+
+test("motore weighted: forecastPick solo 1X2 e doppia chance (12 incluso), la quota non entra nella scelta; il classico resta com'era", async () => {
+  const { forecastPick, MODEL } = await import("../functions/api/model.js");
+  const { withEngine } = await import("../functions/api/_engine.js");
+  const mk = (key, p, odds = null) => ({ key, p, pLow: p - 0.05, odds: odds ? { median: odds } : null });
+  const list = [mk("over05", 0.95), mk("home", 0.50), mk("dc1x", 0.70), mk("dc12", 0.76)];
+  withEngine("weighted", () => {
+    const a = forecastPick(list);
+    assert.equal(a.key, "dc12", "12 eleggibile, Over 0,5 escluso, senza quota reale"); assert.equal("lowOdds" in a, false); assert.equal("noOdds" in a, false);
+    assert.equal(forecastPick([mk("dc1x", 0.95, 1.01), mk("dc12", 0.9, 1.08)]).key, "dc1x", "quota bassissima: la scelta non cambia");
+  });
+  withEngine("count", () => { const c = forecastPick(list); assert.equal(c.key, "over05"); assert.equal(c.noOdds, true); assert.equal(c.lowOdds, true); });
+  assert.equal(MODEL.starMinP, 0.75);
+});
+
+test("motore weighted: pronostico solo da starMinP in su; sotto, skipped e nessun calcolo perso. Il classico non ha soglia", async () => {
+  const { analyzeMatch, buildContext, MODEL } = await import("../functions/api/model.js");
+  const { withEngine } = await import("../functions/api/_engine.js");
+  const day = 864e5; let t = Date.parse("2026-08-20T18:00:00Z"); const finals = [];
+  for (let r = 0; r < 12; r += 1) for (const [h, a] of [["a", "b"], ["c", "d"]]) { const [x, y] = r % 2 ? [a, h] : [h, a]; finals.push({ league: "seriea", kickoff_at: new Date(t).toISOString(), home_id: x, away_id: y, home_name: x, away_name: y, home_score: x === "a" ? 3 : 1, away_score: y === "a" ? 3 : 1, neutral_site: false }); t += day; }
+  const m = { league: "seriea", kickoff_at: "2026-10-30T18:00:00Z", home_id: "a", away_id: "b", neutral_site: false }, ctx = buildContext(finals), saved = MODEL.starMinP;
+  try {
+    withEngine("weighted", () => {
+      MODEL.starMinP = 0; const open = analyzeMatch(m, ctx, { n: 8 });
+      assert.ok(open.pick && open.skipped === null);
+      MODEL.starMinP = 0.99; const shut = analyzeMatch(m, ctx, { n: 8 });
+      assert.equal(shut.pick, null); assert.equal(shut.skipped.key, open.pick.key); assert.equal(shut.skipped.min, 0.99); assert.equal(shut.skipped.reason, "below_threshold");
+      assert.deepEqual(shut.selections.map((s) => s.p), open.selections.map((s) => s.p), "le probabilità non cambiano: si pubblica solo meno");
+    });
+    withEngine("count", () => { MODEL.starMinP = 0.99; const c = analyzeMatch(m, ctx, { n: 8 }); assert.equal(c.skipped?.reason, undefined, "il classico ignora starMinP"); });
+  } finally { MODEL.starMinP = saved; }
+});

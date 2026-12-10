@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { MODEL, analyzeMatch, buildContext } from "../functions/api/model.js";
-import { PICK_RULE, PICK_RULES, PICK_RULE_V1, candidatesOf, choosePick, pairCompare, pickRow, recordPicks, reportPicks, whyNot } from "../functions/api/_pick-market.js";
+import { PICK_RULE, PICK_RULES, PICK_RULE_V1, PICK_RULE_V2, candidatesOf, choosePick, pairCompare, pickRow, recordPicks, reportPicks, whyNot } from "../functions/api/_pick-market.js";
 
 const choose = (c) => choosePick(c, PICK_RULE_V1);          // i test storici sono sulla regola prudente
 const day = 86400e3;
@@ -20,7 +20,7 @@ test("candidati: mercati, fasce Multigol e combo da un'analisi vera del modello"
   const a = analyzeMatch({ league: "seriea", kickoff_at: "2026-10-30T18:00:00Z", home_id: "a", away_id: "b", neutral_site: false }, buildContext(league()), { n: 8 });
   const withPick = { ...a, pick: a.selections.find((x) => x.key === "dc1x") };       // le combo si costruiscono sul pronostico principale
   const c = candidatesOf(withPick);
-  assert.equal(candidatesOf(a).some((x) => x.type === "combo"), false);
+  assert.equal(candidatesOf({ ...a, pick: null }).some((x) => x.type === "combo"), false);
   assert.ok(c.filter((x) => x.type === "sel").length >= 14);
   assert.equal(c.filter((x) => x.type === "mg").length, 5);
   assert.ok(c.some((x) => x.type === "combo"));
@@ -109,17 +109,28 @@ test("Over 0,5 (p ≈ 95%, quota ≈ 1,03) non è mai «il più probabile» dell
   assert.equal(reportPicks(legacy).pairs.vsMostLikely.n, 1);
 });
 
-test("regola pick-2: ammette Multigol e «12», soglia 0,75 inclusiva, quota minima, e resta in parallelo alla prudente", () => {
-  assert.deepEqual(PICK_RULES.map((r) => r.ver), ["pick-1", "pick-2"]); assert.equal(PICK_RULES.at(-1), PICK_RULE);
+test("regola pick-2 (storica): ammette Multigol e «12», soglia 0,75 inclusiva, quota minima, e resta in parallelo alla prudente", () => {
+  assert.deepEqual(PICK_RULES.map((r) => r.ver), ["pick-1", "pick-2", "pick-3"]); assert.equal(PICK_RULES[1], PICK_RULE_V2); assert.equal(PICK_RULES.at(-1), PICK_RULE);
   const mg = (k, p) => sel(k, p, { type: "mg" });
-  const a = choosePick([mg("mg14", 0.78), sel("dc1x", 0.74), sel("home", 0.5)], PICK_RULE);
+  const a = choosePick([mg("mg14", 0.78), sel("dc1x", 0.74), sel("home", 0.5)], PICK_RULE_V2);
   assert.equal(a.pick.k, "mg14");
   assert.equal(choosePick([mg("mg14", 0.78), sel("dc1x", 0.74)], PICK_RULE_V1).pick.k, "dc1x");          // la prudente non ammette Multigol
+  assert.equal(choosePick([sel("dc1x", 0.74)], PICK_RULE_V2).reason, "below_threshold");
+  assert.equal(choosePick([sel("dc1x", 0.75)], PICK_RULE_V2).pick.k, "dc1x");
+  assert.equal(choosePick([sel("dc12", 0.8, { odds: 1.23 })], PICK_RULE_V2).reason, "odds_below_min");       // «12» quasi mai: la quota è sotto 1,25
+  assert.equal(choosePick([sel("dc12", 0.8, { odds: 1.3 })], PICK_RULE_V2).pick.k, "dc12");
+  assert.equal(choosePick([mg("mg36", 0.74), mg("mg13", 0.6)], PICK_RULE_V2).reason, "below_threshold");
+});
+
+test("regola pick-3 (= stella della scheda): 1X2 e doppia chance, 12 incluso, soglia 0,75 inclusiva, nessun vincolo di quota", async () => {
+  const { MODEL } = await import("../functions/api/model.js");
+  assert.equal(PICK_RULE.ver, "pick-3"); assert.equal(PICK_RULE.minP, MODEL.starMinP); assert.equal(PICK_RULE.minOdds, null);
+  const mg = (k, p) => sel(k, p, { type: "mg" });
+  assert.equal(choosePick([mg("mg14", 0.9), sel("dc1x", 0.78), sel("home", 0.5)], PICK_RULE).pick.k, "dc1x", "Multigol mai: non è il pronostico della scheda");
+  assert.equal(choosePick([sel("dc12", 0.8, { odds: 1.05 }), sel("dc1x", 0.7)], PICK_RULE).pick.k, "dc12", "12 eleggibile, quota bassissima non conta");
+  assert.equal(choosePick([sel("dc12", 0.8)], PICK_RULE).pick.k, "dc12", "senza quota reale il pronostico c'è lo stesso");
   assert.equal(choosePick([sel("dc1x", 0.74)], PICK_RULE).reason, "below_threshold");
   assert.equal(choosePick([sel("dc1x", 0.75)], PICK_RULE).pick.k, "dc1x");
-  assert.equal(choosePick([sel("dc12", 0.8, { odds: 1.23 })], PICK_RULE).reason, "odds_below_min");       // «12» quasi mai: la quota è sotto 1,25
-  assert.equal(choosePick([sel("dc12", 0.8, { odds: 1.3 })], PICK_RULE).pick.k, "dc12");
-  assert.equal(choosePick([mg("mg36", 0.74), mg("mg13", 0.6)], PICK_RULE).reason, "below_threshold");
 });
 
 test("rapporto per regola: le righe di un'altra regola non entrano", () => {
@@ -143,9 +154,9 @@ test("pickRowsAll: una riga per partita e per regola, analisi calcolata una volt
   const ms = ["g1", "g2", "g3"].map((id) => ({ game_id: id, league: "seriea", kickoff_at: "2026-10-30T18:00:00Z", status: "scheduled" }));
   let calls = 0;
   const rows = pickRowsAll(ms, () => { calls += 1; return a; }, { now: Date.parse("2026-10-30T10:00:00Z"), ver: "v" });
-  assert.equal(calls, 3); assert.equal(rows.length, 6);
-  assert.deepEqual([...new Set(rows.map((r) => r.rule))].sort(), ["pick-1", "pick-2"]);
-  assert.equal(new Set(rows.map((r) => `${r.game_id}|${r.engine}|${r.rule}`)).size, 6);
+  assert.equal(calls, 3); assert.equal(rows.length, 9);
+  assert.deepEqual([...new Set(rows.map((r) => r.rule))].sort(), ["pick-1", "pick-2", "pick-3"]);
+  assert.equal(new Set(rows.map((r) => `${r.game_id}|${r.engine}|${r.rule}`)).size, 9);
   assert.equal(pickRowsAll(ms, () => a, { now: Date.parse("2026-10-30T19:00:00Z") }).length, 0);     // calcio d'inizio passato: nessuna riga
 });
 
@@ -159,4 +170,31 @@ test("stato delle quote: registrato per ogni riga; il rapporto separa partite co
   const rep = reportPicks([row(1), row(2, { market_state: "used" }), row(3, { market_state: "missing", won_pick: false }), row(4, { market_state: "waiting", abstain: true, pick_key: null, won_pick: null })]);
   assert.equal(rep.bySource.quote.games, 2); assert.equal(rep.bySource.quote.hits, 2);
   assert.equal(rep.bySource.noQuote.games, 2); assert.equal(rep.bySource.noQuote.picks, 1); assert.equal(rep.bySource.noQuote.hits, 0);
+});
+
+test("motore weighted: la stella della scheda, il blu e la scelta registrata (pick-3) coincidono sempre; sotto soglia astensione ovunque", async () => {
+  const { MODEL, VISIBLE_KEYS, marketsOf } = await import("../functions/api/model.js");
+  const { withEngine } = await import("../functions/api/_engine.js");
+  const { gen } = await import("./helpers-synthetic-league.js");
+  const rows = gen({ teams: 16, rounds: 90, seed: 3 }).map((r) => ({ league: "seriea", kickoff_at: r.kickoff_at, home_id: r.home_id, away_id: r.away_id, home_name: r.home_id, away_name: r.away_id, home_score: r.home_score, away_score: r.away_score, neutral_site: false }));
+  const ctx = buildContext(rows.slice(0, 400));
+  let n = 0, published = 0, skipped = 0;
+  withEngine("weighted", () => {
+    assert.equal(MODEL.absenceMode, "weighted");
+    for (const r of rows.slice(400, 640)) {
+      const a = analyzeMatch(r, ctx, { only: VISIBLE_KEYS }); if (a.confidence === "insufficiente") continue; n += 1;
+      const rule = choosePick(candidatesOf(a), PICK_RULE);
+      if (a.pick) {
+        published += 1;
+        assert.ok(a.pick.p >= MODEL.starMinP - 1e-9);
+        assert.equal(rule.pick?.k, a.pick.key, "stessa scelta della stella");
+        const mk = marketsOf(a), grp = a.pick.key.startsWith("dc") ? "dc" : "esito";
+        assert.equal(mk.b[grp], a.pick.key, "il blu del gruppo è la stella");
+      } else {
+        skipped += 1;
+        assert.equal(rule.pick, null, "sotto soglia: astensione anche nel registro"); assert.ok(a.skipped && a.skipped.p < MODEL.starMinP);
+      }
+    }
+  });
+  assert.ok(n > 50 && published > 5 && skipped > 5, `campione utile (${n}/${published}/${skipped})`);
 });
