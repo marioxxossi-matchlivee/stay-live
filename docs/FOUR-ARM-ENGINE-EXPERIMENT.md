@@ -43,7 +43,7 @@ with per_engine as (
     max(e.p) filter (where e.sel_key = 'away') as pa,
     max(e.model_ver) as model_ver
   from public.engine_legs e
-  where e.engine in ('count', 'online', 'absence', 'weighted')
+  where e.engine in ('count', 'online', 'absence', 'weighted', 'count_no_market', 'online_no_market', 'absence_no_market', 'weighted_no_market')
   group by e.game_id, e.engine
 ),
 per_game as (
@@ -57,19 +57,19 @@ per_game as (
       else 'away'
     end as outcome,
     max(mp.market_state) as market_state,
-    max(split_part(p.model_ver, '|i', 2)) filter (where p.engine = 'count') as injuries_loaded,
-    max(p.ph) filter (where p.engine = 'count') as c_h,
-    max(p.pd) filter (where p.engine = 'count') as c_d,
-    max(p.pa) filter (where p.engine = 'count') as c_a,
-    max(p.ph) filter (where p.engine = 'online') as o_h,
-    max(p.pd) filter (where p.engine = 'online') as o_d,
-    max(p.pa) filter (where p.engine = 'online') as o_a,
-    max(p.ph) filter (where p.engine = 'absence') as a_h,
-    max(p.pd) filter (where p.engine = 'absence') as a_d,
-    max(p.pa) filter (where p.engine = 'absence') as a_a,
-    max(p.ph) filter (where p.engine = 'weighted') as w_h,
-    max(p.pd) filter (where p.engine = 'weighted') as w_d,
-    max(p.pa) filter (where p.engine = 'weighted') as w_a
+    max(split_part(p.model_ver, '|i', 2)) filter (where p.engine in ('count', 'count_no_market')) as injuries_loaded,
+    max(p.ph) filter (where p.engine in ('count', 'count_no_market')) as c_h,
+    max(p.pd) filter (where p.engine in ('count', 'count_no_market')) as c_d,
+    max(p.pa) filter (where p.engine in ('count', 'count_no_market')) as c_a,
+    max(p.ph) filter (where p.engine in ('online', 'online_no_market')) as o_h,
+    max(p.pd) filter (where p.engine in ('online', 'online_no_market')) as o_d,
+    max(p.pa) filter (where p.engine in ('online', 'online_no_market')) as o_a,
+    max(p.ph) filter (where p.engine in ('absence', 'absence_no_market')) as a_h,
+    max(p.pd) filter (where p.engine in ('absence', 'absence_no_market')) as a_d,
+    max(p.pa) filter (where p.engine in ('absence', 'absence_no_market')) as a_a,
+    max(p.ph) filter (where p.engine in ('weighted', 'weighted_no_market')) as w_h,
+    max(p.pd) filter (where p.engine in ('weighted', 'weighted_no_market')) as w_d,
+    max(p.pa) filter (where p.engine in ('weighted', 'weighted_no_market')) as w_a
   from per_engine p
   join public.matches m on m.game_id = p.game_id
   left join public.market_pick_results mp on mp.game_id = p.game_id
