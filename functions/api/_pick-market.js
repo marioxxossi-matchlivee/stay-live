@@ -7,7 +7,7 @@
 //   · NIENTE calibrazione: provata walk-forward su 19 mercati, non migliora fuori campione (Over/Under 2,5 peggiora).
 // Politiche di riferimento registrate accanto alla scelta, per il confronto a coppie sulle stesse partite:
 //   A = 1X2 più probabile · B = stessa regola sulle probabilità del MERCATO · C = sempre il mercato più probabile (senza vincoli).
-import { multigolOf } from "./model.js";
+import { MODEL, multigolOf } from "./model.js";
 import { bestCombos, comboOptions } from "./combo.js";
 import { wilson } from "../../src/efficiency.js";
 import { pTwoSided } from "./_kpi.js";
@@ -18,8 +18,12 @@ import { errorMessage, supabaseUpsert } from "./_lib.js";
 // copertura 78% → 72%, centrate 75,3% → 79,9% (dichiarato ≈ 79%). Attenzione: il 97% delle scelte di pick-2 sono Multigol, mercato SENZA abilità dimostrata
 // contro la frequenza fissa: il tasso di centro sale perché la probabilità di base è alta, non perché il modello sappia di più. «12» passa quasi mai (quota minima 1,25).
 export const PICK_RULE_V1 = Object.freeze({ ver: "pick-1", minP: 0.70, minOdds: 1.25, allowed: Object.freeze(["home", "away", "dc1x", "dcx2"]) });
-export const PICK_RULE = Object.freeze({ ver: "pick-2", minP: 0.75, minOdds: 1.25, allowed: Object.freeze(["home", "away", "dc1x", "dcx2", "dc12", "mg13", "mg14", "mg24", "mg25", "mg36"]) });
-export const PICK_RULES = Object.freeze([PICK_RULE_V1, PICK_RULE]);   // tutte registrate in parallelo; l'ultima è quella in uso
+export const PICK_RULE_V2 = Object.freeze({ ver: "pick-2", minP: 0.75, minOdds: 1.25, allowed: Object.freeze(["home", "away", "dc1x", "dcx2", "dc12", "mg13", "mg14", "mg24", "mg25", "mg36"]) });
+// pick-3 (10/12/2026): la STESSA regola della stella ★ della scheda partita. Mercati = 1X2 e doppia chance (12 incluso: misurato calibrato, centra quanto dichiara), il più probabile,
+// pubblicato solo da MODEL.starMinP (0,75) in su; NESSUN vincolo di quota (né minima né obbligatoria). Niente Multigol: non è il pronostico che l'app mostra, e falsava la percentuale di affidabilità.
+// Sotto soglia = astensione (nessun pronostico, nessuna stella), come sulla scheda: così l'affidabilità mostrata misura esattamente le stelle pubblicate.
+export const PICK_RULE = Object.freeze({ ver: "pick-3", minP: MODEL.starMinP, minOdds: null, allowed: Object.freeze(["home", "draw", "away", "dc1x", "dcx2", "dc12"]) });
+export const PICK_RULES = Object.freeze([PICK_RULE_V1, PICK_RULE_V2, PICK_RULE]);   // tutte registrate in parallelo; l'ultima è quella in uso
 export const ENGINE = "weighted";
 export const REASONS = { no_allowed: "nessun mercato ammesso", below_threshold: "probabilità sotto soglia", odds_below_min: "quota sotto il minimo", gate: "abilità non dimostrata" };
 const ONE_X_TWO = ["home", "draw", "away"];
@@ -46,7 +50,7 @@ export function whyNot(c, rule = PICK_RULE, { useMarket = false } = {}) {
   const p = useMarket ? c.pm : c.p;
   if (!rule.allowed.includes(c.k)) return "gate";
   if (useMarket && p == null) return "gate";
-  if (c.odds != null && c.odds < rule.minOdds) return "odds_below_min";
+  if (rule.minOdds != null && c.odds != null && c.odds < rule.minOdds) return "odds_below_min";
   if (!(p >= rule.minP)) return "below_threshold";
   return null;
 }

@@ -82,22 +82,23 @@ export async function buildFixtures(env) {
     const byLeague = Object.fromEntries(states.map((s) => [s.league, s]));
     const all = window.map((m) => {
       const open = m.status === "scheduled" || m.status === "in_progress";
-      let pick = null, ou = null, mk = null;
+      let pick = null, skipped = null, hasCalc = false, ou = null, mk = null;
       if (open) {
         const extra = br?.byGame.get(m.game_id) ?? null;
         const key = `${sig}|${m.game_id}|${m.kickoff_at}|${m.status}|${extra ? JSON.stringify(extra) : ""}`;
         let hit = MEMO.get(key);
-        if (!hit) { const analysis = analyzeMatch(m, ctx, { only: VISIBLE_KEYS, ...(extra ?? {}) }); hit = { pick: compactPick(analysis), ou: ou25Of(analysis), mk: marketsOf(analysis) }; if (MEMO.size > 3000) MEMO.clear(); MEMO.set(key, hit); }
-        ({ pick, ou, mk } = hit);
+        if (!hit) { const analysis = analyzeMatch(m, ctx, { only: VISIBLE_KEYS, ...(extra ?? {}) }); hit = { pick: compactPick(analysis), skipped: analysis.skipped?.reason === "below_threshold" ? { key: analysis.skipped.key, label: analysis.skipped.label, p: analysis.skipped.p, min: analysis.skipped.min, confidence: analysis.confidence } : null, calc: Boolean(analysis.pick || analysis.skipped?.reason === "below_threshold"), ou: ou25Of(analysis), mk: marketsOf(analysis) }; if (MEMO.size > 3000) MEMO.clear(); MEMO.set(key, hit); }
+        ({ pick, skipped, ou, mk } = hit); hasCalc = hit.calc ?? pick != null;
       }
       return {
         id: m.game_id, league: m.league, round: m.round, kickoffAt: m.kickoff_at, status: m.status,
         home: m.home_name, away: m.away_name, ...withLogos(m, logos), homeScore: m.home_score, awayScore: m.away_score,
         pick,
+        skipped,                                                                  // più probabile ma sotto la soglia di pubblicazione: la partita resta, senza pronostico né stella
         ou,                                                                       // Over/Under 2,5 in breve (compatibilità con le versioni precedenti dell'app)
         mk,                                                                       // tutti i mercati della partita (1X2, doppia chance, gol, over/under) con le stesse probabilità del consiglio
         corner: cr?.byGame.get(m.game_id) ?? null,                                // corner (quote di API-Football), solo se già scaricati
-        dq: open ? completenessOf({ now, kickoff: m.kickoff_at, odds: (br ?? brFar)?.marketState.get(m.game_id) ?? brFar?.marketState.get(m.game_id), predictions: br?.state.get(m.game_id) ?? brFar?.state.get(m.game_id), stats: pick != null, corners: cr?.state.get(m.game_id) === "used" || (cctx && Date.parse(m.kickoff_at) < now + 7 * 86400e3) ? "used" : cr?.state.get(m.game_id), tasks: tasksBy.get(m.game_id) ?? [] }) : null,   // completezza dei dati (vedi _completeness.js)
+        dq: open ? completenessOf({ now, kickoff: m.kickoff_at, odds: (br ?? brFar)?.marketState.get(m.game_id) ?? brFar?.marketState.get(m.game_id), predictions: br?.state.get(m.game_id) ?? brFar?.state.get(m.game_id), stats: hasCalc, corners: cr?.state.get(m.game_id) === "used" || (cctx && Date.parse(m.kickoff_at) < now + 7 * 86400e3) ? "used" : cr?.state.get(m.game_id), tasks: tasksBy.get(m.game_id) ?? [] }) : null,   // completezza dei dati (vedi _completeness.js)
         cornerModel: open && cctx && Date.parse(m.kickoff_at) < now + 7 * 86400e3 ? cornerModel(cctx, { league: m.league, kickoff_at: m.kickoff_at, home_id: m.home_id, away_id: m.away_id }) : null,   // modello Stay Live sui corner storici reali (distinto dalle quote)
       };
     });

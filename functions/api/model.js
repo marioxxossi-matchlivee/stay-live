@@ -49,6 +49,10 @@ export const MODEL = {
   // PRONOSTICO PER OGNI PARTITA: sempre l'esito più probabile tra 1X2 e doppia chance. La quota minima NON lo cambia: se la sua quota (solo reale: mai stimata)
   // manca o è sotto forecastMinOdds la partita non viene selezionata (nessun pronostico), invece di ripiegare su un esito meno probabile.
   forecastMinOdds: 1.0,   // nessun vincolo di quota: serve solo una quota reale di mercato (senza, la partita non si pronostica)
+  // SOLO MOTORE «ASSENTI PESATI» (weighted): il pronostico e la stella ★ seguono un'altra regola. Esito più probabile tra 1X2 e doppia chance (12 incluso), NESSUN vincolo di quota
+  // (né minima né obbligatoria), pubblicato solo se la probabilità arriva a starMinP; sotto, la partita resta con tutti i calcoli e i mercati ma senza pronostico.
+  // Il motore classico resta com'era (regola sopra, versione invariata). Misura sui registri (2.267 partite, 07/11-09/12/2026): 81,2% centrate sul 59% delle partite, dichiarato 81,2%.
+  starMinP: 0.75,
   marketMargin: 0.03,     // sulla probabilità del mercato si tolgono 3 punti per la probabilità prudente
   spreadPenalty: 0.30,    // se le fonti sono in disaccordo, la probabilità prudente cala del 30% della distanza tra la più alta e la più bassa
   xgWeight: 0,            // 0 = solo gol (motore di sempre). Con xG nello storico: peso degli xG nella forza delle squadre, 0–1 (gol attesi misurati dalle occasioni, meno casuali dei gol). Vedi scripts/backtest-xg.js.
@@ -488,8 +492,20 @@ export function verdictFor(sel, sample, odds = null) {
 /** Quota di riferimento di una selezione: quella reale di mercato; se manca, la quota equa ridotta del margine medio del bookmaker (mai presentata come reale). */
 export const refOdds = (s) => (s.odds?.median > 1 ? s.odds.median : s.p > 0 ? 1 / s.p / (1 + MODEL.bookMargin) : 0);
 
-/** Pronostico di una partita: l'esito più probabile, sempre. `lowOdds` = la sua quota REALE manca o è sotto forecastMinOdds: in quel caso la partita non si seleziona (lo decide analyzeMatch). Non è un verdetto BET/EVITA. */
+/** Motore che usa la regola della stella senza quota (weighted). Il classico non cambia. */
+export const starRuleOn = () => MODEL.absenceMode === "weighted";
+
+/**
+ * Pronostico di una partita: l'esito più probabile, sempre. Non è un verdetto BET/EVITA.
+ * Classico: `lowOdds` = la sua quota REALE manca o è sotto forecastMinOdds: in quel caso la partita non si seleziona (lo decide analyzeMatch).
+ * Weighted: solo 1X2 e doppia chance (12 incluso), la quota non entra nella scelta; se si pubblica lo decide analyzeMatch (soglia starMinP).
+ */
 export function forecastPick(selections) {
+  if (starRuleOn()) {
+    const list = selections.filter((s) => Number.isFinite(s.p) && VISIBLE_KEYS.includes(s.key));
+    if (!list.length) return null;
+    return { ...[...list].sort((a, b) => b.p - a.p || b.pLow - a.pLow)[0], forecast: true };
+  }
   const list = selections.filter((s) => Number.isFinite(s.p));
   if (!list.length) return null;
   const top = [...list].sort((a, b) => b.p - a.p || b.pLow - a.pLow)[0];
@@ -594,8 +610,15 @@ export function analyzeMatch(match, ctx, { n = MODEL.recentN, af = null, market 
     .sort(interestOrder);
   const forecast = forecastPick(selections);
   const betPick = ranked[0] ?? null;                                // scelta storica per valore (BET/EVITA): resta per i backtest di affidabilità
-  const pick = forecast && !forecast.lowOdds ? forecast : null;      // quota del pronostico sotto il minimo: partita non selezionata (nessun esito alternativo)
-  const skipped = forecast?.lowOdds ? { key: forecast.key, p: forecast.p, odds: forecast.noOdds ? null : round(forecast.odds.median, 2), min: MODEL.forecastMinOdds } : null;
+  let pick, skipped;
+  if (starRuleOn()) {      // weighted: pubblicato solo da starMinP in su; sotto, nessun pronostico ma i calcoli restano
+    const published = Boolean(forecast) && forecast.p >= MODEL.starMinP - 1e-9;
+    pick = published ? forecast : null;
+    skipped = forecast && !published ? { key: forecast.key, label: forecast.label, p: forecast.p, min: MODEL.starMinP, reason: "below_threshold" } : null;
+  } else {
+    pick = forecast && !forecast.lowOdds ? forecast : null;      // quota del pronostico sotto il minimo: partita non selezionata (nessun esito alternativo)
+    skipped = forecast?.lowOdds ? { key: forecast.key, p: forecast.p, odds: forecast.noOdds ? null : round(forecast.odds.median, 2), min: MODEL.forecastMinOdds } : null;
+  }
   const scores = [];
   m.forEach((row, i) => row.forEach((v, j) => scores.push({ score: `${i}-${j}`, p: round(v) })));
   scores.sort((a, b) => b.p - a.p);
@@ -642,6 +665,7 @@ const FORM_LETTER = (r) => (r.gf > r.ga ? "V" : r.gf < r.ga ? "P" : "N");
  * Tutti i mercati di una partita in forma compatta, per la lista (stesse probabilità del consiglio principale: nessun secondo calcolo).
  * x[chiave] = { p, l: prudente, e: vantaggio sulla media, o: quota reale, ev: valore atteso, g: 1 conferma / -1 contraddice / 0, v: 1 se BET, c: codice del verdetto, sp: distanza tra le fonti }
  * b = esito più pronosticato per gruppo: 1X2 e gol/no gol = il più probabile; over/under e doppia chance = il più interessante secondo il motore.
+ * Motore weighted: anche la doppia chance = la più probabile, così il blu coincide con la stella ★ (che cade sempre su una di queste celle).
  * st = dati reali su cui poggiano le motivazioni (gol attesi, medie gol, forma). null se il campione è insufficiente.
  */
 export function marketsOf(analysis) {
@@ -653,7 +677,7 @@ export function marketsOf(analysis) {
     const list = keys.map((k) => byKey.get(k)).filter(Boolean);
     // 1X2 e gol/no gol: l'esito più probabile. Over/under e doppia chance: tra i lati favoriti (probabilità >= 50%) il più interessante per il motore.
     const fav = list.filter((s) => s.p >= 0.5);
-    const top = g === "esito" || g === "gol" ? [...list].sort((x, y) => y.p - x.p)[0] : [...(fav.length ? fav : list)].filter(useful).sort(interestOrder)[0] ?? [...list].sort((x, y) => y.p - x.p)[0];
+    const top = g === "esito" || g === "gol" || (g === "dc" && starRuleOn()) ? [...list].sort((x, y) => y.p - x.p)[0] : [...(fav.length ? fav : list)].filter(useful).sort(interestOrder)[0] ?? [...list].sort((x, y) => y.p - x.p)[0];
     b[g] = top?.key ?? null;
   }
   const x = {};
@@ -665,7 +689,7 @@ export function marketsOf(analysis) {
 }
 
 /** Regole del motore che la lista deve conoscere per spiegare i verdetti (una volta sola per risposta, non per partita). */
-export const rulesOf = () => ({ thr: MODEL.betThreshold, maxUseful: MODEL.maxUsefulProb, minEdge: MODEL.minEdge, minPlay: MODEL.minPlayOdds, betSample: MODEL.betSample, margin: MODEL.edgeMargin });
+export const rulesOf = () => ({ star: starRuleOn() ? MODEL.starMinP : null, thr: MODEL.betThreshold, maxUseful: MODEL.maxUsefulProb, minEdge: MODEL.minEdge, minPlay: MODEL.minPlayOdds, betSample: MODEL.betSample, margin: MODEL.edgeMargin });
 
 /** Over/Under 2,5 in breve (per la modalità personalizzata): i due lati e il migliore. null se il campione è insufficiente. */
 export function ou25Of(analysis) {

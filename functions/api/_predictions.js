@@ -11,7 +11,7 @@ const VERSIONED = [
   "afDelta", "afMargin", "afAdviceShift", "afAgree", "afContrast",
 ];
 export function modelVersion(model = MODEL) {
-  const text = JSON.stringify([...VERSIONED.map((k) => model[k]), MARKET_SCOPE, NM_PARAMS?.fittedOn ? NM_PARAMS : null, ...(model.absenceMode === "weighted" ? ["weighted", ABS, model.onlineEta] : []), ...(model.xgWeight > 0 ? ["xg", model.xgWeight] : [])]);   // classico: identica alla versione di sempre
+  const text = JSON.stringify([...VERSIONED.map((k) => model[k]), MARKET_SCOPE, NM_PARAMS?.fittedOn ? NM_PARAMS : null, ...(model.absenceMode === "weighted" ? ["weighted", ABS, model.onlineEta, "star", model.starMinP] : []), ...(model.xgWeight > 0 ? ["xg", model.xgWeight] : [])]);   // classico: identica alla versione di sempre
   let h = 0x811c9dc5;                                           // FNV-1a 32 bit
   for (let i = 0; i < text.length; i += 1) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
   return h.toString(16).padStart(8, "0");
