@@ -1,7 +1,7 @@
 import { errorMessage, json, loadFinals, missingConfig, supabaseGet } from "./_lib.js";
 import { ENGINE_VARIANTS, MODEL, VISIBLE_KEYS, analyzeMatch, buildContext } from "./model.js";
 import { loadBrainInputs } from "./_brain.js";
-import { applyEngine, otherEngine, withEngine } from "./_engine.js";
+import { applyEngine } from "./_engine.js";
 import { pickRowsAll, recordPicks } from "./_pick-market.js";
 import { comboRows, engineRows, legRows, modelVersion, predictionRow, recordCombos, recordEngine, recordLegs, recordPredictions } from "./_predictions.js";
 
