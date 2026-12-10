@@ -54,7 +54,8 @@ export async function onRequest({ request, env }) {
           const marketLoaded = br.marketState?.get(m.game_id) === "used";
           const analysis = analyzeMatch(m, ctx, { only: VISIBLE_KEYS, ...(extra ?? {}), variant });
           const coverageVersion = `${verVariant}|m${marketLoaded ? 1 : 0}|i${injuriesLoaded ? 1 : 0}`;
-          return engineRows(m, analysis, variant, { now, ver: coverageVersion });
+          const engineKey = marketLoaded ? variant : `${variant}_no_market`;
+          return engineRows(m, analysis, engineKey, { now, ver: coverageVersion });
         });
         engineLegs += await recordEngine(env, variantRows);
       }
