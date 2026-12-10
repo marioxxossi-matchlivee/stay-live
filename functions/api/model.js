@@ -76,6 +76,14 @@ export const MODEL = {
   afContrast: 0.35,
 };
 
+/** Quattro bracci sperimentali: separano il rating online dall'effetto degli assenti. */
+export const ENGINE_VARIANTS = Object.freeze({
+  count: { online: false, absences: false },
+  online: { online: true, absences: false },
+  absence: { online: false, absences: true },
+  weighted: { online: true, absences: true },
+});
+
 export const SELECTIONS = [
   { key: "home", market: "Esito finale 1X2", label: "1 · Vittoria casa" },
   { key: "draw", market: "Esito finale 1X2", label: "X · Pareggio" },
@@ -523,7 +531,9 @@ export const interestOrder = (x, y) => (y.verdict === "BET") - (x.verdict === "B
 
 const afRank = (s) => (s.agree === "conferma" ? 0 : s.agree === "contraddice" ? 2 : 1);
 
-export function analyzeMatch(match, ctx, { n = MODEL.recentN, af = null, market = null, inj = null, only = null } = {}) {
+export function analyzeMatch(match, ctx, { n = MODEL.recentN, af = null, market = null, inj = null, only = null, variant = null } = {}) {
+  const variantConfig = variant == null ? null : ENGINE_VARIANTS[variant];
+  if (variant != null && !variantConfig) throw new Error(`Variante motore non valida: ${variant}`);
   const before = Date.parse(match.kickoff_at) || Date.now();
   const base = ctx.baseline(match.league);
   const home = teamForm(match.home_id, before, ctx, n);
@@ -531,8 +541,10 @@ export function analyzeMatch(match, ctx, { n = MODEL.recentN, af = null, market 
   const neutral = Boolean(match.neutral_site);
   const muH = neutral ? base.perTeam : base.home;
   const muA = neutral ? base.perTeam : base.away;
-  // Motore weighted: forza delle squadre dal rating per avversario (backtest 09/12/2026). Classico: forma recente come sempre.
-  const onl = MODEL.absenceMode === "weighted" && MODEL.onlineEta > 0 ? ctx.online?.(MODEL.onlineEta) : null;
+  // La modalità operativa mantiene il comportamento storico; `variant` abilita i quattro bracci indipendenti solo nel confronto shadow.
+  const useOnline = variantConfig ? variantConfig.online : MODEL.absenceMode === "weighted";
+  const useAbsences = variantConfig ? variantConfig.absences : MODEL.absenceMode === "weighted";
+  const onl = useOnline && MODEL.onlineEta > 0 ? ctx.online?.(MODEL.onlineEta) : null;
   let lhRaw = muH * home.attack * away.defense, laRaw = muA * away.attack * home.defense;
   if (onl) {
     const m = onl.means(match.league), mid = (m.home + m.away) / 2, h = onl.rating(MODEL.onlineEta, match.home_id), a = onl.rating(MODEL.onlineEta, match.away_id);
@@ -540,7 +552,7 @@ export function analyzeMatch(match, ctx, { n = MODEL.recentN, af = null, market 
   }
   const lhBase = clamp(lhRaw, MODEL.lambdaMin, MODEL.lambdaMax);
   const laBase = clamp(laRaw, MODEL.lambdaMin, MODEL.lambdaMax);
-  const ab = MODEL.absenceMode === "weighted" && inj?.w ? absenceAdjust(lhBase, laBase, inj.w) : null;     // classico: ab = null e nulla cambia
+  const ab = useAbsences && inj?.w ? absenceAdjust(lhBase, laBase, inj.w) : null;     // nel confronto shadow online e assenti sono indipendenti
   const lh0 = ab ? clamp(ab.lh, MODEL.lambdaMin, MODEL.lambdaMax) : lhBase;
   const la0 = ab ? clamp(ab.la, MODEL.lambdaMin, MODEL.lambdaMax) : laBase;
   const ou = ouAnchorOf(market, lh0 + la0);                                      // gol totali agganciati alla quota Over/Under (se c'è), stessa ripartizione casa/trasferta
