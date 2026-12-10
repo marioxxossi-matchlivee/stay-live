@@ -73,6 +73,9 @@ per_game as (
   from per_engine p
   join public.matches m on m.game_id = p.game_id
   left join public.market_pick_results mp on mp.game_id = p.game_id
+  where m.status = 'final'
+    and m.home_score is not null and m.away_score is not null
+    and coalesce(m.decided_in, '') not in ('extra_time', 'penalties')
   group by p.game_id
 ),
 scored as (
