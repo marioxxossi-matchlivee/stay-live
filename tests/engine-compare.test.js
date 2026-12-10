@@ -90,12 +90,11 @@ test("le quattro varianti shadow isolano rating online e assenti senza cambiare 
   assert.notEqual(home(variants.count), home(variants.weighted), "weighted combina le due componenti");
   assert.notEqual(modelVersion(), modelVersion({ ...MODELS.MODEL, absenceMode: "count" }, "online"), "versioni shadow separate dalla versione operativa");
   const eta = MODELS.MODEL.onlineEta;
-  try {
-    const model = { ...MODELS.MODEL, absenceMode: "count" };
-    const absenceVersion = modelVersion(model, "absence"), onlineVersion = modelVersion(model, "online");
-    model.onlineEta = eta + 0.01;
-    assert.equal(modelVersion(model, "absence"), absenceVersion, "la versione solo assenti non dipende dal rating online");
-    assert.notEqual(modelVersion(model, "online"), onlineVersion, "la versione online dipende dal suo eta");
+  const model = { ...MODELS.MODEL, absenceMode: "count" };
+  const absenceVersion = modelVersion(model, "absence"), onlineVersion = modelVersion(model, "online");
+  model.onlineEta = eta + 0.01;
+  assert.equal(modelVersion(model, "absence"), absenceVersion, "la versione solo assenti non dipende dal rating online");
+  assert.notEqual(modelVersion(model, "online"), onlineVersion, "la versione online dipende dal suo eta");
 });
 
 test("compareHtml: vuoto, pochi casi e verdetto; nessun undefined/NaN", () => {
