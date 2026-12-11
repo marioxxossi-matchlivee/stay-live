@@ -62,8 +62,9 @@ export function matchCardHtml(b, { leagueName = (x) => x } = {}) {
   const bar = p ? `<div class="lv-bar" role="img" aria-label="Probabilità dal momento attuale: casa ${esc(pct(p.home))}, pareggio ${esc(pct(p.draw))}, ospite ${esc(pct(p.away))}"><i style="flex:${Math.max(1, p.home * 100)}">${esc(pct(p.home))}</i><i class="x" style="flex:${Math.max(1, p.draw * 100)}">${esc(pct(p.draw))}</i><i class="a" style="flex:${Math.max(1, p.away * 100)}">${esc(pct(p.away))}</i></div>` : "";
   const rows = arr(bd.top).map((r) => boardRow(r, sigs.has(`${r.period}:${r.kind}:${r.who ?? "-"}:${r.sel}:${r.line ?? "-"}`))).join("");
   const exp = f ? `<p class="lv-exp">Gol attesi da qui: <b>${esc(num(f.h))}</b> – <b>${esc(num(f.a))}</b> · coerenza delle quote ${!isNum(f.err) ? "non valutabile" : f.err <= 0.015 ? "buona" : f.err <= 0.03 ? "discreta" : "scarsa"}</p>` : "";
+  const sus = isNum(bd.nSuspect) && bd.nSuspect > 0 ? `<p class="lv-foot">${esc(bd.nSuspect)} confronti scartati: la nostra stima era troppo lontana dalle quote per fidarsi del modello.</p>` : "";
   const table = rows ? `<div class="lv-th"><span>Mercato</span><span>Quota</span><span>Prob.</span><span>Quote</span><span>Valore</span></div><ul class="lv-list">${rows}</ul>` : `<p class="lv-note">Nessun mercato derivato da confrontare ora.</p>`;
-  return `<article class="lv-card">${head}${bar}${exp}${table}</article>`;
+  return `<article class="lv-card">${head}${bar}${exp}${table}${sus}</article>`;
 }
 
 function signalRow(s) {
