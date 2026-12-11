@@ -4,6 +4,7 @@
 // Il cambio sport avviene dal menu a tendina in alto a destra e mostra un finto caricamento (palla che rimbalza + skeleton).
 import "./sport.css";
 import "./monitor-tab.js";
+import "./live-tab.js";
 import { ball } from "./balls.js";
 import { SPORTS, sportMenuHtml } from "./sportmenu.js";
 import { hasSession, ensureFresh, watchSession, signOut, sessionEmail, lastAuthIssue } from "./auth.js";
