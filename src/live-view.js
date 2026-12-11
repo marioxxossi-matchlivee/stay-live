@@ -53,10 +53,13 @@ function boardRow(r, flagged) {
   return `<li class="lv-r${flagged ? " is-sig" : ""}"><span class="lv-sel">${flagged ? `<i class="lv-dot" title="Segnale in osservazione"></i>` : ""}${esc(labelOf(r))}</span><span class="lv-n">${esc(num(r.odds))}</span><span class="lv-n">${esc(pct(r.pCoh))}</span><span class="lv-n lv-mkt">${isNum(r.pMkt) ? esc(pct(r.pMkt)) : "—"}</span><span class="lv-n ${r.ev >= 0 ? "pos" : "neg"}">${esc(sign(r.ev))}</span></li>`;
 }
 
-export function matchCardHtml(b, { leagueName = (x) => x } = {}) {
+export function matchCardHtml(b, { leagueName = (x) => x, now = Date.now() } = {}) {
   const bd = b?.board && typeof b.board === "object" ? b.board : {}, f = bd.fit && typeof bd.fit === "object" ? bd.fit : null, p = bd.probs && typeof bd.probs === "object" ? bd.probs : null, sigs = new Set(arr(bd.signals));
+  const updatedAt = typeof b?.updated_at === "string" ? Date.parse(b.updated_at) : NaN;
+  const updateAge = Number.isFinite(updatedAt) ? Math.max(0, now - updatedAt) : null;
+  const freshness = updateAge == null ? "aggiornamento non disponibile" : updateAge > 5 * 60e3 ? `DATI NON RECENTI · aggiornati ${ageText(updateAge)}` : `aggiornati ${ageText(updateAge)}`;
   const reds = (n) => (isNum(n) && n > 0 ? `<i class="lv-red" title="Espulsi: ${esc(n)}">${"▮".repeat(Math.min(2, n))}</i>` : "");
-  const head = `<header class="lv-h"><span class="lv-min">${esc(statusText(b.status, b.minute))}</span><span class="lv-lg">${esc(leagueName(b.league))}</span></header>
+  const head = `<header class="lv-h"><span class="lv-min">${esc(statusText(b.status, b.minute))}</span><span class="lv-lg">${esc(leagueName(b.league))} · ${esc(freshness)}</span></header>
     <div class="lv-m"><span class="lv-t">${esc(b.home)} ${reds(b.red_home)}</span><b class="lv-sc">${esc(b.home_score ?? 0)}–${esc(b.away_score ?? 0)}</b><span class="lv-t r">${reds(b.red_away)} ${esc(b.away)}</span></div>`;
   if (!bd.ok) return `<article class="lv-card">${head}<p class="lv-note">${esc(reasonText(bd.reason) || "In attesa dei dati.")}</p></article>`;
   const bar = p ? `<div class="lv-bar" role="img" aria-label="Probabilità dal momento attuale: casa ${esc(pct(p.home))}, pareggio ${esc(pct(p.draw))}, ospite ${esc(pct(p.away))}"><i style="flex:${Math.max(1, p.home * 100)}">${esc(pct(p.home))}</i><i class="x" style="flex:${Math.max(1, p.draw * 100)}">${esc(pct(p.draw))}</i><i class="a" style="flex:${Math.max(1, p.away * 100)}">${esc(pct(p.away))}</i></div>` : "";
@@ -92,7 +95,7 @@ export function liveHtml(data, { leagueName = (x) => x, now = Date.now() } = {})
   const intro = `<p class="lv-intro">Probabilità e quote delle partite in corso, ricalcolate ogni minuto. I «segnali» sono <b>in osservazione</b>: si registrano e si verificano a fine partita per misurare quanto valgono. <b>Non sono consigli di giocata.</b></p>`;
   const off = !data.configured ? `<p class="lv-note">La migrazione del database per il live non è stata applicata.</p>` : !data.enabled ? `<p class="lv-note">La modalità live è spenta: nessuna partita viene registrata e non si spendono crediti. Per accenderla: <code>update live_config set enabled = true where id = 1;</code></p>` : "";
   const board = arr(data.board).filter((b) => b && typeof b === "object");
-  const cards = board.length ? board.map((b) => matchCardHtml(b, { leagueName })).join("") : data.enabled ? `<p class="lv-note">Nessuna partita dei tuoi campionati è in corso adesso.</p>` : "";
+  const cards = board.length ? board.map((b) => matchCardHtml(b, { leagueName, now })).join("") : data.enabled ? `<p class="lv-note">Nessuna partita dei tuoi campionati è in corso adesso.</p>` : "";
   const sigs = arr(data.signals).filter((x) => x && typeof x === "object");
   const sigBox = `<section class="lv-sec"><h2>Segnali in osservazione <small>ultime 24 ore</small></h2>${sigs.length ? `<ul class="lv-sl">${sigs.map(signalRow).join("")}</ul>` : `<p class="lv-note">Nessun segnale registrato.</p>`}</section>`;
   const statBox = `<section class="lv-sec"><h2>Misure per famiglia di mercato</h2>${statsHtml(data.stats)}<p class="lv-foot">Rendimento = media del guadagno su 1 euro puntato alla quota offerta (margine del banco incluso). Con meno di 30 segnali per famiglia i numeri non dicono nulla.</p></section>`;
