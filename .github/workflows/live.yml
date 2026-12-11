@@ -1,0 +1,41 @@
+name: Live — aggiornamento ogni minuto
+
+# Modalità LIVE del calcio. Ogni 30 minuti parte un lavoro che ripete il giro ogni 60 secondi per ~28 minuti.
+# SPENTO di default: se live_config.enabled = false (tabella Supabase) il giro esce subito e non spende crediti API-Football.
+# Se nessuna partita può essere in corso esce senza chiamare API-Football. Tetto giornaliero di crediti live: live_config.max_daily_credits (2.500).
+# Per attivarlo: update public.live_config set enabled = true where id = 1;   Per fermarlo: ... enabled = false.
+# Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, API_FOOTBALL_KEY.
+on:
+  schedule:
+    - cron: "2,32 * * * *"
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "Durata del lavoro in minuti (default 28)"
+        required: false
+        default: "28"
+
+# Un solo lavoro alla volta: il successivo aspetta (mai richieste doppie).
+concurrency:
+  group: live-stay-live
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 33
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Giri live
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+          LIVE_MINUTES: ${{ github.event.inputs.minutes || '28' }}
+        run: node scripts/live-run.js

@@ -1,0 +1,30 @@
+name: Sonda quote live
+
+# Costa 3 crediti API-Football, non scrive nulla. Lancia a mano (Actions → Run workflow) quando ci sono partite in corso dei tuoi campionati:
+# il riepilogo del lavoro elenca i mercati live del tuo piano, quelli che il parser riconosce e quelli no, e la copertura quote per famiglia.
+# In "Artifacts" trovi anche un esempio grezzo di risposta (live-probe-sample.json).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sonda:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Sonda
+        env:
+          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+        run: node scripts/live-probe.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-probe-sample
+          path: live-probe-sample.json
+          if-no-files-found: ignore
