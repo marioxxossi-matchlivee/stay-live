@@ -3,9 +3,10 @@ import { errorMessage, json, missingConfig, supabaseGet } from "./_lib.js";
 /**
  * Modalità LIVE (calcio), sola lettura: bacheca delle partite in corso già calcolata dal giro (scripts/live-run.js), segnali in osservazione
  * e misure per famiglia di mercato. Nessun calcolo qui (Cloudflare Free: 10 ms di CPU) e nessun credito API-Football.
+ * Mantiene una finestra di tolleranza di 15 minuti: il frontend segnala chiaramente i dati non recenti.
  *   GET /api/live → { enabled, alerts, updatedAt, lastRun, board: [...], signals: [...], stats: [...] }
  */
-const FRESH_MS = 10 * 60e3;
+const FRESH_MS = 15 * 60e3;
 
 export async function onRequest({ request, env }) {
   if (request.method !== "GET") return json({ error: "Metodo non supportato." }, 405);
