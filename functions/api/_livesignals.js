@@ -7,6 +7,7 @@ import { PRICEABLE } from "./_livedata.js";
 export const SIG = Object.freeze({
   evMin: 0.06,          // rendimento atteso minimo (sulla quota offerta, margine incluso) per registrare un segnale
   evMax: 0.60,          // oltre, quasi certamente quota ferma/sbagliata: non è un segnale
+  edgeMax: 0.10,        // scarto massimo tra la nostra probabilità e quella del mercato (senza margine): oltre, a sbagliare è il modello (due Poisson non spiegano ogni scala di quote), non il banco
   pMin: 0.50,           // probabilità coerente minima
   oddsMin: 1.30, oddsMax: 6,
   fitMax: 0.03,         // scarto massimo del fit sugli ancoraggi: sopra, le quote non sono coerenti con due Poisson e i prezzi derivati non valgono
@@ -127,15 +128,20 @@ export function analyzeLive({ fx, odds, prior = null, now = Date.now(), lastGoal
       rows.push({ key: selKeyOf(m, s), family: familyOf(m), market: m.name, kind: m.kind, period: m.period, who: m.who ?? null, sel: s.sel, line: s.line, odds: s.odd, pCoh: pc, pMkt: pm ?? null, pMod: om ? winProb(om) : null, ev, anchor: isAnchor });
     }
   }
+  // la stessa selezione può comparire in due mercati (es. «Match Goals» e «Over/Under Line»): si tiene la quota migliore, una riga per chiave
+  const best = new Map();
+  for (const r of rows) { const b = best.get(r.key); if (!b || r.odds > b.odds || (r.odds === b.odds && r.anchor && !b.anchor)) best.set(r.key, r); }
+  rows.length = 0; rows.push(...best.values());
   const sinceGoal = lastGoalAt == null ? Infinity : (now - lastGoalAt) / 1000;
   const gates = [];
   if (!(fit.err <= P.fitMax)) gates.push("fit_err");
   if (!(fx.minute >= P.minuteMin && fx.minute <= P.minuteMax)) gates.push("minute");
   if (sinceGoal < P.goalCooldownSec) gates.push("goal_cooldown");
-  const cand = gates.length ? [] : rows.filter((r) => !r.anchor && r.ev >= P.evMin && r.ev <= P.evMax && r.pCoh >= P.pMin && r.odds >= P.oddsMin && r.odds <= P.oddsMax)
+  for (const r of rows) r.suspect = !r.anchor && r.pMkt != null && Math.abs(r.pCoh - r.pMkt) > P.edgeMax;
+  const cand = gates.length ? [] : rows.filter((r) => !r.anchor && !r.suspect && r.pMkt != null && r.ev >= P.evMin && r.ev <= P.evMax && r.pCoh >= P.pMin && r.odds >= P.oddsMin && r.odds <= P.oddsMax)
     .sort((a, b) => b.ev - a.ev).slice(0, P.perFixture)
     .map((r) => ({ ...r, alert: r.ev >= P.alertEv && r.pCoh >= P.alertP && (r.pMod == null || r.pMod >= r.pCoh - 0.15) }));
   return { ...base, ok: true, share, fit: { h: round(fit.h), a: round(fit.a), err: round(fit.err, 5), anchors: fit.anchors }, priorRem: priorRem ? { h: round(priorRem.h), a: round(priorRem.a) } : null,
     probs: (() => { const p = p1x2(grid, cur); return { home: round(p.home), draw: round(p.draw), away: round(p.away) }; })(),
-    mainLine: main?.line ?? null, rows, signals: cand, gates, nPriced: rows.length };
+    mainLine: main?.line ?? null, rows, signals: cand, gates, nPriced: rows.length, nSuspect: rows.filter((r) => r.suspect).length };
 }

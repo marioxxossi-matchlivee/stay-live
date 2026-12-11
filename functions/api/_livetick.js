@@ -92,8 +92,8 @@ export async function liveCycle({ deps, state, params = {} }) {
           lam_h: a.fit?.h ?? null, lam_a: a.fit?.a ?? null, fit_err: a.fit?.err ?? null, n_markets: a.nPriced ?? 0, ok: a.ok, reason: a.reason ?? null });
         boards.push({ fixture_id: fx.fixtureId, game_id: meta.gameId ?? null, league: leagueId, status: fx.status, minute: fx.minute, home: fx.home, away: fx.away, home_score: fx.hg, away_score: fx.ag,
           red_home: fx.reds?.h ?? null, red_away: fx.reds?.a ?? null, updated_at: new Date(now).toISOString(),
-          board: { ok: a.ok, reason: a.reason ?? null, fit: a.fit ?? null, probs: a.probs ?? null, goalAt, priorRem: a.priorRem ?? null, mainLine: a.mainLine ?? null, gates: a.gates ?? [], nPriced: a.nPriced ?? 0,
-            top: (a.rows ?? []).filter((r) => !r.anchor).sort((x, y) => y.ev - x.ev).slice(0, 8).map((r) => ({ key: r.key, kind: r.kind, period: r.period, who: r.who, sel: r.sel, line: r.line, odds: r.odds, pCoh: r.pCoh, pMkt: r.pMkt, ev: r.ev })),
+          board: { ok: a.ok, reason: a.reason ?? null, fit: a.fit ?? null, probs: a.probs ?? null, goalAt, priorRem: a.priorRem ?? null, mainLine: a.mainLine ?? null, gates: a.gates ?? [], nPriced: a.nPriced ?? 0, nSuspect: a.nSuspect ?? 0,
+            top: (a.rows ?? []).filter((r) => !r.anchor && !r.suspect).sort((x, y) => y.ev - x.ev).slice(0, 8).map((r) => ({ key: r.key, kind: r.kind, period: r.period, who: r.who, sel: r.sel, line: r.line, odds: r.odds, pCoh: r.pCoh, pMkt: r.pMkt, ev: r.ev })),
             signals: (a.signals ?? []).map((s) => s.key) } });
         for (const s of a.signals ?? []) {
           const key = signalKeyOf(fx.fixtureId, s.key, fx.minute);
@@ -110,6 +110,8 @@ export async function liveCycle({ deps, state, params = {} }) {
         }
       }
       for (const [k, v] of state.streak) if (v.cycle < state.cycle - 1) state.streak.delete(k);        // streak spezzata: si dimentica
+      const uniq = new Map(); for (const g of sigs) if (!uniq.has(g.signal_key)) uniq.set(g.signal_key, g);       // un upsert con la stessa chiave due volte nella stessa richiesta fallirebbe
+      sigs.length = 0; sigs.push(...uniq.values());
       run.signals = sigs.length;
       if (boards.length) await deps.db.upsertBoard(boards);
       if (snaps.length) await deps.db.upsertSnapshots(snaps);

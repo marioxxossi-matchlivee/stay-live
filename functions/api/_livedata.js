@@ -62,7 +62,7 @@ export function parseLiveFixtures(resp) {
 }
 
 /* ---------- Mercati ---------- */
-const BAD_GOAL = /corner|card|booking|shot|offside|throw|foul|penalt|extra time|exact|player|scorer|minute|decade|win to nil|clean/;
+const BAD_GOAL = /corner|card|booking|shot|offside|throw|foul|penalt|extra time|exact|player|scorer|minute|decade|win to nil|clean|rest of|interval|race to|method|assist/;      // «Rest of 1st Half …» si regola sui gol DA ORA, non sul punteggio: mai trattarlo come il mercato intero
 /**
  * Classifica un mercato live dal nome → { kind, period, who? } oppure null.
  * kind: 1x2 | dc | dnb | ou | btts | ah | oddeven | tt (totale di una squadra, con who: home|away). period: ft | 1h | 2h.
@@ -77,7 +77,7 @@ export function classifyMarket(name) {
   if (/double chance/.test(base)) return { kind: "dc", period };
   if (/draw no bet/.test(base)) return { kind: "dnb", period };
   if (/both teams.*score|btts|goal\/no goal|goal - no goal/.test(base) && !/\band\b|\+|over|under|result|total/.test(base.replace("goal/no goal", ""))) return { kind: "btts", period };
-  if (/asian handicap/.test(base) && !/corner|card/.test(base)) return { kind: "ah", period };
+  if ((/asian handicap/.test(base) || /(^|\s)2-way handicap|handicap 2-way|two-way handicap/.test(base)) && !/corner|card/.test(base)) return { kind: "ah", period };
   if (/odd\/even|odd or even|odd-even/.test(base) && !/team|home|away/.test(base)) return { kind: "oddeven", period };
   const tt = /^(?:total\s*[-–]\s*)?(home|away)(?:\s+team)?\s*(?:total|goals|over\/under|over under)|(home|away) team (?:total|goals|over\/under)|^total\s*[-–]\s*(home|away)$/.exec(base);
   if (tt) return { kind: "tt", period, who: tt[1] ?? tt[2] ?? tt[3] };
@@ -105,7 +105,8 @@ export function parseValue(v) {
   const odd = num(v.odd);
   if (odd == null || odd <= 1.0001 || odd > 1000) return null;
   const value = String(v.value ?? "").trim(), hand = v.handicap;
-  const dc = /^(home\s*\/\s*draw|draw\s*\/\s*home|1x)$/i.test(value) ? "1x" : /^(draw\s*\/\s*away|away\s*\/\s*draw|x2)$/i.test(value) ? "x2" : /^(home\s*\/\s*away|away\s*\/\s*home|12)$/i.test(value) ? "12" : null;
+  const SEP = "\\s*(?:\\/|or|o)\\s*";      // «Home/Draw», «Home or Draw»
+  const dc = new RegExp(`^(home${SEP}draw|draw${SEP}home|1x)$`, "i").test(value) ? "1x" : new RegExp(`^(draw${SEP}away|away${SEP}draw|x2)$`, "i").test(value) ? "x2" : new RegExp(`^(home${SEP}away|away${SEP}home|12)$`, "i").test(value) ? "12" : null;
   if (dc) return { sel: dc, line: null, odd };
   const mm = SIDE.exec(value);
   if (!mm) return null;
