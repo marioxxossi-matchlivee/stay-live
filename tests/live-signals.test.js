@@ -84,6 +84,21 @@ test("quote assurde: valore atteso oltre il tetto, quote fuori intervallo, proba
   assert.equal(mk((o) => { o.markets[2].selections[0].odd = 9; }).signals.some((s) => s.key === "ft:btts:-:yes:-"), false, "BTTS sì: p < 50%");
   assert.equal(mk((o) => { o.markets[4].selections[0].odd = 1.1; }).signals.some((s) => s.key === "ft:oddeven:-:odd:-"), false, "quota sotto il minimo");
 });
+test("scarto eccessivo dal mercato: se la nostra stima è troppo lontana dalla probabilità del mercato, sbaglia il modello → nessun segnale; senza coppia di mercato non si segnala", () => {
+  const { rem, prior } = rem60(), mk = (mut, P = SIG) => { const o = coherent(rem, { h: 1, a: 0 }); mut(o); return analyzeLive({ fx: fx(), odds: o, prior, now: NOW }, P); };
+  const bump = (f) => (o) => { const sel = o.markets[1].selections.find((s) => s.sel === "over" && s.line === 1.5); sel.odd = +(sel.odd * f).toFixed(2); };
+  const noEv = { ...SIG, evMax: 5 };                    // si isola il filtro sullo scarto da quello sul valore atteso
+  const small = mk(bump(1.2), noEv), big = mk(bump(2), noEv);
+  assert.ok(small.signals.some((x) => x.key === "ft:ou:-:over:1.5"), "scarto contenuto: segnale");
+  const row = big.rows.find((r) => r.key === "ft:ou:-:over:1.5");
+  assert.ok(Math.abs(row.pCoh - row.pMkt) > SIG.edgeMax && row.suspect, "scarto grande: sospetto");
+  assert.equal(big.signals.some((x) => x.key === "ft:ou:-:over:1.5"), false); assert.ok(big.nSuspect >= 1);
+  const loose = mk(bump(2), { ...noEv, edgeMax: 1 });
+  assert.ok(loose.signals.some((x) => x.key === "ft:ou:-:over:1.5"), "controllo: senza il filtro nascerebbe");
+  const lone = mk((o) => { o.markets[1].selections = o.markets[1].selections.filter((s) => !(s.sel === "under" && s.line === 1.5)); bump(1.2)(o); });
+  assert.equal(lone.rows.find((r) => r.key === "ft:ou:-:over:1.5").pMkt, null);
+  assert.equal(lone.signals.some((x) => x.key === "ft:ou:-:over:1.5"), false, "senza la quota opposta non c'è confronto: nessun segnale");
+});
 test("stati non prezzabili e dati mancanti: nessun crash, motivo chiaro", () => {
   const { odds, prior } = mispriced();
   for (const status of ["NS", "FT", "ET", "BT", "P", "SUSP", "INT", "PST", "LIVE"]) assert.deepEqual([analyzeLive({ fx: fx({ status }), odds, prior, now: NOW }).ok, analyzeLive({ fx: fx({ status }), odds, prior, now: NOW }).reason], [false, "not_priceable"], status);

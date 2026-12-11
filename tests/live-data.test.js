@@ -12,12 +12,12 @@ test("classifyMarket: mercati riconosciuti per nome, periodo e squadra", () => {
     "Over/Under Line": { kind: "ou", period: "ft" }, "Over/Under Line (1st Half)": { kind: "ou", period: "1h" }, "Goals Over/Under": { kind: "ou", period: "ft" }, "Match Goals": { kind: "ou", period: "ft" },
     "Both Teams to Score": { kind: "btts", period: "ft" }, "Both Teams Score - First Half": { kind: "btts", period: "1h" }, "Asian Handicap": { kind: "ah", period: "ft" },
     "Odd/Even": { kind: "oddeven", period: "ft" }, "Home Team Total Goals": { kind: "tt", period: "ft", who: "home" }, "Away Team Goals Over/Under": { kind: "tt", period: "ft", who: "away" }, "Total - Away": { kind: "tt", period: "ft", who: "away" },
-    "Over/Under (2nd Half)": { kind: "ou", period: "2h" },
+    "Over/Under (2nd Half)": { kind: "ou", period: "2h" }, "2-Way Handicap": { kind: "ah", period: "ft" }, "Handicap 2-Way (1st Half)": { kind: "ah", period: "1h" },
   };
   for (const [name, exp] of Object.entries(ok)) assert.deepEqual(classifyMarket(name), exp, name);
 });
 test("classifyMarket: mercati che NON si devono riconoscere (corner, cartellini, combinati, giocatori, supplementari, vuoti)", () => {
-  for (const name of ["Corners Over Under", "Total Corners", "Cards Over/Under", "Over/Under Extra Time", "Result/Both Teams To Score", "Both Teams Score + Over 2.5", "Correct Score", "Next Goal", "Anytime Goal Scorer", "Exact Goals Number", "Win To Nil", "Clean Sheet - Home", "Booking Over/Under", "Shots On Goal", "Penalty Awarded", "", "   ", null, undefined, 42, {}]) assert.equal(classifyMarket(name), null, String(name));
+  for (const name of ["Corners Over Under", "Total Corners", "Cards Over/Under", "Over/Under Extra Time", "Result/Both Teams To Score", "Both Teams Score + Over 2.5", "Correct Score", "Next Goal", "Rest of 1st Half Asian Handicap", "Rest of 1st Half Over/Under", "1x2 - 50 minutes", "3-Way Handicap", "Next 10 Minutes Total", "Race to the 5th corner?", "Anytime Goal Scorer", "Exact Goals Number", "Win To Nil", "Clean Sheet - Home", "Booking Over/Under", "Shots On Goal", "Penalty Awarded", "", "   ", null, undefined, 42, {}]) assert.equal(classifyMarket(name), null, String(name));
 });
 
 /* ---------- Linee e quote ---------- */
@@ -36,6 +36,9 @@ test("parseValue: esiti, linee nel valore o nel campo handicap; sospese e quote 
   assert.deepEqual(parseValue({ value: "Home/Draw", odd: 1.3 }), { sel: "1x", line: null, odd: 1.3 });
   assert.deepEqual(parseValue({ value: "Draw/Away", odd: 1.5 }), { sel: "x2", line: null, odd: 1.5 });
   assert.deepEqual(parseValue({ value: "Home/Away", odd: 1.2 }), { sel: "12", line: null, odd: 1.2 });
+  assert.deepEqual(parseValue({ value: "Home or Draw", odd: 1.02 }), { sel: "1x", line: null, odd: 1.02 });
+  assert.deepEqual(parseValue({ value: "Away or Draw", odd: 7 }), { sel: "x2", line: null, odd: 7 });
+  assert.deepEqual(parseValue({ value: "Home or Away", odd: 1.07 }), { sel: "12", line: null, odd: 1.07 });
   assert.deepEqual(parseValue({ value: "1", odd: 2 }), { sel: "home", line: null, odd: 2 });
   assert.deepEqual(parseValue({ value: "X", odd: 3 }), { sel: "draw", line: null, odd: 3 });
   for (const bad of [null, undefined, {}, { value: "Over", odd: "1.00", handicap: "2.5" }, { value: "Over", odd: 1 }, { value: "Over", odd: 0 }, { value: "Over", odd: "abc" }, { value: "Over", odd: 5000 }, { value: "Over", odd: NaN },
