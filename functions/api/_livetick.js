@@ -1,0 +1,150 @@
+// Stay Live — modalità LIVE: UN giro di aggiornamento. Le dipendenze (API-Football, database, orologio) arrivano da fuori, così ogni ramo si prova senza rete.
+// Ordine: interruttore → tetto crediti del giorno → finestra partite (se nessuna partita può essere in corso NON si spende nulla) →
+//   partite in corso (1 richiesta) → quote live (1+ richieste) → analisi per partita → salvataggio → regolamento dei segnali conclusi (ogni 10 minuti).
+// Ogni errore è dichiarato nel registro del giro e non ferma i giri successivi.
+import { analyzeLive } from "./_livesignals.js";
+import { FINAL_STATUS, VOID_STATUS, parseFinals, parseLiveFixtures, parseLiveOdds, payoffOf, settleSelection } from "./_livedata.js";
+
+export const TICK = Object.freeze({
+  windowBeforeMs: 10 * 60e3,        // da 10 minuti prima del calcio d'inizio…
+  windowAfterMs: 175 * 60e3,        // …a 175 minuti dopo (partita + recupero + eventuale pausa)
+  maxOddsPages: 4,
+  settleEveryMs: 10 * 60e3, settleMinAgeMs: 25 * 60e3, settleBatch: 20,
+  pruneEveryMs: 6 * 3600e3, keepDays: 45,
+  needStreak: 2,                    // un segnale si registra solo se resta valido in due giri consecutivi (quote ferme/sospese durano un giro)
+  maxDailyCredits: 2500,
+});
+
+const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
+export const newTickState = () => ({ cycle: 0, lastScore: new Map(), streak: new Map(), recorded: new Set(), liveIds: new Set(), lastSettleAt: 0, lastPruneAt: 0, lastCapAt: 0 });
+
+/** Chiave di un segnale: partita, selezione, fascia di 10 minuti (al massimo un segnale per selezione ogni 10 minuti di gioco). */
+export const signalKeyOf = (fixtureId, selKey, minute) => `${fixtureId}|${selKey}|${Math.floor((minute ?? 0) / 10)}`;
+
+/** Descrive una selezione dalla sua chiave (period:kind:who:sel:line) per poterla regolare a fine partita. */
+export function parseSelKey(k) {
+  const [period, kind, who, sel, line] = String(k).split(":");
+  return { period, kind, who: who === "-" ? null : who, sel, line: line === "-" || line == null ? null : Number(line) };
+}
+
+/**
+ * @param deps { af(endpoint, params, opts) -> {response, paging}, db, leagueByAf: Map(afLeagueId → leagueId), now() }
+ * @param state stato del processo (newTickState)
+ */
+export async function liveCycle({ deps, state, params = {} }) {
+  const P = { ...TICK, ...params };
+  const now = deps.now(), t0 = now;
+  const run = { ran_at: new Date(now).toISOString(), credits: 0, fixtures: 0, odds_fixtures: 0, markets: 0, signals: 0, unmapped: {}, error: null, skipped: null, settled: 0 };
+  const out = (extra = {}) => ({ ...run, ...extra, duration_ms: deps.now() - t0 });
+  const spend = async (endpoint, query, opts) => { run.credits += 1; return deps.af(endpoint, query, opts); };
+  try {
+    const cfg = await deps.db.getConfig();
+    if (!cfg?.enabled) return out({ skipped: "disabled" });
+    const cap = Number.isFinite(cfg.max_daily_credits) ? cfg.max_daily_credits : P.maxDailyCredits;
+    const used = await deps.db.creditsSince(`${isoDay(now)}T00:00:00.000Z`);
+    if (used >= cap) {
+      if (now - (state.lastCapAt ?? 0) >= 3600e3) { state.lastCapAt = now; await deps.db.addRun(out({ skipped: "daily_cap" })).catch(() => {}); }      // una riga all'ora, non una al minuto
+      return out({ skipped: "daily_cap" });
+    }
+
+    state.cycle += 1;
+    const inWindow = await deps.db.hasWindowMatches(now - P.windowAfterMs, now + P.windowBeforeMs);
+    run.window = inWindow;
+    let liveFixtures = [];
+    if (inWindow) {
+      const lf = await spend("fixtures", { live: "all" }, { tier: "imminent", source: "live" });
+      const parsed = parseLiveFixtures(lf.response);
+      liveFixtures = parsed.fixtures.filter((f) => deps.leagueByAf.has(f.leagueAf));
+      run.fixtures = liveFixtures.length;
+    }
+    state.liveIds = new Set(liveFixtures.map((f) => f.fixtureId));
+
+    if (liveFixtures.length) {
+      // quote live (una richiesta per pagina; senza filtri tornano tutte le partite in corso)
+      const oddsResp = [];
+      for (let page = 1; page <= P.maxOddsPages; page += 1) {
+        const r = await spend("odds/live", page > 1 ? { page } : {}, { tier: "imminent", source: "live" });
+        oddsResp.push(...(Array.isArray(r.response) ? r.response : []));
+        if (!(r.paging?.total > page)) break;
+      }
+      const po = parseLiveOdds(oddsResp);
+      run.unmapped = po.unmapped; run.odds_fixtures = [...po.fixtures.keys()].filter((id) => state.liveIds.has(id)).length;
+      const priors = await deps.db.loadPriors(liveFixtures.map((f) => f.fixtureId)).catch(() => new Map());
+
+      const boards = [], snaps = [], sigs = [], seenKeys = new Set();
+      // ultimo gol visto: dallo stato del processo, altrimenti dalla bacheca del giro precedente (un nuovo lavoro non riparte «cieco»)
+      const unseen = liveFixtures.filter((f) => !state.lastScore.has(f.fixtureId)).map((f) => f.fixtureId);
+      const prevBoards = unseen.length && deps.db.loadBoards ? await deps.db.loadBoards(unseen).catch(() => new Map()) : new Map();
+      for (const fx of liveFixtures) {
+        let st = state.lastScore.get(fx.fixtureId);
+        if (!st) {
+          const pb = prevBoards.get(fx.fixtureId), same = pb && pb.h === fx.hg && pb.a === fx.ag;
+          st = { h: fx.hg, a: fx.ag, at: same && Number.isFinite(pb.goalAt) ? pb.goalAt : (same ? null : fx.hg === 0 && fx.ag === 0 ? null : now) };
+          if (same && !Number.isFinite(pb.goalAt) && (fx.hg !== 0 || fx.ag !== 0)) st.at = now;      // gol già segnati ma istante ignoto: prudenza
+          state.lastScore.set(fx.fixtureId, st);
+        } else if (st.h !== fx.hg || st.a !== fx.ag) { st = { h: fx.hg, a: fx.ag, at: now }; state.lastScore.set(fx.fixtureId, st); }
+        const goalAt = st.at;
+        const a = analyzeLive({ fx, odds: po.fixtures.get(fx.fixtureId), prior: priors.get(fx.fixtureId)?.lam ?? null, now, lastGoalAt: goalAt });
+        run.markets += a.nPriced ?? 0;
+        const meta = priors.get(fx.fixtureId) ?? {};
+        const leagueId = deps.leagueByAf.get(fx.leagueAf);
+        snaps.push({ fixture_id: fx.fixtureId, taken_at: new Date(now).toISOString(), minute: fx.minute, status: fx.status, home_score: fx.hg, away_score: fx.ag, red_home: fx.reds?.h ?? null, red_away: fx.reds?.a ?? null,
+          lam_h: a.fit?.h ?? null, lam_a: a.fit?.a ?? null, fit_err: a.fit?.err ?? null, n_markets: a.nPriced ?? 0, ok: a.ok, reason: a.reason ?? null });
+        boards.push({ fixture_id: fx.fixtureId, game_id: meta.gameId ?? null, league: leagueId, status: fx.status, minute: fx.minute, home: fx.home, away: fx.away, home_score: fx.hg, away_score: fx.ag,
+          red_home: fx.reds?.h ?? null, red_away: fx.reds?.a ?? null, updated_at: new Date(now).toISOString(),
+          board: { ok: a.ok, reason: a.reason ?? null, fit: a.fit ?? null, probs: a.probs ?? null, goalAt, priorRem: a.priorRem ?? null, mainLine: a.mainLine ?? null, gates: a.gates ?? [], nPriced: a.nPriced ?? 0,
+            top: (a.rows ?? []).filter((r) => !r.anchor).sort((x, y) => y.ev - x.ev).slice(0, 8).map((r) => ({ key: r.key, kind: r.kind, period: r.period, who: r.who, sel: r.sel, line: r.line, odds: r.odds, pCoh: r.pCoh, pMkt: r.pMkt, ev: r.ev })),
+            signals: (a.signals ?? []).map((s) => s.key) } });
+        for (const s of a.signals ?? []) {
+          const key = signalKeyOf(fx.fixtureId, s.key, fx.minute);
+          seenKeys.add(key);
+          const prevStreak = state.streak.get(key);
+          const streak = prevStreak && prevStreak.cycle === state.cycle - 1 ? prevStreak.n + 1 : 1;
+          state.streak.set(key, { n: streak, cycle: state.cycle });
+          if (streak >= P.needStreak && !state.recorded.has(key)) {
+            state.recorded.add(key);
+            sigs.push({ signal_key: key, fixture_id: fx.fixtureId, game_id: meta.gameId ?? null, league: leagueId, taken_at: new Date(now).toISOString(), minute: fx.minute, score_h: fx.hg, score_a: fx.ag,
+              family: s.family, market: s.market, kind: s.kind, period: s.period, who: s.who, sel: s.sel, line: s.line, odds: s.odds, p_coh: s.pCoh, p_mkt: s.pMkt, p_mod: s.pMod, ev: s.ev, alert: s.alert,
+              fit_err: a.fit?.err ?? null, home: fx.home, away: fx.away });
+          }
+        }
+      }
+      for (const [k, v] of state.streak) if (v.cycle < state.cycle - 1) state.streak.delete(k);        // streak spezzata: si dimentica
+      run.signals = sigs.length;
+      if (boards.length) await deps.db.upsertBoard(boards);
+      if (snaps.length) await deps.db.upsertSnapshots(snaps);
+      if (sigs.length) await deps.db.upsertSignals(sigs);
+    }
+
+    // regolamento dei segnali di partite concluse (ogni 10 minuti, anche senza partite in corso)
+    if (now - state.lastSettleAt >= P.settleEveryMs) {
+      state.lastSettleAt = now;
+      const open = await deps.db.openSignals(now - P.settleMinAgeMs);
+      const ids = [...new Set(open.map((s) => s.fixture_id))].filter((id) => !state.liveIds.has(id));
+      for (let i = 0; i < ids.length; i += P.settleBatch) {
+        const batch = ids.slice(i, i + P.settleBatch);
+        const r = await spend("fixtures", { ids: batch.join("-") }, { tier: "imminent", source: "live" });
+        const finals = parseFinals(r.response), rows = [];
+        for (const s of open.filter((x) => batch.includes(x.fixture_id))) {
+          const f = finals.get(s.fixture_id); if (!f) continue;
+          if (VOID_STATUS.has(f.status)) { rows.push({ signal_key: s.signal_key, settled: true, result: "void", payoff: 0, settled_at: new Date(now).toISOString() }); continue; }
+          if (!FINAL_STATUS.has(f.status) || !f.final) continue;
+          const result = settleSelection({ kind: s.kind, period: s.period, who: s.who, sel: s.sel, line: s.line }, f.final, f.ht);
+          if (!result) { rows.push({ signal_key: s.signal_key, settled: true, result: "void", payoff: 0, final_h: f.final.h, final_a: f.final.a, settled_at: new Date(now).toISOString() }); continue; }
+          rows.push({ signal_key: s.signal_key, settled: true, result, payoff: payoffOf(result, Number(s.odds)), final_h: f.final.h, final_a: f.final.a, settled_at: new Date(now).toISOString() });
+        }
+        if (rows.length) { await deps.db.settleSignals(rows); run.settled += rows.length; }
+      }
+    }
+    if (now - state.lastPruneAt >= P.pruneEveryMs) { state.lastPruneAt = now; await deps.db.prune(P.keepDays).catch(() => {}); }
+    const res = out();
+    await deps.db.addRun(res);
+    return res;
+  } catch (e) {
+    run.error = String(e?.message ?? e).slice(0, 300);
+    if (e?.budgetBlocked) { run.skipped = "budget"; run.error = null; }
+    const res = out();
+    await deps.db.addRun(res).catch(() => {});
+    return res;
+  }
+}
