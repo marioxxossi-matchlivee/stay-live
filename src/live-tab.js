@@ -1,7 +1,7 @@
 // Stay Live — modalità LIVE (calcio): collegamento alla schermata. Non tocca main.js né index.html: crea da sé la scheda e il pulsante «Live» nella lista partite.
 // Come monitor-tab.js: main.js nasconde le sue viste, qui si mostra/nasconde la nostra. Legge SOLO /api/live (nessun credito API-Football, nessun calcolo nel browser).
 import "./design/live.css";
-import { liveHtml } from "./live-view.js";
+import { clockText, liveHtml } from "./live-view.js";
 
 const main = document.querySelector("main");
 const matches = document.querySelector("#view-matches");
@@ -30,6 +30,18 @@ function paint() {
   if (pill) { pill.innerHTML = `<i class="lv-pdot${last?.enabled && n ? " on" : ""}"></i>Live${n ? ` · ${n}` : ""}`; pill.setAttribute("aria-label", n ? `Live, ${n} partite in corso` : "Live"); }
   if (liveOpen()) view.querySelector("#lv-body").innerHTML = liveHtml(last, { leagueName, now: Date.now() });
 }
+
+// Orologio: ogni secondo aggiorna SOLO il testo dei minuti (nessun ridisegno della scheda, nessuna chiamata di rete). Si ferma quando la pagina è nascosta o il Live è chiuso.
+function tick() {
+  if (!liveOpen() || document.visibilityState !== "visible") return;
+  const now = Date.now();
+  for (const el of view.querySelectorAll("[data-lv-clock]")) {
+    const m = el.dataset.m === "" ? null : Number(el.dataset.m), at = el.dataset.at === "" ? null : Number(el.dataset.at);
+    const t = clockText(el.dataset.st, m, at, now);
+    if (el.textContent !== t) el.textContent = t;
+  }
+}
+setInterval(tick, 1000);
 
 function ensure() {
   if (view || !main) return;

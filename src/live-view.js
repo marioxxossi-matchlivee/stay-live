@@ -49,6 +49,17 @@ export function ageText(ms) {
 const sign = (v) => (isNum(v) ? `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1).replace(".", ",")}%` : "—");
 const statusText = (s, m) => (s === "HT" ? "Intervallo" : isNum(m) ? `${m}’` : "In corso");
 
+/** Il provider dà solo il minuto intero: i secondi sono STIMATI dall'istante dell'ultimo aggiornamento (minuto·60 + secondi trascorsi). Se il dato è vecchio (> 150 s) o manca l'orario, niente secondi: si torna al minuto semplice. */
+export const CLOCK_MAX_AGE_MS = 150e3;
+export function clockText(status, minute, updatedAtMs, now = Date.now()) {
+  if (status !== "1H" && status !== "2H") return statusText(status, minute);
+  if (!isNum(minute) || !isNum(updatedAtMs)) return statusText(status, minute);
+  const age = now - updatedAtMs;
+  if (age < 0 || age > CLOCK_MAX_AGE_MS) return statusText(status, minute);
+  const total = minute * 60 + Math.floor(age / 1000);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
 function boardRow(r, flagged) {
   return `<li class="lv-r${flagged ? " is-sig" : ""}"><span class="lv-sel">${flagged ? `<i class="lv-dot" title="Segnale in osservazione"></i>` : ""}${esc(labelOf(r))}</span><span class="lv-n">${esc(num(r.odds))}</span><span class="lv-n">${esc(pct(r.pCoh))}</span><span class="lv-n lv-mkt">${isNum(r.pMkt) ? esc(pct(r.pMkt)) : "—"}</span><span class="lv-n ${r.ev >= 0 ? "pos" : "neg"}">${esc(sign(r.ev))}</span></li>`;
 }
@@ -59,7 +70,7 @@ export function matchCardHtml(b, { leagueName = (x) => x, now = Date.now() } = {
   const updateAge = Number.isFinite(updatedAt) ? Math.max(0, now - updatedAt) : null;
   const freshness = updateAge == null ? "aggiornamento non disponibile" : updateAge > 5 * 60e3 ? `DATI NON RECENTI · aggiornati ${ageText(updateAge)}` : `aggiornati ${ageText(updateAge)}`;
   const reds = (n) => (isNum(n) && n > 0 ? `<i class="lv-red" title="Espulsi: ${esc(n)}">${"▮".repeat(Math.min(2, n))}</i>` : "");
-  const head = `<header class="lv-h"><span class="lv-min">${esc(statusText(b.status, b.minute))}</span><span class="lv-lg">${esc(leagueName(b.league))} · ${esc(freshness)}</span></header>
+  const head = `<header class="lv-h"><span class="lv-min" data-lv-clock data-st="${esc(b.status ?? "")}" data-m="${isNum(b.minute) ? esc(b.minute) : ""}" data-at="${Number.isFinite(updatedAt) ? esc(updatedAt) : ""}">${esc(clockText(b.status, b.minute, updatedAt, now))}</span><span class="lv-lg">${esc(leagueName(b.league))} · ${esc(freshness)}</span></header>
     <div class="lv-m"><span class="lv-t">${esc(b.home)} ${reds(b.red_home)}</span><b class="lv-sc">${esc(b.home_score ?? 0)}–${esc(b.away_score ?? 0)}</b><span class="lv-t r">${reds(b.red_away)} ${esc(b.away)}</span></div>`;
   if (!bd.ok) return `<article class="lv-card">${head}<p class="lv-note">${esc(reasonText(bd.reason) || "In attesa dei dati.")}</p></article>`;
   const bar = p ? `<div class="lv-bar" role="img" aria-label="Probabilità dal momento attuale: casa ${esc(pct(p.home))}, pareggio ${esc(pct(p.draw))}, ospite ${esc(pct(p.away))}"><i style="flex:${Math.max(1, p.home * 100)}">${esc(pct(p.home))}</i><i class="x" style="flex:${Math.max(1, p.draw * 100)}">${esc(pct(p.draw))}</i><i class="a" style="flex:${Math.max(1, p.away * 100)}">${esc(pct(p.away))}</i></div>` : "";
