@@ -26,7 +26,7 @@ export function supabaseLiveDb(env, { splitLambda }) {
     },
     /** C'è almeno una partita non finita con inizio nella finestra? (nessun credito API-Football: legge solo `matches`). */
     async hasWindowMatches(fromMs, toMs) {
-      const rows = await supabaseGet(env, "matches", { select: "game_id", and: `(kickoff_at.gte.${iso(fromMs)},kickoff_at.lte.${iso(toMs)})`, status: "eq.scheduled", limit: "1" });
+      const rows = await supabaseGet(env, "matches", { select: "game_id", and: `(kickoff_at.gte.${iso(fromMs)},kickoff_at.lte.${iso(toMs)})`, status: "in.(scheduled,in_progress)", limit: "1" });
       return Array.isArray(rows) && rows.length > 0;
     },
     /** fixture_id → { gameId, lam: {h, a} | null } */
