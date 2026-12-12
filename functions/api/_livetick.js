@@ -61,13 +61,25 @@ export async function liveCycle({ deps, state, params = {} }) {
 
     if (liveFixtures.length) {
       // quote live (una richiesta per pagina; senza filtri tornano tutte le partite in corso)
-      const oddsResp = [];
-      for (let page = 1; page <= P.maxOddsPages; page += 1) {
-        const r = await spend("odds/live", page > 1 ? { page } : {}, { tier: "imminent", source: "live" });
-        oddsResp.push(...(Array.isArray(r.response) ? r.response : []));
-        if (!(r.paging?.total > page)) break;
+      const fetchOdds = async () => {
+        const resp = [];
+        for (let page = 1; page <= P.maxOddsPages; page += 1) {
+          const r = await spend("odds/live", page > 1 ? { page } : {}, { tier: "imminent", source: "live" });
+          resp.push(...(Array.isArray(r.response) ? r.response : []));
+          if (!(r.paging?.total > page)) break;
+        }
+        return parseLiveOdds(resp);
+      };
+      let po = await fetchOdds();
+      // Il provider ogni tanto risponde con poche quote (o nessuna) per partite che il giro prima le avevano: si riprova UNA volta, dopo una breve pausa.
+      const prevOdds = [...(state.oddsIds ?? [])].filter((id) => state.liveIds.has(id));
+      const lost = prevOdds.filter((id) => !po.fixtures.has(id));
+      if (prevOdds.length >= 4 && lost.length >= Math.max(3, Math.ceil(prevOdds.length * 0.4))) {
+        await (deps.sleep ?? ((ms) => new Promise((res) => setTimeout(res, ms))))(1500);
+        const again = await fetchOdds();
+        if (again.fixtures.size > po.fixtures.size) po = again;
       }
-      const po = parseLiveOdds(oddsResp);
+      state.oddsIds = new Set([...po.fixtures.keys()].filter((id) => state.liveIds.has(id)));
       run.unmapped = po.unmapped; run.odds_fixtures = [...po.fixtures.keys()].filter((id) => state.liveIds.has(id)).length;
       const priors = await deps.db.loadPriors(liveFixtures.map((f) => f.fixtureId)).catch(() => new Map());
 
@@ -90,6 +102,7 @@ export async function liveCycle({ deps, state, params = {} }) {
         const leagueId = deps.leagueByAf.get(fx.leagueAf);
         snaps.push({ fixture_id: fx.fixtureId, taken_at: new Date(now).toISOString(), minute: fx.minute, status: fx.status, home_score: fx.hg, away_score: fx.ag, red_home: fx.reds?.h ?? null, red_away: fx.reds?.a ?? null,
           lam_h: a.fit?.h ?? null, lam_a: a.fit?.a ?? null, fit_err: a.fit?.err ?? null, n_markets: a.nPriced ?? 0, ok: a.ok, reason: a.reason ?? null });
+        if (a.reason === "no_odds") continue;      // senza quote la partita non compare nel Live: se ne aveva, resta l'ultima bacheca buona (invecchia da sola)
         boards.push({ fixture_id: fx.fixtureId, game_id: meta.gameId ?? null, league: leagueId, status: fx.status, minute: fx.minute, home: fx.home, away: fx.away, home_score: fx.hg, away_score: fx.ag,
           red_home: fx.reds?.h ?? null, red_away: fx.reds?.a ?? null, updated_at: new Date(now).toISOString(),
           board: { ok: a.ok, reason: a.reason ?? null, fit: a.fit ?? null, probs: a.probs ?? null, goalAt, ids: { h: fx.homeId ?? null, a: fx.awayId ?? null }, priorRem: a.priorRem ?? null, mainLine: a.mainLine ?? null, gates: a.gates ?? [], nPriced: a.nPriced ?? 0, nSuspect: a.nSuspect ?? 0,
