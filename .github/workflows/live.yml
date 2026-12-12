@@ -1,19 +1,10 @@
-name: Live — aggiornamento ogni 90 secondi
+name: Live — giro manuale (di riserva)
 
-# Modalità LIVE del calcio. Ogni 5 minuti parte un lavoro che aggiorna le partite ogni 90 secondi per circa 4 minuti.
-# Il minuto di avvio è sfalsato rispetto ai multipli di 5 per ridurre i ritardi del pianificatore GitHub.
-# L'API mantiene visibili fino a 15 minuti gli ultimi dati, indicando chiaramente quando non sono recenti.
-# SPENTO di default: se live_config.enabled = false (tabella Supabase) il giro esce subito e non spende crediti API-Football.
-# Se nessuna partita può essere in corso esce senza chiamare API-Football. Tetto giornaliero di crediti live: live_config.max_daily_credits (2.500).
+# Dal 12/12/2026 il giro live ogni minuto NON parte più da qui: lo lancia pg_cron di Supabase sulla Edge Function «live-tick».
+# Questo workflow resta solo come avvio MANUALE di riserva (Actions → Live → Run workflow). Niente schedulazione, niente avvio al push:
+# se girasse insieme a Supabase raddoppierebbe le chiamate ad API-Football.
 # Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, API_FOOTBALL_KEY.
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/live.yml"
-      - "scripts/live-run.js"
-  schedule:
-    - cron: "3-59/5 * * * *"
   workflow_dispatch:
     inputs:
       minutes:
