@@ -137,8 +137,12 @@
 .lv-drawer .sd-val small .neg{color:var(--sl-danger);font-weight:800}
 .lv-small{font-weight:600;font-size:11px;color:var(--sl-mute)}
 
+/* campionato appena aperto: le sue schede entrano una dopo l'altra (le altre non esistono nemmeno nel DOM) */
+.lvg{scroll-margin-top:8px}
+.lvg.just .lvc{animation:fcIn .38s var(--ease-out) both;animation-delay:calc(var(--i,0) * 45ms)}
+
 @media (prefers-reduced-motion:reduce){
   .live-fab.has-live::before,.lv-pdot.on,.lvs.open .lvs-ic .ic,.lv-refresh.busy .ic,.mc-score.goal,.live-fab .lf-badge.pop{animation:none}
-  .lv-enter .lvc,.lv-enter .lvc-pb,.lv-enter .lvp-bar::after{animation:none}
+  .lv-enter .lvc,.lvg.just .lvc,.lv-enter .lvc-pb,.lv-enter .lvp-bar::after{animation:none}
   .lvg-b,.lvp-more,.lvc-pb i,.lvc-more .lv-caret,.lvg-h .lv-caret{transition:none}
 }

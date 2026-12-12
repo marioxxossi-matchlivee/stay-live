@@ -215,3 +215,6 @@ main,.tn-main{position:relative;isolation:isolate}
 .wk-n.small{padding-bottom:12px;font-size:var(--fs-xs);color:var(--sl-mute)}
 .wk-n .neg{color:var(--sl-warn)}
 .wk-n .pos{color:var(--sl-win)}
+
+/* Elenco lungo (anche 180+ partite): il telefono disegna solo le righe vicine allo schermo; l'altezza reale si ricorda dopo il primo disegno. */
+.row.mc{content-visibility:auto;contain-intrinsic-size:auto 380px}
