@@ -3,7 +3,7 @@
 import "./design/live.css";
 import { iconFill } from "./icons.js";
 import { setupStatsFab } from "./statsdrawer.js";
-import { ageText, clockText, liveHtml } from "./live-view.js";
+import { ageText, clockText, liveHtml, visibleBoard } from "./live-view.js";
 
 const POLL_MS = 30e3;
 const body = document.body;
@@ -13,9 +13,9 @@ const leagueRank = (id) => (typeof globalThis.stayLiveLeagueRank === "function" 
 const isFootball = () => body.dataset.sport !== "tennis" && body.dataset.sport !== "gate";
 const wanted = () => isFootball() && body.dataset.view === "matches";
 
-let last = null, inFlight = false, fresh = true, ctl = null, openedAt = 0, deferred = null;
+let last = null, inFlight = false, fresh = true, ctl = null, openedAt = 0, deferred = null, lastSig = "", justOpened = "";
 const ENTER_MS = 1000;      // durata dell'entrata a cascata: finché dura non si ridisegna (si perderebbe l'animazione)
-const more = new Set(), shut = new Set(), prevScore = new Map();
+const more = new Set(), shut = new Set(), known = new Set(), prevScore = new Map();   // shut = campionati chiusi; known = campionati già visti in questa apertura (i nuovi partono chiusi)
 
 // ---- elementi (creati qui: il cassetto riusa le classi .sdr / .stats-fab del cassetto Statistiche) ----
 const drawer = document.createElement("div");
@@ -35,6 +35,11 @@ async function load() {
     last = res.ok ? await res.json() : { error: `HTTP ${res.status}` };
   } catch (e) { last = { error: String(e?.message ?? e).slice(0, 120) }; }
   finally { inFlight = false; }
+  const sig = last && !last.error ? JSON.stringify([last.board, last.signals, last.stats, last.lastRun, last.enabled, last.configured]) : "";
+  const same = sig !== "" && sig === lastSig;
+  lastSig = sig;
+  drawer.querySelector("[data-lv-refresh]")?.classList.remove("busy");
+  if (same && ctl?.isOpen() && !fresh) { paintBadge(); return; }       // dati identici: nessun ridisegno (e nessuna animazione da ripetere)
   const wait = ctl?.isOpen() ? ENTER_MS - (Date.now() - openedAt) : 0;
   if (wait > 0) { clearTimeout(deferred); deferred = setTimeout(paint, wait); } else paint();
 }
@@ -50,16 +55,27 @@ function newGoals() {
   return goals;
 }
 
-function paint() {
-  const n = Array.isArray(last?.board) ? last.board.length : 0;
+function paintBadge() {
+  const n = visibleBoard(last).length;
   if (badge.textContent !== String(n || "")) { badge.textContent = n ? String(n) : ""; badge.classList.remove("pop"); void badge.offsetWidth; if (n) badge.classList.add("pop"); }
   badge.hidden = !n; fab.classList.toggle("has-live", n > 0 && !!last?.enabled);
   fab.setAttribute("aria-label", `${ctl?.isOpen() ? "Chiudi" : "Apri"} il live${n ? `, ${n} ${n === 1 ? "partita in corso" : "partite in corso"}` : ""}`);
+}
+
+function paint() {
+  paintBadge();
   if (!ctl?.isOpen()) return;
+  // Campionati: all'apertura sono tutti chiusi (ne resta aperto uno solo alla volta); quelli che compaiono dopo partono chiusi.
+  for (const b of visibleBoard(last)) { const id = String(b.league ?? "?"); if (!known.has(id)) { known.add(id); shut.add(id); } }
   const keep = drawer.querySelector(".sdr-body")?.scrollTop ?? 0;
   bodyEl.innerHTML = liveHtml(last, { leagueName, leagueRank, leagueNation, now: Date.now(), animate: fresh && !!last && !last.error, goals: newGoals(), more, shut });
   if (last && !last.error) fresh = false;       // l'entrata a cascata si fa una volta sola per apertura, con i dati veri (non con «Caricamento…»)
   const sb = drawer.querySelector(".sdr-body"); if (sb) sb.scrollTop = keep;
+  if (justOpened) {      // campionato appena aperto: entrata delle sue schede e scorrimento fino alla sua intestazione
+    const sec = bodyEl.querySelector(`.lvg[data-lg="${CSS.escape(justOpened)}"]`);
+    justOpened = "";
+    if (sec) { sec.classList.add("just"); sec.scrollIntoView({ block: "start" }); }
+  }
 }
 
 // Orologio: ogni secondo aggiorna SOLO il testo dei minuti e «aggiornato … fa» (nessun ridisegno, nessuna chiamata di rete). Si ferma con la pagina nascosta o il Live chiuso.
@@ -88,12 +104,18 @@ bodyEl.addEventListener("click", (e) => {
   }
   const g = t.closest("[data-lv-g]");
   if (g) {
-    const id = g.dataset.lvG, closing = !shut.has(id); closing ? shut.add(id) : shut.delete(id);
-    const sec = g.closest(".lvg"); sec?.classList.toggle("shut", closing); g.setAttribute("aria-expanded", String(!closing)); sec?.querySelector(".lvg-b")?.toggleAttribute("inert", closing);
+    const id = g.dataset.lvG;
+    if (!shut.has(id)) {      // chiusura: si anima e basta (le schede si tolgono al prossimo ridisegno)
+      shut.add(id);
+      const sec = g.closest(".lvg"); sec?.classList.add("shut"); g.setAttribute("aria-expanded", "false"); sec?.querySelector(".lvg-b")?.setAttribute("inert", "");
+    } else {                  // apertura: gli altri campionati si chiudono, e si disegnano solo le schede di questo
+      for (const x of bodyEl.querySelectorAll("[data-lv-g]")) shut.add(x.dataset.lvG);
+      shut.delete(id); justOpened = id; paint();
+    }
   }
 });
 
-ctl = setupStatsFab({ fab, drawer, label: "il live", onOpen: () => { fresh = true; openedAt = Date.now(); prevScore.clear(); paint(); void load(); } });
+ctl = setupStatsFab({ fab, drawer, label: "il live", onOpen: () => { fresh = true; openedAt = Date.now(); prevScore.clear(); known.clear(); shut.clear(); lastSig = ""; paint(); void load(); } });
 const sync = () => ctl.visible(wanted());
 // Il pulsante si vede solo nell'elenco Partite del calcio; cambiando scheda o sport il cassetto si chiude da solo.
 new MutationObserver(() => { sync(); if (isFootball() && !last) void load(); }).observe(body, { attributes: true, attributeFilter: ["data-view", "data-sport"] });

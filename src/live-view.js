@@ -38,6 +38,14 @@ export const familyLabel = (f) => {
   const [period, kind, who] = String(f).split(":");
   return `${period === "1h" ? "1T · " : ""}${kindLabel(kind, who && who !== "-" ? who : null)}`;
 };
+/** Una partita compare nel Live solo se ha quote: pronta (ok) oppure presenti ma per un attimo non utilizzabili (sospese, poche, calcolo da rifare). Senza quote → mai a schermo. */
+const QUOTED_REASONS = new Set(["odds_blocked", "few_anchors", "fit_failed"]);
+export function hasQuotes(b) {
+  const bd = b?.board && typeof b.board === "object" ? b.board : null;
+  return Boolean(bd) && (bd.ok === true || QUOTED_REASONS.has(bd.reason));
+}
+export const visibleBoard = (data) => arr(data?.board).filter((b) => b && typeof b === "object" && hasQuotes(b));
+
 const REASON = {
   odds_blocked: "Quote sospese in questo momento.",
   few_anchors: "Quote insufficienti per il confronto (servono 1X2 e Over/Under).",
@@ -143,7 +151,7 @@ export function groupBoard(board, { leagueName = (x) => x, leagueRank = () => 99
 function groupHtml(g, ctx, state) {
   const shut = state.shut.has(g.id), nation = ctx.leagueNation(g.id);
   let k = state.k;
-  const cardsHtml = g.items.map((b) => matchCardHtml(b, { leagueName: ctx.leagueName, now: ctx.now, k: k++, goal: state.goals.has(Number(b.fixture_id)), more: state.more.has(String(b.fixture_id)) })).join("");
+  const cardsHtml = shut ? "" : g.items.map((b) => matchCardHtml(b, { leagueName: ctx.leagueName, now: ctx.now, k: k++, goal: state.goals.has(Number(b.fixture_id)), more: state.more.has(String(b.fixture_id)) })).join("");
   state.k = k;
   return `<section class="lvg${shut ? " shut" : ""}" data-lg="${esc(g.id)}"><button class="lvg-h" type="button" data-lv-g="${esc(g.id)}" aria-expanded="${!shut}"><span class="lvg-n">${esc(g.name)}${nation ? `<small>${esc(nation)}</small>` : ""}</span><span class="lvg-c">${esc(g.items.length)}</span>${caret()}</button><div class="lvg-b"${shut ? " inert" : ""}><div class="lvg-in">${cardsHtml}</div></div></section>`;
 }
@@ -185,7 +193,7 @@ function summaryHtml(data) {
 export function liveHtml(data, { leagueName = (x) => x, leagueRank = () => 999, leagueNation = () => "", now = Date.now(), animate = false, goals = new Set(), more = new Set(), shut = new Set() } = {}) {
   if (!data) return `<p class="lv-note">Caricamento…</p>`;
   if (data.error) return `<p class="lv-note">Non riesco a leggere i dati live: ${esc(data.error)}</p>`;
-  const board = arr(data.board).filter((b) => b && typeof b === "object");
+  const board = visibleBoard(data);
   const ran = typeof data.lastRun?.ran_at === "string" ? Date.parse(data.lastRun.ran_at) : NaN;
   const upd = data.enabled && Number.isFinite(ran) ? ` · aggiornato <span data-lv-upd="${esc(ran)}">${esc(ageText(now - ran))}</span>` : "";
   const sub = !data.configured ? "Non configurato" : !data.enabled ? "Registrazione spenta" : `${board.length ? `${board.length} ${board.length === 1 ? "partita in corso" : "partite in corso"}` : "Nessuna partita in corso"}${upd}`;
