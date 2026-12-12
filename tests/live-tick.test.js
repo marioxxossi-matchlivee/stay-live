@@ -82,13 +82,13 @@ test("giro normale: 2 richieste (partite + quote), bacheca e istantanee scritte,
   assert.equal(w.runs.length, 1); assert.equal(w.runs[0].error, null);
   assert.ok(w.snaps[0].ok && w.snaps[0].lam_h > 0 && w.snaps[0].n_markets > 5);
 });
-test("partita senza quote o con quote sospese: bacheca con il motivo, nessun segnale, nessun errore", async () => {
+test("partita con quote sospese: bacheca con il motivo; partita senza quote: nessuna bacheca; nessun segnale, nessun errore", async () => {
   const w = world({ live: [liveRow(1), liveRow(2)], odds: (id) => (id === 1 ? oddsFor(1, { status: { blocked: true } }) : null) });
   w.deps.af = ((orig) => async (e, p) => { const r = await orig(e, p); if (e === "odds/live") r.response = r.response.filter(Boolean); return r; })(w.deps.af);
   const r = await cycle(w, newTickState());
   assert.equal(r.error, null); assert.equal(w.sigs.length, 0);
   const by = Object.fromEntries(w.boards.map((b) => [b.fixture_id, b.board.reason]));
-  assert.deepEqual(by, { 1: "odds_blocked", 2: "no_odds" });
+  assert.deepEqual(by, { 1: "odds_blocked" }, "senza quote la partita non entra nel Live");
 });
 test("segnale: si registra solo se resta valido in DUE giri consecutivi, una volta sola per fascia di 10 minuti", async () => {
   const w = world({ odds: (id) => oddsFor(id, { bump: 1.25 }) }), st = newTickState();
