@@ -92,7 +92,7 @@ export async function liveCycle({ deps, state, params = {} }) {
           lam_h: a.fit?.h ?? null, lam_a: a.fit?.a ?? null, fit_err: a.fit?.err ?? null, n_markets: a.nPriced ?? 0, ok: a.ok, reason: a.reason ?? null });
         boards.push({ fixture_id: fx.fixtureId, game_id: meta.gameId ?? null, league: leagueId, status: fx.status, minute: fx.minute, home: fx.home, away: fx.away, home_score: fx.hg, away_score: fx.ag,
           red_home: fx.reds?.h ?? null, red_away: fx.reds?.a ?? null, updated_at: new Date(now).toISOString(),
-          board: { ok: a.ok, reason: a.reason ?? null, fit: a.fit ?? null, probs: a.probs ?? null, goalAt, priorRem: a.priorRem ?? null, mainLine: a.mainLine ?? null, gates: a.gates ?? [], nPriced: a.nPriced ?? 0, nSuspect: a.nSuspect ?? 0,
+          board: { ok: a.ok, reason: a.reason ?? null, fit: a.fit ?? null, probs: a.probs ?? null, goalAt, ids: { h: fx.homeId ?? null, a: fx.awayId ?? null }, priorRem: a.priorRem ?? null, mainLine: a.mainLine ?? null, gates: a.gates ?? [], nPriced: a.nPriced ?? 0, nSuspect: a.nSuspect ?? 0,
             top: (a.rows ?? []).filter((r) => !r.anchor && !r.suspect).sort((x, y) => y.ev - x.ev).slice(0, 8).map((r) => ({ key: r.key, kind: r.kind, period: r.period, who: r.who, sel: r.sel, line: r.line, odds: r.odds, pCoh: r.pCoh, pMkt: r.pMkt, ev: r.ev })),
             signals: (a.signals ?? []).map((s) => s.key) } });
         for (const s of a.signals ?? []) {
