@@ -96,7 +96,21 @@ function enterApp() {
   syncAccount();
 }
 const emailEl = document.querySelector("#account-email");
-function syncAccount() { if (emailEl) emailEl.textContent = sessionEmail() || "—"; }
+function syncAccount() { if (emailEl) emailEl.textContent = sessionEmail() || "—"; syncGreeting(); }
+
+/* Saluto nell'elenco Partite: Buongiorno / Buon pomeriggio / Buona sera in base all'ora, più il nome di chi è connesso. */
+const GREET_NAMES = { "nunzio.vorraro2@gmail.com": "Nunzio" };
+const greetEl = document.querySelector("#greeting");
+function greetingText() {
+  const h = new Date().getHours();
+  const hello = h >= 5 && h < 14 ? "Buongiorno" : h >= 14 && h < 18 ? "Buon pomeriggio" : "Buona sera";
+  const mail = String(sessionEmail() || "").trim().toLowerCase();
+  return mail ? `${hello}, ${GREET_NAMES[mail] ?? "Catello"}` : hello;
+}
+function syncGreeting() { if (greetEl) { const t = greetingText(); if (greetEl.textContent !== t) greetEl.textContent = t; } }
+syncGreeting();
+setInterval(syncGreeting, 60e3);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncGreeting(); });
 
 async function showTennis() {
   gate.hidden = true;
