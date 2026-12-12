@@ -60,6 +60,7 @@ function noteNew({ announce = true } = {}) {
 }
 const leagueName = (id, short = false) => state.leagues.find((l) => l.id === id)?.[short ? "short" : "name"] ?? id;
 globalThis.stayLiveLeagueName = leagueName;      // usato dalla scheda Affidabilità
+globalThis.stayLiveLeagueRank = (id) => { const i = state.leagues.findIndex((l) => l.id === id); return i < 0 ? 999 : i; };      // ordine dei campionati nel Live
 const leagueNation = (id) => state.leagues.find((l) => l.id === id)?.nation ?? "";
 globalThis.stayLiveLeagueNation = leagueNation;      // nazione del campionato, mostrata nelle classifiche di affidabilità
 /** Filtro campionato: "all", id campionato oppure "n:<country>" per tutta una nazione. */

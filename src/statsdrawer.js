@@ -19,7 +19,7 @@ export function statsDrawerHtml({ eff, net, leagueHtml = "" }, { esc, pct, eur }
 }
 
 /** Pulsante + cassetto. L'apertura parte dal centro del pulsante (cerchio che si allarga) e la chiusura lo ripercorre al contrario. */
-export function setupStatsFab({ fab, drawer, onOpen = () => {} }) {
+export function setupStatsFab({ fab, drawer, onOpen = () => {}, label = "le statistiche" }) {
   let open = false, timer = null;
   const origin = () => {
     const r = fab.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
@@ -29,7 +29,7 @@ export function setupStatsFab({ fab, drawer, onOpen = () => {} }) {
   const set = (v) => {
     if (v === open) return;
     open = v; clearTimeout(timer); origin();
-    fab.setAttribute("aria-expanded", String(v)); fab.setAttribute("aria-label", v ? "Chiudi le statistiche" : "Apri le statistiche"); fab.classList.toggle("on", v);
+    fab.setAttribute("aria-expanded", String(v)); fab.setAttribute("aria-label", v ? `Chiudi ${label}` : `Apri ${label}`); fab.classList.toggle("on", v);
     if (v) { onOpen(); drawer.hidden = false; drawer.removeAttribute("inert"); void drawer.offsetWidth; drawer.classList.add("open"); document.body.classList.add("sd-lock"); drawer.scrollTop = 0; }
     else { drawer.classList.remove("open"); drawer.setAttribute("inert", ""); timer = setTimeout(() => { drawer.hidden = true; document.body.classList.remove("sd-lock"); }, 560); }
   };

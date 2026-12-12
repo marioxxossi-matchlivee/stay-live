@@ -1,92 +1,104 @@
-// Stay Live — modalità LIVE (calcio): collegamento alla schermata. Non tocca main.js né index.html: crea da sé la scheda e il pulsante «Live» nella lista partite.
-// Come monitor-tab.js: main.js nasconde le sue viste, qui si mostra/nasconde la nostra. Legge SOLO /api/live (nessun credito API-Football, nessun calcolo nel browser).
+// Stay Live — modalità LIVE (calcio): collegamento alla schermata. Non tocca index.html: crea da sé il pulsante tondo «Live» e il cassetto che si apre in modo radiale,
+// gli stessi del pulsante Statistiche (statsdrawer.js). Legge SOLO /api/live (nessun credito API-Football, nessun calcolo nel browser).
 import "./design/live.css";
-import { clockText, liveHtml } from "./live-view.js";
+import { iconFill } from "./icons.js";
+import { setupStatsFab } from "./statsdrawer.js";
+import { ageText, clockText, liveHtml } from "./live-view.js";
 
-const main = document.querySelector("main");
-const matches = document.querySelector("#view-matches");
-const listbar = matches?.querySelector(".listbar");
-const tabbar = document.querySelector(".tabbar");
 const POLL_MS = 30e3;
-let view = null, pill = null, timer = null, last = null, inFlight = false;
-
+const body = document.body;
 const leagueName = (id) => (typeof globalThis.stayLiveLeagueName === "function" ? globalThis.stayLiveLeagueName(id) : id);
-const isFootball = () => document.body.dataset.sport !== "tennis" && document.body.dataset.sport !== "gate";
-const liveOpen = () => view && !view.hidden;
+const leagueNation = (id) => (typeof globalThis.stayLiveLeagueNation === "function" ? globalThis.stayLiveLeagueNation(id) : "");
+const leagueRank = (id) => (typeof globalThis.stayLiveLeagueRank === "function" ? globalThis.stayLiveLeagueRank(id) : 999);
+const isFootball = () => body.dataset.sport !== "tennis" && body.dataset.sport !== "gate";
+const wanted = () => isFootball() && body.dataset.view === "matches";
+
+let last = null, inFlight = false, fresh = true, ctl = null, openedAt = 0, deferred = null;
+const ENTER_MS = 1000;      // durata dell'entrata a cascata: finché dura non si ridisegna (si perderebbe l'animazione)
+const more = new Set(), shut = new Set(), prevScore = new Map();
+
+// ---- elementi (creati qui: il cassetto riusa le classi .sdr / .stats-fab del cassetto Statistiche) ----
+const drawer = document.createElement("div");
+drawer.className = "sdr lv-drawer"; drawer.id = "live-drawer"; drawer.setAttribute("role", "dialog"); drawer.setAttribute("aria-label", "Live: partite in corso"); drawer.hidden = true; drawer.setAttribute("inert", "");
+drawer.innerHTML = `<div class="sdr-body"><div id="lv-body"><p class="lv-note">Caricamento…</p></div></div>`;
+const fab = document.createElement("button");
+fab.type = "button"; fab.id = "live-fab"; fab.className = "stats-fab live-fab"; fab.hidden = true; fab.setAttribute("aria-label", "Apri il live"); fab.setAttribute("aria-expanded", "false");
+fab.innerHTML = `<span class="sf-ic sf-chart">${iconFill("radio")}</span><span class="sf-ic sf-x">${iconFill("close")}</span><span class="lf-badge" hidden></span>`;
+body.append(drawer, fab);
+const bodyEl = drawer.querySelector("#lv-body"), badge = fab.querySelector(".lf-badge");
 
 async function load() {
   if (inFlight) return;
-  inFlight = true;
+  inFlight = true; drawer.querySelector("[data-lv-refresh]")?.classList.add("busy");
   try {
     const res = await fetch("/api/live", { headers: { accept: "application/json" } });
     last = res.ok ? await res.json() : { error: `HTTP ${res.status}` };
   } catch (e) { last = { error: String(e?.message ?? e).slice(0, 120) }; }
   finally { inFlight = false; }
-  paint();
+  const wait = ctl?.isOpen() ? ENTER_MS - (Date.now() - openedAt) : 0;
+  if (wait > 0) { clearTimeout(deferred); deferred = setTimeout(paint, wait); } else paint();
+}
+
+/** Gol appena segnati: punteggio diverso dall'ultimo disegno (non alla prima apertura, quando non c'è nulla con cui confrontare). */
+function newGoals() {
+  const goals = new Set();
+  for (const b of Array.isArray(last?.board) ? last.board : []) {
+    const id = Number(b.fixture_id), s = `${b.home_score}-${b.away_score}`;
+    if (prevScore.has(id) && prevScore.get(id) !== s) goals.add(id);
+    prevScore.set(id, s);
+  }
+  return goals;
 }
 
 function paint() {
-  const n = last?.board?.length ?? 0;
-  if (pill) { pill.innerHTML = `<i class="lv-pdot${last?.enabled && n ? " on" : ""}"></i>Live${n ? ` · ${n}` : ""}`; pill.setAttribute("aria-label", n ? `Live, ${n} partite in corso` : "Live"); }
-  if (liveOpen()) view.querySelector("#lv-body").innerHTML = liveHtml(last, { leagueName, now: Date.now() });
+  const n = Array.isArray(last?.board) ? last.board.length : 0;
+  if (badge.textContent !== String(n || "")) { badge.textContent = n ? String(n) : ""; badge.classList.remove("pop"); void badge.offsetWidth; if (n) badge.classList.add("pop"); }
+  badge.hidden = !n; fab.classList.toggle("has-live", n > 0 && !!last?.enabled);
+  fab.setAttribute("aria-label", `${ctl?.isOpen() ? "Chiudi" : "Apri"} il live${n ? `, ${n} ${n === 1 ? "partita in corso" : "partite in corso"}` : ""}`);
+  if (!ctl?.isOpen()) return;
+  const keep = drawer.querySelector(".sdr-body")?.scrollTop ?? 0;
+  bodyEl.innerHTML = liveHtml(last, { leagueName, leagueRank, leagueNation, now: Date.now(), animate: fresh && !!last && !last.error, goals: newGoals(), more, shut });
+  if (last && !last.error) fresh = false;       // l'entrata a cascata si fa una volta sola per apertura, con i dati veri (non con «Caricamento…»)
+  const sb = drawer.querySelector(".sdr-body"); if (sb) sb.scrollTop = keep;
 }
 
-// Orologio: ogni secondo aggiorna SOLO il testo dei minuti (nessun ridisegno della scheda, nessuna chiamata di rete). Si ferma quando la pagina è nascosta o il Live è chiuso.
+// Orologio: ogni secondo aggiorna SOLO il testo dei minuti e «aggiornato … fa» (nessun ridisegno, nessuna chiamata di rete). Si ferma con la pagina nascosta o il Live chiuso.
 function tick() {
-  if (!liveOpen() || document.visibilityState !== "visible") return;
+  if (!ctl?.isOpen() || document.visibilityState !== "visible") return;
   const now = Date.now();
-  for (const el of view.querySelectorAll("[data-lv-clock]")) {
+  for (const el of bodyEl.querySelectorAll("[data-lv-clock]")) {
     const m = el.dataset.m === "" ? null : Number(el.dataset.m), at = el.dataset.at === "" ? null : Number(el.dataset.at);
     const t = clockText(el.dataset.st, m, at, now);
     if (el.textContent !== t) el.textContent = t;
   }
+  for (const el of bodyEl.querySelectorAll("[data-lv-upd]")) { const t = ageText(now - Number(el.dataset.lvUpd)); if (el.textContent !== t) el.textContent = t; }
 }
 setInterval(tick, 1000);
 
-function ensure() {
-  if (view || !main) return;
-  view = document.createElement("section");
-  view.className = "view"; view.id = "view-live"; view.hidden = true;
-  view.innerHTML = `<div class="lv-bar"><button class="chip-btn" id="lv-back" type="button">← Partite</button><button class="chip-btn" id="lv-refresh" type="button">Aggiorna</button></div><h1 class="vtitle">Live</h1><div id="lv-body"><p class="lv-note">Caricamento…</p></div>`;
-  main.append(view);
-  view.querySelector("#lv-back").addEventListener("click", () => close());
-  view.querySelector("#lv-refresh").addEventListener("click", () => void load());
-}
-
-function open() {
-  ensure();
-  if (!view) return;
-  matches.hidden = true; view.hidden = false;
-  window.scrollTo({ top: 0 });
-  paint(); void load();
-}
-function close() {
-  if (!view || view.hidden) return;
-  view.hidden = true; matches.hidden = false;
-  window.scrollTo({ top: 0 });
-}
-
-if (matches && listbar) {
-  pill = document.createElement("button");
-  pill.type = "button"; pill.id = "live-open"; pill.className = "chip-btn live-pill"; pill.innerHTML = `<i class="lv-pdot"></i>Live`;
-  listbar.append(pill);
-  pill.addEventListener("click", open);
-  // aggiorna il conteggio mentre l'app è visibile (solo calcio; si ferma da solo quando la pagina è nascosta)
-  timer = setInterval(() => { if (document.visibilityState === "visible" && isFootball() && (liveOpen() || !matches.hidden)) void load(); }, POLL_MS);
-  if (isFootball()) void load();      // prima del login (o nel tennis) non si chiama nulla
-}
-
-// Qualunque scheda della barra in basso chiude il Live; «Partite» riporta la lista (main.js non la rimostra se si era già lì).
-tabbar?.addEventListener("click", (e) => {
-  const b = e.target instanceof Element ? e.target.closest(".tab-item") : null;
-  if (!b || !view || view.hidden) return;
-  view.hidden = true;
-  if (b.dataset.view === "matches") matches.hidden = false;
+// Pannelli e campionati si aprono/chiudono senza ridisegnare (e si ricordano tra un aggiornamento e l'altro).
+bodyEl.addEventListener("click", (e) => {
+  const t = e.target instanceof Element ? e.target : null; if (!t) return;
+  if (t.closest("[data-lv-refresh]")) { void load(); return; }
+  const m = t.closest("[data-lv-more]");
+  if (m) {
+    const id = m.dataset.lvMore, on = !more.has(id); on ? more.add(id) : more.delete(id);
+    m.classList.toggle("on", on); m.setAttribute("aria-expanded", String(on));
+    const box = m.nextElementSibling; box?.classList.toggle("open", on); box?.toggleAttribute("inert", !on);
+    return;
+  }
+  const g = t.closest("[data-lv-g]");
+  if (g) {
+    const id = g.dataset.lvG, closing = !shut.has(id); closing ? shut.add(id) : shut.delete(id);
+    const sec = g.closest(".lvg"); sec?.classList.toggle("shut", closing); g.setAttribute("aria-expanded", String(!closing)); sec?.querySelector(".lvg-b")?.toggleAttribute("inert", closing);
+  }
 });
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && liveOpen()) void load(); });
-// Se si cambia sport (tennis/gate) con il Live aperto, il Live si chiude.
-new MutationObserver(() => {
-  if (!isFootball() && liveOpen()) { view.hidden = true; matches.hidden = false; }      // la lista partite torna visibile quando si rientra nel calcio
-  if (isFootball() && !last) void load();
-}).observe(document.body, { attributes: true, attributeFilter: ["data-sport"] });
-void timer;
+
+ctl = setupStatsFab({ fab, drawer, label: "il live", onOpen: () => { fresh = true; openedAt = Date.now(); prevScore.clear(); paint(); void load(); } });
+const sync = () => ctl.visible(wanted());
+// Il pulsante si vede solo nell'elenco Partite del calcio; cambiando scheda o sport il cassetto si chiude da solo.
+new MutationObserver(() => { sync(); if (isFootball() && !last) void load(); }).observe(body, { attributes: true, attributeFilter: ["data-view", "data-sport"] });
+sync();
+// Il conteggio sul pulsante si aggiorna mentre l'app è visibile (solo calcio; si ferma da solo quando la pagina è nascosta).
+setInterval(() => { if (document.visibilityState === "visible" && isFootball() && (ctl.isOpen() || wanted())) void load(); }, POLL_MS);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && (ctl.isOpen() || wanted())) void load(); });
+if (isFootball()) void load();      // prima del login (o nel tennis) non si chiama nulla
