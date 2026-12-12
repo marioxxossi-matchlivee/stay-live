@@ -7,15 +7,15 @@
 .live-fab .lf-badge[hidden]{display:none}
 .live-fab .lf-badge.pop{animation:lvPop .5s var(--ease-spring)}
 .live-fab.on .lf-badge{opacity:0;transform:scale(.4)}
-.live-fab::before{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;opacity:0}
-.live-fab.has-live:not(.on)::before{opacity:1;animation:lvRing 2.2s var(--ease-out) infinite}
-@keyframes lvRing{0%{box-shadow:0 0 0 0 rgba(224,54,74,.5)}70%{box-shadow:0 0 0 14px rgba(224,54,74,0)}100%{box-shadow:0 0 0 0 rgba(224,54,74,0)}}
+/* anello: un solo elemento che cresce e svanisce (transform/opacity: lavora la GPU, nessun ridisegno a ogni fotogramma) */
+.live-fab::before{content:"";position:absolute;inset:0;border-radius:50%;box-sizing:border-box;border:2px solid rgba(224,54,74,.6);pointer-events:none;opacity:0}
+.live-fab.has-live:not(.on)::before{will-change:transform,opacity;animation:lvRing 2.8s ease-out infinite}
+@keyframes lvRing{0%{transform:scale(1);opacity:.75}70%,100%{transform:scale(1.55);opacity:0}}
 @keyframes lvPop{0%{transform:scale(.4)}60%{transform:scale(1.25)}100%{transform:scale(1)}}
 
 /* ---------- Pallino e intestazione del cassetto ---------- */
 .lv-pdot{display:inline-block;flex:none;width:7px;height:7px;border-radius:50%;background:var(--sl-faint)}
-.lv-pdot.on{background:var(--sl-live);animation:lvPulse 1.6s infinite}
-@keyframes lvPulse{0%{box-shadow:0 0 0 0 rgba(224,54,74,.5)}70%{box-shadow:0 0 0 6px rgba(224,54,74,0)}100%{box-shadow:0 0 0 0 rgba(224,54,74,0)}}
+.lv-pdot.on{background:var(--sl-live);box-shadow:0 0 0 3px rgba(224,54,74,.2)}
 .lv-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .lv-head p{margin-bottom:12px;font-variant-numeric:tabular-nums}
 .lv-refresh{flex:none;display:grid;place-items:center;width:40px;height:40px;margin:0;padding:0;border:1px solid var(--sl-line);border-radius:50%;background:var(--sl-s1);color:var(--sl-ink-2);box-shadow:var(--sh-1);font-size:19px;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform var(--t-base) var(--ease-spring),background var(--t-base)}
@@ -48,7 +48,7 @@
 .lvg.shut .lvg-in{opacity:0}
 
 /* ---------- Scheda partita ---------- */
-.lvc{margin:0 0 10px;padding:8px 10px 10px;background:var(--sl-s1);border:1px solid var(--sl-line);border-radius:16px;box-shadow:var(--sh-1);min-width:0}
+.lvc{content-visibility:auto;contain-intrinsic-size:auto 300px;margin:0 0 10px;padding:8px 10px 10px;background:var(--sl-s1);border:1px solid var(--sl-line);border-radius:16px;box-shadow:var(--sh-1);min-width:0}
 .lv-enter .lvc{animation:fcIn .5s var(--ease-out) both;animation-delay:calc(var(--i,0) * 55ms + .15s)}
 .lvc-vs{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:4px 6px;align-items:start;padding:6px 2px 4px}
 .lvc .mc-st{display:inline-flex;align-items:center;gap:5px;font-variant-numeric:tabular-nums;min-width:52px;justify-content:center}
@@ -125,8 +125,6 @@
 .lvs.ok .lvs-ic{background:rgba(13,138,95,.13);color:var(--sl-win)}
 .lvs.ko .lvs-ic{background:var(--sl-danger-tint);color:var(--sl-danger)}
 .lvs.open .lvs-ic{background:var(--sl-accent-tint);color:var(--sl-accent)}
-.lvs.open .lvs-ic .ic{animation:lvPulse2 1.8s ease-in-out infinite}
-@keyframes lvPulse2{50%{opacity:.45}}
 .lvs-main{display:grid;gap:2px;min-width:0}
 .lvs-main b{font:800 13.5px/1.25 var(--sl-font);color:var(--sl-ink);overflow-wrap:anywhere}
 .lvs-main small{font:600 12px/1.35 var(--sl-font);color:var(--sl-mute)}

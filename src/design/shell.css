@@ -38,7 +38,7 @@ main{padding:20px 16px calc(var(--nav-h) + 56px + var(--safe-b))}
 .stat.fresh .dot,.st-head .dot{background:var(--sl-accent);box-shadow:0 0 0 3px rgba(28,95,224,.25);animation:sllive 2.4s ease-in-out infinite}
 .stat.fresh.warn .dot,.st-head.warn .dot{background:var(--sl-warn);box-shadow:0 0 0 3px rgba(255,184,74,.25);animation:none}
 .stat.fresh.bad .dot,.st-head.bad .dot{background:var(--sl-danger);box-shadow:0 0 0 3px rgba(255,107,122,.25);animation:none}
-@keyframes sllive{50%{box-shadow:0 0 0 6px rgba(28,95,224,0)}}
+@keyframes sllive{50%{opacity:.45}}
 .banner{background:var(--sl-warn-tint);color:var(--sl-warn);border:1px solid rgba(255,184,74,.28);border-radius:var(--rad-md);padding:11px 14px;font-weight:600;font-size:13.5px;margin-bottom:14px}
 .banner.error{background:var(--sl-danger-tint);color:var(--sl-danger);border-color:rgba(255,107,122,.3)}
 .foot{color:var(--sl-faint);font-size:12px;line-height:1.5}
