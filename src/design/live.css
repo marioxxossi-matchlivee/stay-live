@@ -137,6 +137,29 @@
 .lv-drawer .sd-val small .neg{color:var(--sl-danger);font-weight:800}
 .lv-small{font-weight:600;font-size:11px;color:var(--sl-mute)}
 
+/* giocate: intestazione di partita nel riepilogo, elenco dentro la scheda, tabella «attesa e reale» */
+.lvs-gh{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:12px 0 4px;border-top:1px solid var(--sl-line)}
+.lvs-list>.lvs-gh:first-child{border-top:0;padding-top:0}
+.lvs-gh b{font:800 13px var(--sl-font);color:var(--sl-ink)}
+.lvs-gh small{font:700 11.5px var(--sl-font);color:var(--sl-mute);text-align:right}
+.lvs-gh+.lvs{border-top:0;padding-top:6px}
+.lvs-card{margin:0 0 8px}
+.lvs-card .lvs{padding:8px 0}
+.lvs-card .lvs-ic{width:28px;height:28px;font-size:16px}
+.lvc-sh .lv-h3s{margin-left:6px;letter-spacing:0;text-transform:none}
+.lvk-list{list-style:none;margin:0;padding:0;display:grid}
+.lvk-list li{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,auto);align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--sl-line)}
+.lvk-list li:first-child{border-top:0;padding-top:2px}
+.lvk-n{display:grid;gap:2px;min-width:0}
+.lvk-n b{font:800 13.5px var(--sl-font);color:var(--sl-ink)}
+.lvk-n small{font:600 11.5px var(--sl-font);color:var(--sl-mute)}
+.lvk-v{display:grid;justify-items:end;gap:1px;font-variant-numeric:tabular-nums}
+.lvk-v small{font:700 10px var(--sl-font);letter-spacing:.06em;text-transform:uppercase;color:var(--sl-mute)}
+.lvk-v b{font:800 13.5px var(--sl-font);color:var(--sl-ink)}
+.lvk-v b.pos{color:var(--sl-win)}.lvk-v b.neg{color:var(--sl-danger)}
+.lvk-tag{justify-self:start;font:800 10px/1 var(--sl-font);font-style:normal;letter-spacing:.03em;padding:3px 7px;border-radius:99px;background:var(--sl-s2);color:var(--sl-ink-2)}
+.lvk-tag.neg{background:var(--sl-danger-tint);color:var(--sl-danger)}.lvk-tag.pos{background:rgba(13,138,95,.13);color:var(--sl-win)}
+
 /* campionato appena aperto: le sue schede entrano una dopo l'altra (le altre non esistono nemmeno nel DOM) */
 .lvg{scroll-margin-top:8px}
 .lvg.just .lvc{animation:fcIn .38s var(--ease-out) both;animation-delay:calc(var(--i,0) * 45ms)}
