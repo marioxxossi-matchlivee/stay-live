@@ -14,7 +14,7 @@
  * Variabili (secrets di GitHub): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, API_FOOTBALL_KEY; facoltative: SYNC_SECRET, FIXTURES_DAYS (7).
  */
 import { LEAGUES, SEASON, errorMessage, supabaseDelete, supabaseGet, supabaseGetAll, supabasePatch, supabaseUpsert } from "../functions/api/_lib.js";
-import { AF_LEAGUES, betIdsFrom, dayKey, loadSections, planFor, seasonFor, ttlFor } from "../functions/api/_apifootball.js";
+import { AF_LEAGUES, betIdsFrom, dayKey, loadSections, planFor, seasonFor, syncUsageFromProvider, ttlFor } from "../functions/api/_apifootball.js";
 import { loadBrainInputs } from "../functions/api/_brain.js";
 import { loadCornerOdds } from "../functions/api/_corners.js";
 import { FEATURES } from "../functions/api/_features.js";
@@ -154,6 +154,7 @@ async function runRefreshInner(env, { mode = "full", trigger = "schedule", log =
     requests: { thisRun: null, today: null, remaining: null, limit: null }, errors: [], pending: [], verify: null, registry: null, notes: [],
   };
   const items = [];                                   // esiti di ogni operazione -> compiti da completare
+  await syncUsageFromProvider(env, now0);        // conteggio ufficiale (gratuito) prima di decidere: un residuo rimasto vecchio non deve fermare l'aggiornamento
   const usage0 = baseUsage(await readUsage(env, now0), (await supabaseGet(env, "af_usage", { select: "*", order: "day.desc", limit: 1 }).catch(() => []))[0], now0);
   const prev = await loadTasks(env);
   if (prev === null) meta.notes.push("Tabelle di diagnostica assenti: applica la migrazione 202611110001_refresh_diagnostics.sql su Supabase (senza, il recupero automatico non può funzionare).");
