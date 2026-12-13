@@ -109,7 +109,7 @@ function probBar(p) {
     + `<div class="lvc-pl"><span><i></i>Casa <b>${esc(pct(p.home))}</b></span><span class="x"><i></i>X <b>${esc(pct(p.draw))}</b></span><span class="a"><i></i>Ospite <b>${esc(pct(p.away))}</b></span></div>`;
 }
 
-export function matchCardHtml(b, { leagueName = (x) => x, now = Date.now(), k = 0, goal = false, more = false } = {}) {
+export function matchCardHtml(b, { leagueName = (x) => x, now = Date.now(), k = 0, goal = false, more = false, history = [] } = {}) {
   const bd = b?.board && typeof b.board === "object" ? b.board : {}, f = bd.fit && typeof bd.fit === "object" ? bd.fit : null, p = bd.probs && typeof bd.probs === "object" ? bd.probs : null, sigs = new Set(arr(bd.signals));
   const ids = bd.ids && typeof bd.ids === "object" ? bd.ids : {};
   const updatedAt = typeof b?.updated_at === "string" ? Date.parse(b.updated_at) : NaN;
@@ -119,18 +119,20 @@ export function matchCardHtml(b, { leagueName = (x) => x, now = Date.now(), k = 
   const old = stale ? `<p class="lvc-old">${icon("warning")}Dati non recenti · aggiornati ${esc(ageText(updateAge))}</p>` : "";
   const open = `<article class="lvc" data-fx="${esc(b.fixture_id)}" style="--i:${Math.min(k, 9)}">`;
   if (!bd.ok) return `${open}${head}${old}<p class="lvc-note">${icon("info")}${esc(reasonText(bd.reason) || "In attesa dei dati.")}</p></article>`;
-  const picks = arr(bd.top).filter((r) => r && typeof r === "object");
-  const row = (r) => pickRow(r, sigs.has(`${r.period}:${r.kind}:${r.who ?? "-"}:${r.sel}:${r.line ?? "-"}`));
+  const pk = bd.pick && typeof bd.pick === "object" ? bd.pick : null;
+  const picks = arr(bd.top).filter((r) => r && typeof r === "object" && r.key !== pk?.key);       // le altre giocate: quella del momento sta in evidenza
+  const row = (r) => pickRow({ ...r, pCoh: isNum(r.pAdj) ? r.pAdj : r.pCoh, ev: isNum(r.evAdj) ? r.evAdj : r.ev }, sigs.has(`${r.period}:${r.kind}:${r.who ?? "-"}:${r.sel}:${r.line ?? "-"}`));
+  const pkNote = pk ? `<p class="lvc-fine">${pk.pending ? "In conferma: si registra se resta valida anche al prossimo aggiornamento." : `Registrata al ${esc(pk.since ?? "—")}’ · se ne trova una migliore, la sostituisce.`}</p>` : "";
   const exp = f ? `<p class="lvc-fine">Gol attesi da qui <b>${esc(num(f.h))}</b> – <b>${esc(num(f.a))}</b> · coerenza delle quote ${!isNum(f.err) ? "non valutabile" : f.err <= 0.015 ? "buona" : f.err <= 0.03 ? "discreta" : "scarsa"}</p>` : "";
   const sus = isNum(bd.nSuspect) && bd.nSuspect > 0 ? `<p class="lvc-fine">${esc(bd.nSuspect)} confronti scartati: la stima era troppo lontana dalle quote per fidarsi del modello.</p>` : "";
-  const first = picks.slice(0, 3), rest = picks.slice(3);
-  const list = first.length
-    ? `<div class="lvc-sh"><span>Migliori giocate ora</span></div><ul class="lvp-list">${first.map(row).join("")}</ul>`
-    : `<p class="lvc-note">${icon("info")}Nessuna giocata con valore in questo momento.</p>`;
+  const rest = picks;
+  const list = pk
+    ? `<div class="lvc-sh"><span>Giocata del momento</span></div><ul class="lvp-list">${row({ ...pk, ev: pk.evAdj })}</ul>${pkNote}`
+    : `<p class="lvc-note">${icon("info")}Nessuna giocata affidabile in questo momento.</p>`;
   const hasMore = rest.length > 0 || exp || sus;
   const btn = hasMore ? `<button class="lvc-more${more ? " on" : ""}" type="button" data-lv-more="${esc(b.fixture_id)}" aria-expanded="${more}">${rest.length ? `Altre ${rest.length} ${rest.length === 1 ? "giocata" : "giocate"} e dettagli` : "Dettagli del modello"}${caret()}</button>` : "";
   const box = hasMore ? `<div class="lvp-more${more ? " open" : ""}"${more ? "" : " inert"}><div>${rest.length ? `<ul class="lvp-list">${rest.map(row).join("")}</ul>` : ""}${exp}${sus}</div></div>` : "";
-  return `${open}${head}${old}${p ? probBar(p) : ""}${list}${btn}${box}</article>`;
+  return `${open}${head}${old}${p ? probBar(p) : ""}${list}${historyHtml(history, b)}${btn}${box}</article>`;
 }
 
 /** Partite raggruppate per campionato: prima i campionati più in alto nell'elenco dell'app, dentro ogni gruppo il minuto più avanzato in cima. */
@@ -151,18 +153,46 @@ export function groupBoard(board, { leagueName = (x) => x, leagueRank = () => 99
 function groupHtml(g, ctx, state) {
   const shut = state.shut.has(g.id), nation = ctx.leagueNation(g.id);
   let k = state.k;
-  const cardsHtml = shut ? "" : g.items.map((b) => matchCardHtml(b, { leagueName: ctx.leagueName, now: ctx.now, k: k++, goal: state.goals.has(Number(b.fixture_id)), more: state.more.has(String(b.fixture_id)) })).join("");
+  const cardsHtml = shut ? "" : g.items.map((b) => matchCardHtml(b, { leagueName: ctx.leagueName, now: ctx.now, k: k++, goal: state.goals.has(Number(b.fixture_id)), more: state.more.has(String(b.fixture_id)), history: ctx.sigBy.get(Number(b.fixture_id)) ?? [] })).join("");
   state.k = k;
   return `<section class="lvg${shut ? " shut" : ""}" data-lg="${esc(g.id)}"><button class="lvg-h" type="button" data-lv-g="${esc(g.id)}" aria-expanded="${!shut}"><span class="lvg-n">${esc(g.name)}${nation ? `<small>${esc(nation)}</small>` : ""}</span><span class="lvg-c">${esc(g.items.length)}</span>${caret()}</button><div class="lvg-b"${shut ? " inert" : ""}><div class="lvg-in">${cardsHtml}</div></div></section>`;
 }
 
+/** Esito già certo di una giocata ancora aperta, dal punteggio attuale: «won» / «lost», altrimenti null (si decide a fine partita). Solo tempo regolamentare e linee mezze (x,5). */
+export function provisional(s, h, a) {
+  if (!s || s.settled || s.period !== "ft" || !isNum(h) || !isNum(a)) return null;
+  const half = (l) => isNum(l) && Math.abs(l * 2 - Math.round(l * 2)) < 1e-9 && Math.abs(l - Math.round(l)) > 0.25;
+  if (s.kind === "btts") return h > 0 && a > 0 ? (s.sel === "yes" ? "won" : "lost") : null;
+  if ((s.kind === "ou" || s.kind === "tt") && half(s.line)) {
+    const g = s.kind === "ou" ? h + a : s.who === "home" ? h : s.who === "away" ? a : null;
+    if (g == null || g <= s.line) return null;
+    return s.sel === "over" ? "won" : s.sel === "under" ? "lost" : null;
+  }
+  return null;
+}
+
 const RESULT = { win: "Centrata", half_win: "Mezza vinta", push: "Rimborso", half_loss: "Mezza persa", lose: "Persa", void: "Annullata" };
-function signalRow(s) {
-  const cls = !s.settled ? "open" : s.result === "win" || s.result === "half_win" ? "ok" : s.result === "lose" || s.result === "half_loss" ? "ko" : "mid";
+/** Una giocata registrata: esito (centrata / persa / rimborso), oppure «già centrata/persa» se il punteggio attuale lo rende certo, oppure «in corso».
+ *  live = { h, a } punteggio attuale (solo per le partite a schermo). named = mostra anche la partita (nel riepilogo, dove le righe sono raggruppate si omette). */
+function signalRow(s, { live = null, named = true } = {}) {
+  const prov = live ? provisional(s, live.h, live.a) : null;
+  const cls = !s.settled ? (prov === "won" ? "ok" : prov === "lost" ? "ko" : "open") : s.result === "win" || s.result === "half_win" ? "ok" : s.result === "lose" || s.result === "half_loss" ? "ko" : "mid";
   const ic = { open: icon("pulse"), ok: iconFill("check-circle"), ko: iconFill("x-circle"), mid: icon("minus") }[cls];
-  const res = s.settled ? (RESULT[s.result] ?? "Conclusa") : "In corso";
+  const res = s.settled ? (RESULT[s.result] ?? "Conclusa") : prov === "won" ? "Già centrata" : prov === "lost" ? "Già persa" : "In corso";
   const when = isNum(s.minute) ? `${esc(s.minute)}’ sull’${esc(s.score_h ?? 0)}–${esc(s.score_a ?? 0)}` : "";
-  return `<li class="lvs ${cls}"><span class="lvs-ic">${ic}</span><span class="lvs-main"><b>${esc(s.home)} – ${esc(s.away)}</b><small><span class="lvs-bet">${esc(labelOf(s))}</span> · quota ${esc(num(s.odds))}${when ? ` · ${when}` : ""}</small></span><span class="lvs-res"><b>${esc(res)}</b>${s.settled && isNum(s.final_h) ? `<small>${esc(s.final_h)}–${esc(s.final_a)}</small>` : ""}</span></li>`;
+  const p = isNum(s.p_adj) ? ` · prob. ${esc(pct(s.p_adj))}` : "";
+  const title = named ? `${esc(s.home)} – ${esc(s.away)}` : esc(labelOf(s));
+  const sub = named ? `<span class="lvs-bet">${esc(labelOf(s))}</span> · quota ${esc(num(s.odds))}${when ? ` · ${when}` : ""}` : `${esc(kindLabel(s.kind, s.who))} · quota ${esc(num(s.odds))}${p}${when ? ` · ${when}` : ""}`;
+  return `<li class="lvs ${cls}"><span class="lvs-ic">${ic}</span><span class="lvs-main"><b>${title}</b><small>${sub}</small></span><span class="lvs-res"><b>${esc(res)}</b>${s.settled && isNum(s.final_h) ? `<small>${esc(s.final_h)}–${esc(s.final_a)}</small>` : ""}</span></li>`;
+}
+
+/** Cronologia delle giocate di UNA partita (dalla più recente): la giocata del momento può cambiare durante la partita e qui si vede com'è andata ognuna. */
+function historyHtml(list, b) {
+  if (!list.length) return "";
+  const live = { h: b.home_score, a: b.away_score }, hits = list.filter((s) => s.settled ? s.result === "win" || s.result === "half_win" : provisional(s, live.h, live.a) === "won").length;
+  const shown = list.slice(0, 6);
+  return `<div class="lvc-sh"><span>Giocate di questa partita</span><small class="lv-h3s">${esc(list.length)}${hits ? ` · ${esc(hits)} già ${hits === 1 ? "centrata" : "centrate"}` : ""}</small></div>`
+    + `<ul class="lvs-list lvs-card">${shown.map((s) => signalRow(s, { live, named: false })).join("")}</ul>${list.length > shown.length ? `<p class="lvc-fine">Mostrate le ${esc(shown.length)} più recenti su ${esc(list.length)}.</p>` : ""}`;
 }
 
 /** Riepilogo dei segnali: anello con la percentuale di centrate, rendimento, ultimi segnali e barre per famiglia di mercato. */
@@ -170,22 +200,39 @@ function summaryHtml(data) {
   const rows = arr(data.stats).filter((s) => s && isNum(s.settled_n) && s.settled_n > 0);
   const n = rows.reduce((a, s) => a + s.settled_n, 0), wins = rows.reduce((a, s) => a + (isNum(s.wins) ? s.wins : 0), 0);
   const roi = n ? rows.reduce((a, s) => a + (isNum(s.roi) ? s.roi * s.settled_n : 0), 0) / n : null;
-  const avgP = n ? rows.reduce((a, s) => a + (isNum(s.avg_p) ? s.avg_p * s.settled_n : 0), 0) / n : null;
+  const cal = data.calib && typeof data.calib === "object" ? data.calib : null;
+  const avgP = cal?.total && isNum(cal.total.pAdj) ? cal.total.pAdj : n ? rows.reduce((a, s) => a + (isNum(s.avg_p) ? s.avg_p * s.settled_n : 0), 0) / n : null;
   const openN = arr(data.stats).reduce((a, s) => a + (s && isNum(s.open_n) ? s.open_n : 0), 0);
   const sigs = arr(data.signals).filter((x) => x && typeof x === "object");
   const hero = n
     ? `<section class="sd-hero"><div class="sd-ring" style="--c:${RING.toFixed(1)};--v:${((wins / n) * RING).toFixed(1)}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="bg" cx="60" cy="60" r="52"/><circle class="fg" cx="60" cy="60" r="52"/></svg><b>${esc(pct(wins / n))}</b></div>`
-      + `<div class="sd-hero-t"><b>${esc(wins)} centrate</b><span>su ${esc(n)} ${n === 1 ? "segnale concluso" : "segnali conclusi"}</span>${isNum(avgP) ? `<span class="sd-exp">attesa ${esc(pct(avgP))}</span>` : ""}${openN ? `<span>${esc(openN)} ancora in corso</span>` : ""}</div>`
+      + `<div class="sd-hero-t"><b>${esc(wins)} centrate</b><span>su ${esc(n)} ${n === 1 ? "giocata conclusa" : "giocate concluse"}</span>${isNum(avgP) ? `<span class="sd-exp">attesa ${esc(pct(avgP))}</span>` : ""}${openN ? `<span>${esc(openN)} ancora in corso</span>` : ""}</div>`
       + (isNum(roi) ? `<div class="sd-net ${roi >= 0 ? "up" : "down"}"><small>Rendimento</small><b>${esc(sign(roi))}</b><span>su 1 € a segnale · ${esc(n)} ${n === 1 ? "segnale" : "segnali"}</span></div>` : "") + `</section>`
     : `<section class="sd-hero empty"><p>Appena una partita con segnali sarà finita vedrai qui la percentuale di successo.</p></section>`;
-  const recent = `<section class="sd-card"><h3>Ultimi segnali <small class="lv-h3s">24 ore</small></h3>${sigs.length ? `<ul class="lvs-list">${sigs.slice(0, 15).map(signalRow).join("")}</ul>${sigs.length > 15 ? `<p class="sd-note">Mostrati i 15 più recenti su ${esc(sigs.length)}.</p>` : ""}` : `<p class="lv-empty-s">Nessun segnale registrato nelle ultime 24 ore.</p>`}</section>`;
+  const byMatch = new Map();        // giocate raggruppate per partita (le partite con la giocata più recente per prime)
+  for (const s of sigs) { const id = String(s.fixture_id); if (!byMatch.has(id)) byMatch.set(id, []); byMatch.get(id).push(s); }
+  const matches = [...byMatch.values()].slice(0, 8);
+  const matchBlock = (list) => {
+    const done = list.find((s) => s.settled && isNum(s.final_h)), hit = list.filter((s) => s.settled && (s.result === "win" || s.result === "half_win")).length, closed = list.filter((s) => s.settled).length;
+    return `<li class="lvs-gh"><b>${esc(list[0].home)} – ${esc(list[0].away)}</b><small>${done ? `Finita ${esc(done.final_h)}–${esc(done.final_a)}` : "In corso o da chiudere"}${closed ? ` · ${esc(hit)}/${esc(closed)} centrate` : ""}</small></li>${list.map((s) => signalRow(s, { named: false })).join("")}`;
+  };
+  const recent = `<section class="sd-card"><h3>Giocate per partita <small class="lv-h3s">24 ore</small></h3>${matches.length ? `<ul class="lvs-list">${matches.map(matchBlock).join("")}</ul>${byMatch.size > matches.length ? `<p class="sd-note">Mostrate le ${esc(matches.length)} partite più recenti su ${esc(byMatch.size)}.</p>` : ""}` : `<p class="lv-empty-s">Nessuna giocata registrata nelle ultime 24 ore.</p>`}</section>`;
+  const calRows = cal ? arr(cal.buckets).filter((x) => x && x.n > 0) : [];
+  const calRow = (x) => {
+    const gap = isNum(x.hit) && isNum(x.pAdj) ? x.hit - x.pAdj : null, few = x.decided < 100;
+    const verdict = few || gap == null ? "" : gap <= -0.05 ? `<em class="lvk-tag neg">troppo ottimista</em>` : gap >= 0.05 ? `<em class="lvk-tag pos">prudente</em>` : `<em class="lvk-tag">in linea</em>`;
+    return `<li><span class="lvk-n"><b>${esc(x.label)}</b><small>${esc(x.n)} ${x.n === 1 ? "giocata" : "giocate"}${few ? " · pochi dati" : ""}</small>${verdict}</span><span class="lvk-v"><small>Attesa</small><b>${esc(pct(x.pAdj))}</b></span><span class="lvk-v"><small>Reale</small><b>${esc(pct(x.hit))}</b></span><span class="lvk-v"><small>Rendimento</small><b class="${isNum(x.roi) && x.roi >= 0 ? "pos" : "neg"}">${esc(sign(x.roi))}</b></span></li>`;
+  };
+  const calib = calRows.length
+    ? `<section class="sd-card"><h3>Attesa e reale <small class="lv-h3s">per minuto di gioco</small></h3><ul class="lvk-list">${[cal.total, ...calRows].filter((x) => x && x.n > 0).map(calRow).join("")}</ul><p class="sd-note">«Attesa» è la probabilità che il motore dava alle giocate (già tarata sul minuto), «Reale» la percentuale centrata davvero. Se Reale resta sotto Attesa di 5 punti o più con almeno 100 giocate per fascia, il modello è troppo ottimista in quella fase e conviene ritoccare la taratura; se sta sopra è prudente.</p></section>`
+    : "";
   const fam = rows.length
     ? `<section class="sd-card"><h3>Per famiglia di mercato</h3><ul class="sd-list">${rows.map((s) => {
       const hit = isNum(s.wins) ? s.wins / s.settled_n : 0, small = s.settled_n < 30;
       return `<li><span class="sd-nm">${esc(familyLabel(s.family))}${small ? ` <small class="lv-small">pochi dati</small>` : ""}</span><span class="sd-track" role="img" aria-label="${esc(pct(hit))}"><i style="--w:${Math.round(hit * 100)}%"></i></span><span class="sd-val"><b>${esc(pct(hit))}</b><small>${esc(s.wins ?? 0)}/${esc(s.settled_n)} · <span class="${s.roi >= 0 ? "pos" : "neg"}">${esc(sign(s.roi))}</span></small></span></li>`;
     }).join("")}</ul><p class="sd-note">Rendimento = media del guadagno su 1 € puntato alla quota offerta (margine del banco incluso). Con meno di 30 segnali per famiglia i numeri dicono poco.</p></section>`
     : `<section class="sd-card"><h3>Per famiglia di mercato</h3><p class="lv-empty-s">Le misure compaiono quando le partite con segnali finiscono.</p></section>`;
-  return `<h2 class="lv-h2">Riepilogo segnali</h2>${hero}${recent}${fam}<p class="sd-note lv-disc">I segnali sono <b>in osservazione</b>: si registrano e si verificano a fine partita per misurare quanto valgono. <b>Non sono consigli di giocata.</b></p>`;
+  return `<h2 class="lv-h2">Riepilogo giocate</h2>${hero}${recent}${calib}${fam}<p class="sd-note lv-disc">I segnali sono <b>in osservazione</b>: si registrano e si verificano a fine partita per misurare quanto valgono. <b>Non sono consigli di giocata.</b></p>`;
 }
 
 /** Schermata intera. data = risposta di /api/live (o { error }); now = ms.
@@ -199,7 +246,9 @@ export function liveHtml(data, { leagueName = (x) => x, leagueRank = () => 999, 
   const sub = !data.configured ? "Non configurato" : !data.enabled ? "Registrazione spenta" : `${board.length ? `${board.length} ${board.length === 1 ? "partita in corso" : "partite in corso"}` : "Nessuna partita in corso"}${upd}`;
   const head = `<header class="sd-head lv-head"><div><h2>Live</h2><p>${sub}</p></div><button class="lv-refresh" type="button" data-lv-refresh aria-label="Aggiorna adesso">${icon("refresh")}</button></header>`;
   const off = !data.configured ? `<p class="lv-note">La migrazione del database per il live non è stata applicata.</p>` : !data.enabled ? `<p class="lv-note">La modalità live è spenta: nessuna partita viene registrata e non si spendono crediti. Per accenderla: <code>update live_config set enabled = true where id = 1;</code></p>` : "";
-  const ctx = { leagueName, leagueNation, now };
+  const sigBy = new Map();          // giocate per partita, dalla più recente
+  for (const s of arr(data.signals)) if (s && typeof s === "object" && Number.isFinite(Number(s.fixture_id))) { const id = Number(s.fixture_id); if (!sigBy.has(id)) sigBy.set(id, []); sigBy.get(id).push(s); }
+  const ctx = { leagueName, leagueNation, now, sigBy };
   const state = { goals, more, shut, k: 0 };
   const groups = groupBoard(board, { leagueName, leagueRank });
   const list = groups.length ? groups.map((g) => groupHtml(g, ctx, state)).join("") : data.enabled ? `<div class="lv-empty">${iconFill("radio")}<b>Nessuna partita in corso</b><span>Le partite dei tuoi campionati compariranno qui appena iniziano.</span></div>` : "";
