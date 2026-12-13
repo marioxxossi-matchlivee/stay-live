@@ -343,7 +343,12 @@ export async function loadSections(env, reqs, now = Date.now(), { maxLive = num(
   ]);
   const rows = rowChunks.flat();
   const byKey = new Map(rows.map((r) => [r.cache_key, r]));
-  const usage = usageRows[0] ?? null;
+  let usage = usageRows[0] ?? null;
+  // Residuo basso ma non aggiornato da più di 10 minuti: prima di rinunciare si chiede il conteggio ufficiale (gratuito), che sblocca i valori rimasti vecchi.
+  if (usage?.remaining != null && usage.remaining < reserve && (!usage.updated_at || now - Date.parse(usage.updated_at) > 10 * 60e3)) {
+    const fresh = await syncUsageFromProvider(env, now);
+    if (fresh) usage = { ...usage, remaining: fresh.remaining, limit_day: fresh.limit, updated_at: iso(now) };
+  }
   const canSpend = !(usage?.remaining != null && usage.remaining < reserve);
   const sections = {};
   const todo = [];
@@ -539,6 +544,27 @@ export function leagueCheck(cfg, apiLeague) {
   const okCountry = !cfg.afCountry || country.includes(cfg.afCountry.toLowerCase());
   const okName = !cfg.afName || name.includes(cfg.afName.toLowerCase());
   return okCountry && okName ? null : `L'id ${cfg.afId} di API-Football corrisponde a "${apiLeague.name}" (${apiLeague.country}), non a ${cfg.name}: sincronizzazione annullata.`;
+}
+
+/**
+ * Allinea il contatore di oggi (af_usage) al conteggio UFFICIALE del provider, con la chiamata /status (non consuma crediti).
+ * Serve perché il residuo si aggiornava solo dalle intestazioni delle richieste: se il valore scritto a cavallo della mezzanotte era quello del giorno
+ * prima (13/12/2026: «274 restanti» a 00:01 UTC), ogni aggiornamento si fermava per «crediti quasi esauriti» senza fare più richieste,
+ * quindi il contatore non si correggeva mai. Risponde { remaining, limit } oppure null (errore di rete, chiave assente, risposta anomala).
+ */
+export async function syncUsageFromProvider(env, now = Date.now()) {
+  if (!env?.API_FOOTBALL_KEY) return null;
+  try {
+    const base = (env.API_FOOTBALL_BASE_URL || "https://v3.football.api-sports.io").replace(/\/$/, "");
+    const res = await fetch(`${base}/status`, { headers: { "x-apisports-key": env.API_FOOTBALL_KEY, accept: "application/json" }, signal: AbortSignal.timeout(8000) });
+    const rq = (await res.json().catch(() => null))?.response?.requests;
+    const current = num(rq?.current), limit = num(rq?.limit_day);
+    if (current == null || limit == null || limit <= 0) return null;
+    const [u] = await supabaseGet(env, "af_usage", { select: "*", day: `eq.${dayKey(now)}`, limit: 1 }).catch(() => []);
+    const remaining = Math.max(0, limit - current);
+    await supabaseUpsert(env, "af_usage", [{ day: dayKey(now), requests: u?.requests ?? 0, limit_day: limit, remaining, updated_at: iso(now) }], "day");
+    return { remaining, limit };
+  } catch { return null; }
 }
 
 /** Conta le richieste fatte oggi e il residuo comunicato da API-Football (stessa tabella usata dalla schermata di dettaglio). */
