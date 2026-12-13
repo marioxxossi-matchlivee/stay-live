@@ -16,7 +16,22 @@ export const SIG = Object.freeze({
   perFixture: 6,
   alertEv: 0.10, alertP: 0.60,
   minAnchors: 2,        // 1X2 + Over/Under principale: senza entrambi non si prezza nulla di derivato
+  // Taratura sul minuto. Il modello (due Poisson adattate alle quote) è troppo ottimista man mano che la partita avanza: sul 12/12/2026 (646 segnali chiusi)
+  // la quota di scarto con il mercato che si è davvero realizzata è stata ~1 nei primi 30', ~0,3 tra 30' e 70', ~0 oltre (±0,25–0,5 per fascia: campione piccolo).
+  // Si fa quindi fiducia piena al modello fino a 25', poi si torna verso il mercato. Coppie [minuto, peso del modello 0–1]; interpolazione lineare.
+  // Prudente di proposito (a metà strada tra «fiducia piena» e i valori misurati): si aggiorna guardando la tabella «attesa e reale» dell'app.
+  shrink: [[0, 1], [25, 1], [60, 0.5], [85, 0.3]],
 });
+
+/** Peso del modello al minuto dato (1 = si crede al modello, 0 = si crede al mercato). */
+export function shrinkK(minute, pts = SIG.shrink) {
+  if (!isNum(minute) || !Array.isArray(pts) || !pts.length) return 1;
+  if (minute <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i += 1) {
+    if (minute <= pts[i][0]) { const [m0, k0] = pts[i - 1], [m1, k1] = pts[i]; return k0 + ((k1 - k0) * (minute - m0)) / (m1 - m0); }
+  }
+  return pts[pts.length - 1][1];
+}
 
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
 const plain = (p) => { const q = Math.min(1, Math.max(0, p)); return { win: q, hw: 0, push: 0, hl: 0, lose: 1 - q }; };      // arrotondamenti in virgola mobile (−2e-16) non devono dare probabilità negative
@@ -125,7 +140,9 @@ export function analyzeLive({ fx, odds, prior = null, now = Date.now(), lastGoal
       const om = gm ? outcomesFor(m, s, gm, cur) : null;
       const pm = mp.get(`${s.sel}:${s.line ?? "-"}`);
       const isAnchor = m.period === "ft" && ((m.kind === "1x2") || (m.kind === "ou" && main && s.line === main.line));
-      rows.push({ key: selKeyOf(m, s), family: familyOf(m), market: m.name, kind: m.kind, period: m.period, who: m.who ?? null, sel: s.sel, line: s.line, odds: s.odd, pCoh: pc, pMkt: pm ?? null, pMod: om ? winProb(om) : null, ev, anchor: isAnchor });
+      const kk = shrinkK(fx.minute, P.shrink);       // probabilità e valore ATTESI dopo la taratura sul minuto: con il mercato noto si torna verso di esso (approssimazione lineare, ottima per le puntate semplici)
+      const pAdj = pm != null ? pm + kk * (pc - pm) : pc, evAdj = pm != null ? ev - (1 - kk) * (pc - pm) * s.odd : ev;
+      rows.push({ key: selKeyOf(m, s), family: familyOf(m), market: m.name, kind: m.kind, period: m.period, who: m.who ?? null, sel: s.sel, line: s.line, odds: s.odd, pCoh: pc, pMkt: pm ?? null, pMod: om ? winProb(om) : null, ev, pAdj, evAdj, anchor: isAnchor });
     }
   }
   // la stessa selezione può comparire in due mercati (es. «Match Goals» e «Over/Under Line»): si tiene la quota migliore, una riga per chiave
@@ -138,9 +155,9 @@ export function analyzeLive({ fx, odds, prior = null, now = Date.now(), lastGoal
   if (!(fx.minute >= P.minuteMin && fx.minute <= P.minuteMax)) gates.push("minute");
   if (sinceGoal < P.goalCooldownSec) gates.push("goal_cooldown");
   for (const r of rows) r.suspect = !r.anchor && r.pMkt != null && Math.abs(r.pCoh - r.pMkt) > P.edgeMax;
-  const cand = gates.length ? [] : rows.filter((r) => !r.anchor && !r.suspect && r.pMkt != null && r.ev >= P.evMin && r.ev <= P.evMax && r.pCoh >= P.pMin && r.odds >= P.oddsMin && r.odds <= P.oddsMax)
-    .sort((a, b) => b.ev - a.ev).slice(0, P.perFixture)
-    .map((r) => ({ ...r, alert: r.ev >= P.alertEv && r.pCoh >= P.alertP && (r.pMod == null || r.pMod >= r.pCoh - 0.15) }));
+  const cand = gates.length ? [] : rows.filter((r) => !r.anchor && !r.suspect && r.pMkt != null && r.evAdj >= P.evMin && r.evAdj <= P.evMax && r.pAdj >= P.pMin && r.odds >= P.oddsMin && r.odds <= P.oddsMax)
+    .sort((a, b) => b.evAdj - a.evAdj).slice(0, P.perFixture)         // la prima è «la giocata del momento»
+    .map((r) => ({ ...r, alert: r.evAdj >= P.alertEv && r.pAdj >= P.alertP && (r.pMod == null || r.pMod >= r.pCoh - 0.15) }));
   return { ...base, ok: true, share, fit: { h: round(fit.h), a: round(fit.a), err: round(fit.err, 5), anchors: fit.anchors }, priorRem: priorRem ? { h: round(priorRem.h), a: round(priorRem.a) } : null,
     probs: (() => { const p = p1x2(grid, cur); return { home: round(p.home), draw: round(p.draw), away: round(p.away) }; })(),
     mainLine: main?.line ?? null, rows, signals: cand, gates, nPriced: rows.length, nSuspect: rows.filter((r) => r.suspect).length };
