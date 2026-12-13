@@ -12,11 +12,13 @@ export const TICK = Object.freeze({
   settleEveryMs: 10 * 60e3, settleMinAgeMs: 25 * 60e3, settleBatch: 20,
   pruneEveryMs: 6 * 3600e3, keepDays: 45,
   needStreak: 2,                    // un segnale si registra solo se resta valido in due giri consecutivi (quote ferme/sospese durano un giro)
+  switchMargin: 0.04,               // la giocata del momento cambia solo se un'altra vale almeno 4 punti di valore in più…
+  minPickGapMs: 3 * 60e3,           // …e comunque non prima di 3 minuti dall'ultima (niente avanti-indietro a ogni giro)
   maxDailyCredits: 2500,
 });
 
 const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
-export const newTickState = () => ({ cycle: 0, lastScore: new Map(), streak: new Map(), recorded: new Set(), liveIds: new Set(), lastSettleAt: 0, lastPruneAt: 0, lastCapAt: 0 });
+export const newTickState = () => ({ cycle: 0, lastScore: new Map(), streak: new Map(), recorded: new Set(), liveIds: new Set(), lastSettleAt: 0, lastPruneAt: 0, lastCapAt: 0, active: new Map(), oddsIds: new Set() });
 
 /** Chiave di un segnale: partita, selezione, fascia di 10 minuti (al massimo un segnale per selezione ogni 10 minuti di gioco). */
 export const signalKeyOf = (fixtureId, selKey, minute) => `${fixtureId}|${selKey}|${Math.floor((minute ?? 0) / 10)}`;
@@ -61,13 +63,25 @@ export async function liveCycle({ deps, state, params = {} }) {
 
     if (liveFixtures.length) {
       // quote live (una richiesta per pagina; senza filtri tornano tutte le partite in corso)
-      const oddsResp = [];
-      for (let page = 1; page <= P.maxOddsPages; page += 1) {
-        const r = await spend("odds/live", page > 1 ? { page } : {}, { tier: "imminent", source: "live" });
-        oddsResp.push(...(Array.isArray(r.response) ? r.response : []));
-        if (!(r.paging?.total > page)) break;
+      const fetchOdds = async () => {
+        const resp = [];
+        for (let page = 1; page <= P.maxOddsPages; page += 1) {
+          const r = await spend("odds/live", page > 1 ? { page } : {}, { tier: "imminent", source: "live" });
+          resp.push(...(Array.isArray(r.response) ? r.response : []));
+          if (!(r.paging?.total > page)) break;
+        }
+        return parseLiveOdds(resp);
+      };
+      let po = await fetchOdds();
+      // Il provider ogni tanto risponde con poche quote (o nessuna) per partite che il giro prima le avevano: si riprova UNA volta, dopo una breve pausa.
+      const prevOdds = [...(state.oddsIds ?? [])].filter((id) => state.liveIds.has(id));
+      const lost = prevOdds.filter((id) => !po.fixtures.has(id));
+      if (prevOdds.length >= 4 && lost.length >= Math.max(3, Math.ceil(prevOdds.length * 0.4))) {
+        await (deps.sleep ?? ((ms) => new Promise((res) => setTimeout(res, ms))))(1500);
+        const again = await fetchOdds();
+        if (again.fixtures.size > po.fixtures.size) po = again;
       }
-      const po = parseLiveOdds(oddsResp);
+      state.oddsIds = new Set([...po.fixtures.keys()].filter((id) => state.liveIds.has(id)));
       run.unmapped = po.unmapped; run.odds_fixtures = [...po.fixtures.keys()].filter((id) => state.liveIds.has(id)).length;
       const priors = await deps.db.loadPriors(liveFixtures.map((f) => f.fixtureId)).catch(() => new Map());
 
@@ -90,24 +104,41 @@ export async function liveCycle({ deps, state, params = {} }) {
         const leagueId = deps.leagueByAf.get(fx.leagueAf);
         snaps.push({ fixture_id: fx.fixtureId, taken_at: new Date(now).toISOString(), minute: fx.minute, status: fx.status, home_score: fx.hg, away_score: fx.ag, red_home: fx.reds?.h ?? null, red_away: fx.reds?.a ?? null,
           lam_h: a.fit?.h ?? null, lam_a: a.fit?.a ?? null, fit_err: a.fit?.err ?? null, n_markets: a.nPriced ?? 0, ok: a.ok, reason: a.reason ?? null });
-        boards.push({ fixture_id: fx.fixtureId, game_id: meta.gameId ?? null, league: leagueId, status: fx.status, minute: fx.minute, home: fx.home, away: fx.away, home_score: fx.hg, away_score: fx.ag,
-          red_home: fx.reds?.h ?? null, red_away: fx.reds?.a ?? null, updated_at: new Date(now).toISOString(),
-          board: { ok: a.ok, reason: a.reason ?? null, fit: a.fit ?? null, probs: a.probs ?? null, goalAt, ids: { h: fx.homeId ?? null, a: fx.awayId ?? null }, priorRem: a.priorRem ?? null, mainLine: a.mainLine ?? null, gates: a.gates ?? [], nPriced: a.nPriced ?? 0, nSuspect: a.nSuspect ?? 0,
-            top: (a.rows ?? []).filter((r) => !r.anchor && !r.suspect).sort((x, y) => y.ev - x.ev).slice(0, 8).map((r) => ({ key: r.key, kind: r.kind, period: r.period, who: r.who, sel: r.sel, line: r.line, odds: r.odds, pCoh: r.pCoh, pMkt: r.pMkt, ev: r.ev })),
-            signals: (a.signals ?? []).map((s) => s.key) } });
-        for (const s of a.signals ?? []) {
-          const key = signalKeyOf(fx.fixtureId, s.key, fx.minute);
+        if (a.reason === "no_odds") continue;      // senza quote la partita non compare nel Live: se ne aveva, resta l'ultima bacheca buona (invecchia da sola)
+        // GIOCATA DEL MOMENTO: per ogni partita ce n'è una sola, la migliore adesso (valore tarato sul minuto). Può cambiare durante la partita:
+        // si registra una nuova giocata solo se quella attiva non è più valida oppure un'altra vale nettamente di più, e dopo una pausa minima.
+        const cands = a.signals ?? [], best = cands[0] ?? null;
+        for (const c of cands) {              // conferma: la stessa selezione deve restare valida in giri consecutivi
+          const key = signalKeyOf(fx.fixtureId, c.key, fx.minute);
           seenKeys.add(key);
           const prevStreak = state.streak.get(key);
-          const streak = prevStreak && prevStreak.cycle === state.cycle - 1 ? prevStreak.n + 1 : 1;
-          state.streak.set(key, { n: streak, cycle: state.cycle });
-          if (streak >= P.needStreak && !state.recorded.has(key)) {
+          state.streak.set(key, { n: prevStreak && prevStreak.cycle === state.cycle - 1 ? prevStreak.n + 1 : 1, cycle: state.cycle });
+        }
+        let act = state.active.get(fx.fixtureId) ?? null;
+        const cur = act ? cands.find((c) => c.key === act.sel) ?? null : null;      // la giocata attiva è ancora valida?
+        if (act && cur) act.ev = cur.evAdj;
+        if (best && best.key !== act?.sel) {
+          const key = signalKeyOf(fx.fixtureId, best.key, fx.minute);
+          const confirmed = (state.streak.get(key)?.n ?? 0) >= P.needStreak;
+          const mayChange = !act || !cur || best.evAdj >= act.ev + P.switchMargin;
+          const pauseOk = !act || now - act.at >= P.minPickGapMs;
+          if (confirmed && mayChange && pauseOk && !state.recorded.has(key)) {
             state.recorded.add(key);
+            act = { sel: best.key, ev: best.evAdj, at: now, minute: fx.minute };
+            state.active.set(fx.fixtureId, act);
             sigs.push({ signal_key: key, fixture_id: fx.fixtureId, game_id: meta.gameId ?? null, league: leagueId, taken_at: new Date(now).toISOString(), minute: fx.minute, score_h: fx.hg, score_a: fx.ag,
-              family: s.family, market: s.market, kind: s.kind, period: s.period, who: s.who, sel: s.sel, line: s.line, odds: s.odds, p_coh: s.pCoh, p_mkt: s.pMkt, p_mod: s.pMod, ev: s.ev, alert: s.alert,
+              family: best.family, market: best.market, kind: best.kind, period: best.period, who: best.who, sel: best.sel, line: best.line, odds: best.odds, p_coh: best.pCoh, p_mkt: best.pMkt, p_mod: best.pMod, ev: best.ev, alert: best.alert,
               fit_err: a.fit?.err ?? null, home: fx.home, away: fx.away });
           }
         }
+        const live = act && cands.find((c) => c.key === act.sel);
+        const shown = live ?? best;
+        const pickNow = shown ? { key: shown.key, kind: shown.kind, period: shown.period, who: shown.who, sel: shown.sel, line: shown.line, odds: shown.odds, pAdj: shown.pAdj, evAdj: shown.evAdj, since: live ? act.minute : null, pending: !live } : null;
+        boards.push({ fixture_id: fx.fixtureId, game_id: meta.gameId ?? null, league: leagueId, status: fx.status, minute: fx.minute, home: fx.home, away: fx.away, home_score: fx.hg, away_score: fx.ag,
+          red_home: fx.reds?.h ?? null, red_away: fx.reds?.a ?? null, updated_at: new Date(now).toISOString(),
+          board: { ok: a.ok, reason: a.reason ?? null, fit: a.fit ?? null, probs: a.probs ?? null, goalAt, ids: { h: fx.homeId ?? null, a: fx.awayId ?? null }, priorRem: a.priorRem ?? null, mainLine: a.mainLine ?? null, gates: a.gates ?? [], nPriced: a.nPriced ?? 0, nSuspect: a.nSuspect ?? 0,
+            top: (a.rows ?? []).filter((r) => !r.anchor && !r.suspect).sort((x, y) => y.evAdj - x.evAdj).slice(0, 8).map((r) => ({ key: r.key, kind: r.kind, period: r.period, who: r.who, sel: r.sel, line: r.line, odds: r.odds, pCoh: r.pCoh, pMkt: r.pMkt, ev: r.ev, pAdj: r.pAdj, evAdj: r.evAdj })),
+            signals: (a.signals ?? []).map((s) => s.key), pick: pickNow } });
       }
       for (const [k, v] of state.streak) if (v.cycle < state.cycle - 1) state.streak.delete(k);        // streak spezzata: si dimentica
       const uniq = new Map(); for (const g of sigs) if (!uniq.has(g.signal_key)) uniq.set(g.signal_key, g);       // un upsert con la stessa chiave due volte nella stessa richiesta fallirebbe

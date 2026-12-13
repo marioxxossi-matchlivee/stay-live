@@ -20,6 +20,8 @@ export function dumpState(s) {
     lastScore: [...s.lastScore].filter(([id]) => live.has(id)),
     streak: [...s.streak],
     recorded: [...s.recorded].slice(-500),
+    active: [...(s.active ?? [])].filter(([id]) => live.has(id)),      // giocata attiva per partita (serve a decidere se cambiarla)
+    oddsIds: [...(s.oddsIds ?? [])],                                    // partite che il giro prima avevano quote (per accorgersi di risposte incomplete)
   };
 }
 export function loadState(j) {
@@ -30,6 +32,8 @@ export function loadState(j) {
   for (const [k, v] of Array.isArray(j.lastScore) ? j.lastScore : []) s.lastScore.set(Number(k), v);
   for (const [k, v] of Array.isArray(j.streak) ? j.streak : []) s.streak.set(k, v);
   for (const k of Array.isArray(j.recorded) ? j.recorded : []) s.recorded.add(k);
+  for (const [k, v] of Array.isArray(j.active) ? j.active : []) if (v && typeof v === "object") s.active.set(Number(k), v);
+  for (const k of Array.isArray(j.oddsIds) ? j.oddsIds : []) s.oddsIds.add(Number(k));
   return s;
 }
 
