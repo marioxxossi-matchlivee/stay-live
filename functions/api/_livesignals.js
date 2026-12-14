@@ -21,6 +21,10 @@ export const SIG = Object.freeze({
   // Si fa quindi fiducia piena al modello fino a 25', poi si torna verso il mercato. Coppie [minuto, peso del modello 0–1]; interpolazione lineare.
   // Prudente di proposito (a metà strada tra «fiducia piena» e i valori misurati): si aggiorna guardando la tabella «attesa e reale» dell'app.
   shrink: [[0, 1], [25, 1], [60, 0.5], [85, 0.3]],
+  // «Alta fiducia»: giocate molto probabili (probabilità GIÀ TARATA ≥ p) con valore atteso non negativo dopo la taratura. Servono ad avvicinarsi all'80% di centrate:
+  // sui dati 11–13/12/2026 le giocate con probabilità tarata ≥ 0,70 hanno centrato l'82% (35 casi) a quota media 1,40; il campione è piccolo, la soglia si rivede con i dati.
+  // Quota minima più bassa del resto (1,15): nessun vincolo di quota minima, come richiesto; nei fatti sotto 1,30 passano solo giocate con un vantaggio netto.
+  high: { p: 0.72, ev: 0.01, oddsMin: 1.15 },
 });
 
 /** Peso del modello al minuto dato (1 = si crede al modello, 0 = si crede al mercato). */
@@ -155,8 +159,11 @@ export function analyzeLive({ fx, odds, prior = null, now = Date.now(), lastGoal
   if (!(fx.minute >= P.minuteMin && fx.minute <= P.minuteMax)) gates.push("minute");
   if (sinceGoal < P.goalCooldownSec) gates.push("goal_cooldown");
   for (const r of rows) r.suspect = !r.anchor && r.pMkt != null && Math.abs(r.pCoh - r.pMkt) > P.edgeMax;
-  const cand = gates.length ? [] : rows.filter((r) => !r.anchor && !r.suspect && r.pMkt != null && r.evAdj >= P.evMin && r.evAdj <= P.evMax && r.pAdj >= P.pMin && r.odds >= P.oddsMin && r.odds <= P.oddsMax)
-    .sort((a, b) => b.evAdj - a.evAdj).slice(0, P.perFixture)         // la prima è «la giocata del momento»
+  const valueOk = (r) => r.evAdj >= P.evMin && r.pAdj >= P.pMin && r.odds >= P.oddsMin;
+  const highOk = (r) => r.pAdj >= P.high.p && r.evAdj >= P.high.ev && r.odds >= P.high.oddsMin;
+  const cand = gates.length ? [] : rows.filter((r) => !r.anchor && !r.suspect && r.pMkt != null && r.evAdj <= P.evMax && r.odds <= P.oddsMax && (valueOk(r) || highOk(r)))
+    .map((r) => ({ ...r, tier: highOk(r) ? "alta" : "valore" }))
+    .sort((a, b) => (a.tier === b.tier ? b.evAdj - a.evAdj : a.tier === "alta" ? -1 : 1)).slice(0, P.perFixture)         // la prima è «la giocata del momento»: se c'è un'alta fiducia viene prima, poi il valore
     .map((r) => ({ ...r, alert: r.evAdj >= P.alertEv && r.pAdj >= P.alertP && (r.pMod == null || r.pMod >= r.pCoh - 0.15) }));
   return { ...base, ok: true, share, fit: { h: round(fit.h), a: round(fit.a), err: round(fit.err, 5), anchors: fit.anchors }, priorRem: priorRem ? { h: round(priorRem.h), a: round(priorRem.a) } : null,
     probs: (() => { const p = p1x2(grid, cur); return { home: round(p.home), draw: round(p.draw), away: round(p.away) }; })(),

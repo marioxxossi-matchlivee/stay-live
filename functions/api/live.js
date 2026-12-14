@@ -1,5 +1,5 @@
 import { errorMessage, json, missingConfig, supabaseGet } from "./_lib.js";
-import { shrinkK } from "./_livesignals.js";
+import { SIG, shrinkK } from "./_livesignals.js";
 
 /**
  * Modalità LIVE (calcio), sola lettura: bacheca delle partite in corso già calcolata dal giro (scripts/live-run.js), segnali in osservazione
@@ -12,6 +12,7 @@ const FRESH_MS = 15 * 60e3;
 const SIG_COLS = "signal_key,fixture_id,league,home,away,taken_at,minute,score_h,score_a,family,market,kind,period,who,sel,line,odds,p_coh,p_mkt,ev,alert,settled,result,payoff,final_h,final_a";
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
 /** Probabilità dopo la taratura sul minuto: stessa formula del motore (si ricalcola dai dati registrati: p_coh, p_mkt, minuto). */
+const tierOf = (s) => { const p = adjOf(s); return isNum(p) && p >= SIG.high.p ? "alta" : "valore"; };
 const adjOf = (s) => (isNum(s.p_coh) && isNum(s.p_mkt) ? s.p_mkt + shrinkK(s.minute) * (s.p_coh - s.p_mkt) : isNum(s.p_coh) ? s.p_coh : null);
 const HIT = new Set(["win", "half_win"]), MISS = new Set(["lose", "half_loss"]), COUNTED = new Set(["win", "half_win", "lose", "half_loss", "push"]);
 const BUCKETS = [["0–29’", 0, 30], ["30–59’", 30, 60], ["Dal 60’", 60, 1e3]];
@@ -19,17 +20,17 @@ const BUCKETS = [["0–29’", 0, 30], ["30–59’", 30, 60], ["Dal 60’", 60,
 /** «Attesa e reale»: per fase di partita, probabilità prevista (grezza e tarata) contro percentuale realmente centrata e rendimento su 1 € puntato. */
 function calibOf(rows) {
   const mk = (label) => ({ label, n: 0, decided: 0, hits: 0, pRaw: 0, pAdj: 0, pay: 0 });
-  const total = mk("Tutte"), buckets = BUCKETS.map(([l]) => mk(l));
+  const total = mk("Tutte"), buckets = BUCKETS.map(([l]) => mk(l)), tiers = { alta: mk("Alta fiducia"), valore: mk("Valore") };
   for (const s of Array.isArray(rows) ? rows : []) {
     if (!s || !COUNTED.has(s.result)) continue;
     const bi = BUCKETS.findIndex(([, lo, hi]) => isNum(s.minute) && s.minute >= lo && s.minute < hi);
-    for (const t of bi >= 0 ? [total, buckets[bi]] : [total]) {
+    for (const t of [total, tiers[tierOf(s)], ...(bi >= 0 ? [buckets[bi]] : [])]) {
       t.n += 1; t.pay += isNum(s.payoff) ? s.payoff : 0;
       if ((HIT.has(s.result) || MISS.has(s.result)) && isNum(s.p_coh)) { t.decided += 1; t.hits += HIT.has(s.result) ? 1 : 0; t.pRaw += s.p_coh; t.pAdj += adjOf(s) ?? s.p_coh; }
     }
   }
   const fin = (t) => ({ label: t.label, n: t.n, decided: t.decided, pRaw: t.decided ? t.pRaw / t.decided : null, pAdj: t.decided ? t.pAdj / t.decided : null, hit: t.decided ? t.hits / t.decided : null, roi: t.n ? t.pay / t.n : null });
-  return { total: fin(total), buckets: buckets.map(fin) };
+  return { total: fin(total), buckets: buckets.map(fin), tiers: { alta: fin(tiers.alta), valore: fin(tiers.valore) } };
 }
 
 export async function onRequest({ request, env }) {
@@ -50,7 +51,7 @@ export async function onRequest({ request, env }) {
     const ids = [...new Set((Array.isArray(board) ? board : []).map((b) => b?.fixture_id).filter((x) => Number.isInteger(x)))];
     const perFixture = ids.length ? await supabaseGet(env, "live_signals", { select: SIG_COLS, fixture_id: `in.(${ids.join(",")})`, order: "taken_at.desc", limit: "300" }).catch(() => []) : [];
     const byKey = new Map();
-    for (const s of [...(Array.isArray(recent) ? recent : []), ...(Array.isArray(perFixture) ? perFixture : [])]) if (s && !byKey.has(s.signal_key)) byKey.set(s.signal_key, { ...s, p_adj: adjOf(s) });
+    for (const s of [...(Array.isArray(recent) ? recent : []), ...(Array.isArray(perFixture) ? perFixture : [])]) if (s && !byKey.has(s.signal_key)) byKey.set(s.signal_key, { ...s, p_adj: adjOf(s), tier: tierOf(s) });
     const signals = [...byKey.values()].sort((a, b) => String(b.taken_at).localeCompare(String(a.taken_at)));
     const cfg = cfgRows?.[0] ?? null;
     return json({ enabled: cfg?.enabled === true, alerts: cfg?.alerts_enabled === true, configured: cfg != null, updatedAt: new Date(now).toISOString(), lastRun: runs?.[0] ?? null, board, signals, stats, calib: calibOf(settledRows) }, 200, { "cache-control": "private, max-age=15" });
