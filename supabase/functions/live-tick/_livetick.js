@@ -120,11 +120,11 @@ export async function liveCycle({ deps, state, params = {} }) {
         if (best && best.key !== act?.sel) {
           const key = signalKeyOf(fx.fixtureId, best.key, fx.minute);
           const confirmed = (state.streak.get(key)?.n ?? 0) >= P.needStreak;
-          const mayChange = !act || !cur || best.evAdj >= act.ev + P.switchMargin;
+          const mayChange = !act || !cur || best.evAdj >= act.ev + P.switchMargin || (best.tier === "alta" && act.tier !== "alta");   // un'alta fiducia può sostituire subito una giocata di valore
           const pauseOk = !act || now - act.at >= P.minPickGapMs;
           if (confirmed && mayChange && pauseOk && !state.recorded.has(key)) {
             state.recorded.add(key);
-            act = { sel: best.key, ev: best.evAdj, at: now, minute: fx.minute };
+            act = { sel: best.key, ev: best.evAdj, at: now, minute: fx.minute, tier: best.tier };
             state.active.set(fx.fixtureId, act);
             sigs.push({ signal_key: key, fixture_id: fx.fixtureId, game_id: meta.gameId ?? null, league: leagueId, taken_at: new Date(now).toISOString(), minute: fx.minute, score_h: fx.hg, score_a: fx.ag,
               family: best.family, market: best.market, kind: best.kind, period: best.period, who: best.who, sel: best.sel, line: best.line, odds: best.odds, p_coh: best.pCoh, p_mkt: best.pMkt, p_mod: best.pMod, ev: best.ev, alert: best.alert,
@@ -133,7 +133,7 @@ export async function liveCycle({ deps, state, params = {} }) {
         }
         const live = act && cands.find((c) => c.key === act.sel);
         const shown = live ?? best;
-        const pickNow = shown ? { key: shown.key, kind: shown.kind, period: shown.period, who: shown.who, sel: shown.sel, line: shown.line, odds: shown.odds, pAdj: shown.pAdj, evAdj: shown.evAdj, since: live ? act.minute : null, pending: !live } : null;
+        const pickNow = shown ? { key: shown.key, kind: shown.kind, period: shown.period, who: shown.who, sel: shown.sel, line: shown.line, odds: shown.odds, pAdj: shown.pAdj, evAdj: shown.evAdj, tier: shown.tier, since: live ? act.minute : null, pending: !live } : null;
         boards.push({ fixture_id: fx.fixtureId, game_id: meta.gameId ?? null, league: leagueId, status: fx.status, minute: fx.minute, home: fx.home, away: fx.away, home_score: fx.hg, away_score: fx.ag,
           red_home: fx.reds?.h ?? null, red_away: fx.reds?.a ?? null, updated_at: new Date(now).toISOString(),
           board: { ok: a.ok, reason: a.reason ?? null, fit: a.fit ?? null, probs: a.probs ?? null, goalAt, ids: { h: fx.homeId ?? null, a: fx.awayId ?? null }, priorRem: a.priorRem ?? null, mainLine: a.mainLine ?? null, gates: a.gates ?? [], nPriced: a.nPriced ?? 0, nSuspect: a.nSuspect ?? 0,
