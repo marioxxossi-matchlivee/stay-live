@@ -127,7 +127,7 @@ export function matchCardHtml(b, { leagueName = (x) => x, now = Date.now(), k = 
   const sus = isNum(bd.nSuspect) && bd.nSuspect > 0 ? `<p class="lvc-fine">${esc(bd.nSuspect)} confronti scartati: la stima era troppo lontana dalle quote per fidarsi del modello.</p>` : "";
   const rest = picks;
   const list = pk
-    ? `<div class="lvc-sh"><span>Giocata del momento</span></div><ul class="lvp-list">${row({ ...pk, ev: pk.evAdj })}</ul>${pkNote}`
+    ? `<div class="lvc-sh"><span>Giocata del momento</span>${pk.tier === "alta" ? `<em class="lv-tier">Alta fiducia</em>` : ""}</div><ul class="lvp-list">${row({ ...pk, ev: pk.evAdj })}</ul>${pkNote}`
     : `<p class="lvc-note">${icon("info")}Nessuna giocata affidabile in questo momento.</p>`;
   const hasMore = rest.length > 0 || exp || sus;
   const btn = hasMore ? `<button class="lvc-more${more ? " on" : ""}" type="button" data-lv-more="${esc(b.fixture_id)}" aria-expanded="${more}">${rest.length ? `Altre ${rest.length} ${rest.length === 1 ? "giocata" : "giocate"} e dettagli` : "Dettagli del modello"}${caret()}</button>` : "";
@@ -183,7 +183,8 @@ function signalRow(s, { live = null, named = true } = {}) {
   const p = isNum(s.p_adj) ? ` · prob. ${esc(pct(s.p_adj))}` : "";
   const title = named ? `${esc(s.home)} – ${esc(s.away)}` : esc(labelOf(s));
   const sub = named ? `<span class="lvs-bet">${esc(labelOf(s))}</span> · quota ${esc(num(s.odds))}${when ? ` · ${when}` : ""}` : `${esc(kindLabel(s.kind, s.who))} · quota ${esc(num(s.odds))}${p}${when ? ` · ${when}` : ""}`;
-  return `<li class="lvs ${cls}"><span class="lvs-ic">${ic}</span><span class="lvs-main"><b>${title}</b><small>${sub}</small></span><span class="lvs-res"><b>${esc(res)}</b>${s.settled && isNum(s.final_h) ? `<small>${esc(s.final_h)}–${esc(s.final_a)}</small>` : ""}</span></li>`;
+  const tag = s.tier === "alta" ? `<em class="lv-tier">Alta fiducia</em>` : "";
+  return `<li class="lvs ${cls}"><span class="lvs-ic">${ic}</span><span class="lvs-main"><b>${title}${tag}</b><small>${sub}</small></span><span class="lvs-res"><b>${esc(res)}</b>${s.settled && isNum(s.final_h) ? `<small>${esc(s.final_h)}–${esc(s.final_a)}</small>` : ""}</span></li>`;
 }
 
 /** Cronologia delle giocate di UNA partita (dalla più recente): la giocata del momento può cambiare durante la partita e qui si vede com'è andata ognuna. */
@@ -224,7 +225,7 @@ function summaryHtml(data) {
     return `<li><span class="lvk-n"><b>${esc(x.label)}</b><small>${esc(x.n)} ${x.n === 1 ? "giocata" : "giocate"}${few ? " · pochi dati" : ""}</small>${verdict}</span><span class="lvk-v"><small>Attesa</small><b>${esc(pct(x.pAdj))}</b></span><span class="lvk-v"><small>Reale</small><b>${esc(pct(x.hit))}</b></span><span class="lvk-v"><small>Rendimento</small><b class="${isNum(x.roi) && x.roi >= 0 ? "pos" : "neg"}">${esc(sign(x.roi))}</b></span></li>`;
   };
   const calib = calRows.length
-    ? `<section class="sd-card"><h3>Attesa e reale <small class="lv-h3s">per minuto di gioco</small></h3><ul class="lvk-list">${[cal.total, ...calRows].filter((x) => x && x.n > 0).map(calRow).join("")}</ul><p class="sd-note">«Attesa» è la probabilità che il motore dava alle giocate (già tarata sul minuto), «Reale» la percentuale centrata davvero. Se Reale resta sotto Attesa di 5 punti o più con almeno 100 giocate per fascia, il modello è troppo ottimista in quella fase e conviene ritoccare la taratura; se sta sopra è prudente.</p></section>`
+    ? `<section class="sd-card"><h3>Attesa e reale <small class="lv-h3s">per minuto di gioco</small></h3><ul class="lvk-list">${[cal.total, ...calRows, cal.tiers?.alta].filter((x) => x && x.n > 0).map(calRow).join("")}</ul><p class="sd-note">«Attesa» è la probabilità che il motore dava alle giocate (già tarata sul minuto), «Reale» la percentuale centrata davvero. Se Reale resta sotto Attesa di 5 punti o più con almeno 100 giocate per fascia, il modello è troppo ottimista in quella fase e conviene ritoccare la taratura; se sta sopra è prudente.</p></section>`
     : "";
   const fam = rows.length
     ? `<section class="sd-card"><h3>Per famiglia di mercato</h3><ul class="sd-list">${rows.map((s) => {
