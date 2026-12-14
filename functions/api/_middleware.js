@@ -1,7 +1,7 @@
 /**
  * Protezione di tutte le API (/api/*): serve l'accesso con email e password (Supabase Auth).
  * L'app manda il proprio token nell'intestazione Authorization (src/authfetch.js); qui lo si verifica su Supabase.
- * Passano senza token solo i workflow e gli script con l'intestazione x-sync-secret valida (SYNC_SECRET).
+ * Passano senza token solo i workflow e gli script con l'intestazione x-sync-secret valida (SYNC_SECRET, oppure KICK_SECRET per la pianificazione di Supabase).
  * Interruttore d'emergenza: variabile AUTH_REQUIRED=off su Cloudflare Pages disattiva il controllo (al prossimo deploy).
  * Il risultato della verifica resta in memoria fino a 5 minuti (o alla scadenza del token), così non si chiama Supabase a ogni richiesta.
  */
@@ -33,7 +33,9 @@ function tokenExpiryMs(token) {
 export async function onRequest({ request, env, next }) {
   if (request.method === "OPTIONS") return next();
   if (String(env.AUTH_REQUIRED ?? "").toLowerCase() === "off") return next();
-  if (env.SYNC_SECRET && sameSecret(request.headers.get("x-sync-secret"), env.SYNC_SECRET)) return next();   // workflow e script
+  // workflow e script (SYNC_SECRET) e pianificazione di Supabase che avvia l'aggiornamento (KICK_SECRET: chiave dedicata, così SYNC_SECRET non va cambiata)
+  const given = request.headers.get("x-sync-secret");
+  if ((env.SYNC_SECRET && sameSecret(given, env.SYNC_SECRET)) || (env.KICK_SECRET && sameSecret(given, env.KICK_SECRET))) return next();
 
   const token = /^Bearer\s+(\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
   if (!token) return reply(401, "Accesso richiesto.", "auth_required", "il browser non ha inviato il token");
