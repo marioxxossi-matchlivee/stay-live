@@ -147,6 +147,7 @@
 .lvs-card .lvs{padding:8px 0}
 .lvs-card .lvs-ic{width:28px;height:28px;font-size:16px}
 .lvc-sh .lv-h3s{margin-left:6px;letter-spacing:0;text-transform:none}
+.lv-tier{display:inline-block;margin-left:7px;padding:2px 7px;border-radius:99px;font:800 9.5px/1.2 var(--sl-font);font-style:normal;letter-spacing:.03em;text-transform:none;vertical-align:1px;background:rgba(13,138,95,.13);color:var(--sl-win)}
 .lvk-list{list-style:none;margin:0;padding:0;display:grid}
 .lvk-list li{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,auto);align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--sl-line)}
 .lvk-list li:first-child{border-top:0;padding-top:2px}
