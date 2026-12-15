@@ -3,6 +3,17 @@ const tabbar = document.querySelector(".tabbar");
 const view = document.querySelector("#view-reliability");
 let ctl = null, lrCtl = null, cbCtl = null, kpiCtl = null, clvCtl = null, xgCtl = null, loading = false;
 
+/** Ogni scheda di Affidabilità parte CHIUSA: il blocco (host) si avvolge una volta in un <details> col suo titolo; le schede si ridisegnano dentro senza perdere lo stato. */
+function fold(host, title) {
+  if (!host || host.closest(".rel-fold-body")) return;
+  const d = document.createElement("details"), s = document.createElement("summary"), b = document.createElement("div");
+  d.className = "rel-fold"; b.className = "rel-fold-body"; s.textContent = title;
+  host.before(d); d.append(s, b); b.append(host);
+}
+function foldAll() {
+  for (const [id, title] of [["kpi-root", "Misure oneste"], ["clv-root", "Vantaggio sul mercato"], ["xg-root", "xG nel pre-partita"], ["rel-root", "Affidabilità dei pronostici"], ["lr-root", "Campionati e mercati"], ["cb-root", "Affidabilità delle combo"], ["cl-root", "Apprendimento continuo"]]) fold(view.querySelector(`#${id}`), title);
+}
+
 async function open() {
   if (!view) return;
   view.hidden = false;
@@ -49,6 +60,7 @@ async function open() {
     } catch (e) { console.error("Affidabilità delle combo non caricata:", e); }
     // CONTINUOUS LEARNING (sola osservazione): sezione autonoma sotto il monitor del calcio; se non carica, il monitor resta com'è.
     try { const learn = await import("./learning/mount.js"); let host = view.querySelector("#cl-root"); if (!host) { host = document.createElement("div"); host.id = "cl-root"; view.append(host); } learn.mountLearning(host, { sport: "football" }); } catch (e) { console.warn("CONTINUOUS LEARNING non caricato:", e); }
+    foldAll();
   } catch (e) {
     console.error("Affidabilità non caricata:", e);
     view.querySelector("#rel-root").innerHTML = `<p style="padding:24px;text-align:center;color:var(--mute)">Impossibile caricare la sezione. Riprova più tardi: il resto dell'app funziona.</p>`;

@@ -5,6 +5,7 @@ import { esc, num as fnum, pct as fpct } from "./format.js";
 import { crest } from "./ui.js";
 import { icon, iconFill } from "./icons.js";
 import { liveStatsHtml, shadowHtml } from "./live-stats-view.js";
+import { catelloHtml } from "./live-catello-view.js";
 
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -234,7 +235,7 @@ function summaryHtml(data) {
       return `<li><span class="sd-nm">${esc(familyLabel(s.family))}${small ? ` <small class="lv-small">pochi dati</small>` : ""}</span><span class="sd-track" role="img" aria-label="${esc(pct(hit))}"><i style="--w:${Math.round(hit * 100)}%"></i></span><span class="sd-val"><b>${esc(pct(hit))}</b><small>${esc(s.wins ?? 0)}/${esc(s.settled_n)} · <span class="${s.roi >= 0 ? "pos" : "neg"}">${esc(sign(s.roi))}</span></small></span></li>`;
     }).join("")}</ul><p class="sd-note">Rendimento = media del guadagno su 1 € puntato alla quota offerta (margine del banco incluso). Con meno di 30 segnali per famiglia i numeri dicono poco.</p></section>`
     : `<section class="sd-card"><h3>Per famiglia di mercato</h3><p class="lv-empty-s">Le misure compaiono quando le partite con segnali finiscono.</p></section>`;
-  return `<h2 class="lv-h2">Riepilogo giocate</h2>${hero}${recent}${calib}${fam}${shadowHtml(data?.shadow)}<p class="sd-note lv-disc">I segnali sono <b>in osservazione</b>: si registrano e si verificano a fine partita per misurare quanto valgono. <b>Non sono consigli di giocata.</b></p>`;
+  return `<h2 class="lv-h2">Riepilogo giocate</h2>${hero}${recent}${calib}${fam}${shadowHtml(data?.shadow)}${catelloHtml(data?.catello)}<p class="sd-note lv-disc">I segnali sono <b>in osservazione</b>: si registrano e si verificano a fine partita per misurare quanto valgono. <b>Non sono consigli di giocata.</b></p>`;
 }
 
 /** Schermata intera. data = risposta di /api/live (o { error }); now = ms.
