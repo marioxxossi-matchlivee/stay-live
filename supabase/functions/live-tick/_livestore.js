@@ -53,6 +53,7 @@ export function supabaseLiveDb(env, { splitLambda }) {
     },
     upsertBoard: (rows) => supabaseUpsert(env, "live_board", rows, "fixture_id"),
     upsertSnapshots: (rows) => supabaseUpsert(env, "live_snapshots", rows, "fixture_id,taken_at"),
+    upsertShadow: (rows) => supabaseUpsert(env, "live_shadow", rows, "fixture_id,taken_at"),
     upsertSignals: (rows) => supabaseUpsert(env, "live_signals", rows, "signal_key"),
     openSignals: (olderThanMs) => supabaseGetAll(env, "live_signals", { select: "signal_key,fixture_id,kind,period,who,sel,line,odds", settled: "eq.false", taken_at: `lt.${iso(olderThanMs)}`, order: "taken_at.asc" }, 1000, 3),
     async settleSignals(rows) { for (const r of rows) await supabasePatch(env, "live_signals", { signal_key: `eq.${r.signal_key}` }, (({ signal_key, ...rest }) => rest)(r)); },

@@ -3,6 +3,7 @@
 //   partite in corso (1 richiesta) → quote live (1+ richieste) → analisi per partita → salvataggio → regolamento dei segnali conclusi (ogni 10 minuti).
 // Ogni errore è dichiarato nel registro del giro e non ferma i giri successivi.
 import { analyzeLive } from "./_livesignals.js";
+import { STATS, addSample, momentumOf, parseLiveStats, pressureOf, shadowProbs } from "./_livestats.js";
 import { FINAL_STATUS, VOID_STATUS, parseFinals, parseLiveFixtures, parseLiveOdds, payoffOf, settleSelection } from "./_livedata.js";
 
 export const TICK = Object.freeze({
@@ -15,10 +16,11 @@ export const TICK = Object.freeze({
   switchMargin: 0.04,               // la giocata del momento cambia solo se un'altra vale almeno 4 punti di valore in più…
   minPickGapMs: 3 * 60e3,           // …e comunque non prima di 3 minuti dall'ultima (niente avanti-indietro a ogni giro)
   maxDailyCredits: 2500,
+  statsEvery: 2,                    // statistiche live ogni 2 giri (0 = spente): +1 richiesta ogni 2 minuti per ogni 20 partite in corso
 });
 
 const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
-export const newTickState = () => ({ cycle: 0, lastScore: new Map(), streak: new Map(), recorded: new Set(), liveIds: new Set(), lastSettleAt: 0, lastPruneAt: 0, lastCapAt: 0, active: new Map(), oddsIds: new Set() });
+export const newTickState = () => ({ cycle: 0, lastScore: new Map(), streak: new Map(), recorded: new Set(), liveIds: new Set(), lastSettleAt: 0, lastPruneAt: 0, lastCapAt: 0, active: new Map(), oddsIds: new Set(), statHist: new Map(), stats: new Map(), lastShadow: new Map() });
 
 /** Chiave di un segnale: partita, selezione, fascia di 10 minuti (al massimo un segnale per selezione ogni 10 minuti di gioco). */
 export const signalKeyOf = (fixtureId, selKey, minute) => `${fixtureId}|${selKey}|${Math.floor((minute ?? 0) / 10)}`;
@@ -85,7 +87,26 @@ export async function liveCycle({ deps, state, params = {} }) {
       run.unmapped = po.unmapped; run.odds_fixtures = [...po.fixtures.keys()].filter((id) => state.liveIds.has(id)).length;
       const priors = await deps.db.loadPriors(liveFixtures.map((f) => f.fixtureId)).catch(() => new Map());
 
-      const boards = [], snaps = [], sigs = [], seenKeys = new Set();
+      // Statistiche live (tiri, tiri in porta, corner, xG se il provider li dà): `fixtures?ids=` fino a 20 partite per richiesta, ogni `statsEvery` giri.
+      // Un errore qui non ferma il giro: le schede restano senza statistiche («non disponibili»). Nessuna stima.
+      const statsNow = P.statsEvery > 0 && state.cycle % P.statsEvery === 0;
+      run.stats_calls = 0;
+      if (statsNow) {
+        const ids = liveFixtures.map((f) => f.fixtureId);
+        for (let i = 0; i < ids.length; i += STATS.maxIds) {
+          try {
+            const r = await spend("fixtures", { ids: ids.slice(i, i + STATS.maxIds).join("-") }, { tier: "imminent", source: "live" });
+            run.stats_calls += 1;
+            for (const [id, st] of parseLiveStats(r.response)) {
+              state.stats.set(id, st);
+              const fxm = liveFixtures.find((f) => f.fixtureId === id);
+              state.statHist.set(id, addSample(state.statHist.get(id), fxm?.minute, st));
+            }
+          } catch (e) { if (e?.budgetBlocked) throw e; run.stats_error = String(e?.message ?? e).slice(0, 120); }
+        }
+      }
+      for (const id of [...state.statHist.keys()]) if (!state.liveIds.has(id)) { state.statHist.delete(id); state.stats.delete(id); state.lastShadow.delete(id); }
+      const boards = [], snaps = [], sigs = [], shadows = [], seenKeys = new Set();
       // ultimo gol visto: dallo stato del processo, altrimenti dalla bacheca del giro precedente (un nuovo lavoro non riparte «cieco»)
       const unseen = liveFixtures.filter((f) => !state.lastScore.has(f.fixtureId)).map((f) => f.fixtureId);
       const prevBoards = unseen.length && deps.db.loadBoards ? await deps.db.loadBoards(unseen).catch(() => new Map()) : new Map();
@@ -99,6 +120,13 @@ export async function liveCycle({ deps, state, params = {} }) {
         } else if (st.h !== fx.hg || st.a !== fx.ag) { st = { h: fx.hg, a: fx.ag, at: now }; state.lastScore.set(fx.fixtureId, st); }
         const goalAt = st.at;
         const a = analyzeLive({ fx, odds: po.fixtures.get(fx.fixtureId), prior: priors.get(fx.fixtureId)?.lam ?? null, now, lastGoalAt: goalAt });
+        const hist = state.statHist.get(fx.fixtureId) ?? [], stNow = state.stats.get(fx.fixtureId) ?? null, press = pressureOf(hist);
+        const liveStats = stNow ? { h: stNow.h, a: stNow.a, hasXg: stNow.hasXg, pressure: press, momentum: momentumOf(hist), samples: hist.length } : null;
+        // Effetto in OMBRA delle statistiche sulle probabilità: si registra (1 riga ogni 5 minuti di gioco) e si confronta a fine partita; il modello operativo non cambia.
+        if (a.ok && statsNow && stNow && Number.isFinite(fx.minute) && fx.minute - (state.lastShadow.get(fx.fixtureId) ?? -99) >= STATS.shadowEveryMin) {
+          const sp = shadowProbs(a.fit, { h: fx.hg, a: fx.ag }, press);
+          if (sp) { state.lastShadow.set(fx.fixtureId, fx.minute); shadows.push({ fixture_id: fx.fixtureId, taken_at: new Date(now).toISOString(), minute: fx.minute, score_h: fx.hg, score_a: fx.ag, p_h: sp.op.h, p_d: sp.op.d, p_a: sp.op.a, s_h: sp.sh.h, s_d: sp.sh.d, s_a: sp.sh.a, pressure_h: press.h }); }
+        }
         run.markets += a.nPriced ?? 0;
         const meta = priors.get(fx.fixtureId) ?? {};
         const leagueId = deps.leagueByAf.get(fx.leagueAf);
@@ -136,7 +164,7 @@ export async function liveCycle({ deps, state, params = {} }) {
         const pickNow = shown ? { key: shown.key, kind: shown.kind, period: shown.period, who: shown.who, sel: shown.sel, line: shown.line, odds: shown.odds, pAdj: shown.pAdj, evAdj: shown.evAdj, tier: shown.tier, since: live ? act.minute : null, pending: !live } : null;
         boards.push({ fixture_id: fx.fixtureId, game_id: meta.gameId ?? null, league: leagueId, status: fx.status, minute: fx.minute, home: fx.home, away: fx.away, home_score: fx.hg, away_score: fx.ag,
           red_home: fx.reds?.h ?? null, red_away: fx.reds?.a ?? null, updated_at: new Date(now).toISOString(),
-          board: { ok: a.ok, reason: a.reason ?? null, fit: a.fit ?? null, probs: a.probs ?? null, goalAt, ids: { h: fx.homeId ?? null, a: fx.awayId ?? null }, priorRem: a.priorRem ?? null, mainLine: a.mainLine ?? null, gates: a.gates ?? [], nPriced: a.nPriced ?? 0, nSuspect: a.nSuspect ?? 0,
+          board: { stats: liveStats, ok: a.ok, reason: a.reason ?? null, fit: a.fit ?? null, probs: a.probs ?? null, goalAt, ids: { h: fx.homeId ?? null, a: fx.awayId ?? null }, priorRem: a.priorRem ?? null, mainLine: a.mainLine ?? null, gates: a.gates ?? [], nPriced: a.nPriced ?? 0, nSuspect: a.nSuspect ?? 0,
             top: (a.rows ?? []).filter((r) => !r.anchor && !r.suspect).sort((x, y) => y.evAdj - x.evAdj).slice(0, 8).map((r) => ({ key: r.key, kind: r.kind, period: r.period, who: r.who, sel: r.sel, line: r.line, odds: r.odds, pCoh: r.pCoh, pMkt: r.pMkt, ev: r.ev, pAdj: r.pAdj, evAdj: r.evAdj })),
             signals: (a.signals ?? []).map((s) => s.key), pick: pickNow } });
       }
@@ -147,6 +175,9 @@ export async function liveCycle({ deps, state, params = {} }) {
       if (boards.length) await deps.db.upsertBoard(boards);
       if (snaps.length) await deps.db.upsertSnapshots(snaps);
       if (sigs.length) await deps.db.upsertSignals(sigs);
+      // Notifiche push dei segnali sopra la soglia di alert (solo se l'interruttore generale degli avvisi è acceso). Un errore qui non ferma il giro.
+      if (deps.notify && cfg.alerts_enabled === true && sigs.some((g) => g.alert)) { try { run.notified = (await deps.notify(sigs, now)).sent; } catch (e) { run.notify_error = String(e?.message ?? e).slice(0, 120); } }
+      if (shadows.length && deps.db.upsertShadow) await deps.db.upsertShadow(shadows).catch((e) => { run.shadow_error = String(e?.message ?? e).slice(0, 120); });
     }
 
     // regolamento dei segnali di partite concluse (ogni 10 minuti, anche senza partite in corso)
