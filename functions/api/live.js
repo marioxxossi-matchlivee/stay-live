@@ -1,6 +1,7 @@
 import { errorMessage, json, missingConfig, supabaseGet } from "./_lib.js";
 import { SIG, shrinkK } from "./_livesignals.js";
 import { summarizeShadow } from "./_livestats.js";
+import { summarizeCatello } from "./_catello.js";
 
 /**
  * Modalità LIVE (calcio), sola lettura: bacheca delle partite in corso già calcolata dal giro (scripts/live-run.js), segnali in osservazione
@@ -56,8 +57,9 @@ export async function onRequest({ request, env }) {
     const signals = [...byKey.values()].sort((a, b) => String(b.taken_at).localeCompare(String(a.taken_at)));
     // Effetto delle statistiche in ombra (vista live_shadow_games): null se la migrazione non c'è ancora.
     const shadowRows = await supabaseGet(env, "live_shadow_games", { select: "fixture_id,samples,brier_op,brier_sh,ll_op,ll_sh", limit: "1000" }).catch(() => null);
+    const marketRows = await supabaseGet(env, "live_signal_markets", { select: "kind,period,n,games,decided,hits,p_avg,roi", limit: "60" }).catch(() => null);
     const cfg = cfgRows?.[0] ?? null;
-    return json({ enabled: cfg?.enabled === true, alerts: cfg?.alerts_enabled === true, configured: cfg != null, updatedAt: new Date(now).toISOString(), lastRun: runs?.[0] ?? null, board, signals, stats, shadow: Array.isArray(shadowRows) ? summarizeShadow(shadowRows) : null, calib: calibOf(settledRows) }, 200, { "cache-control": "private, max-age=15" });
+    return json({ enabled: cfg?.enabled === true, alerts: cfg?.alerts_enabled === true, configured: cfg != null, updatedAt: new Date(now).toISOString(), lastRun: runs?.[0] ?? null, board, signals, stats, catello: Array.isArray(marketRows) ? summarizeCatello(marketRows) : null, shadow: Array.isArray(shadowRows) ? summarizeShadow(shadowRows) : null, calib: calibOf(settledRows) }, 200, { "cache-control": "private, max-age=15" });
   } catch (error) {
     return json({ error: errorMessage(error) }, 502);
   }
