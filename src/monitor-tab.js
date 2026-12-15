@@ -1,12 +1,12 @@
 // Collega la scheda «Affidabilità» alla barra del calcio senza toccare main.js: main.js nasconde le sue viste, qui si mostra/nasconde la nostra.
 const tabbar = document.querySelector(".tabbar");
 const view = document.querySelector("#view-reliability");
-let ctl = null, lrCtl = null, cbCtl = null, kpiCtl = null, loading = false;
+let ctl = null, lrCtl = null, cbCtl = null, kpiCtl = null, clvCtl = null, xgCtl = null, loading = false;
 
 async function open() {
   if (!view) return;
   view.hidden = false;
-  if (ctl) { void kpiCtl?.reload(); void lrCtl?.reload(); void cbCtl?.reload(); return void ctl.reload(); }
+  if (ctl) { void kpiCtl?.reload(); void clvCtl?.reload(); void xgCtl?.reload(); void lrCtl?.reload(); void cbCtl?.reload(); return void ctl.reload(); }
   if (loading) return;
   loading = true;
   try {
@@ -19,6 +19,20 @@ async function open() {
       if (!kpiHost) { kpiHost = document.createElement("div"); kpiHost.id = "kpi-root"; view.querySelector("#rel-root").before(kpiHost); }
       kpiCtl = kp.mountKpiReliability(kpiHost, { esc: fmt.esc, pct: fmt.pct });
     } catch (e) { console.error("Misure oneste non caricate:", e); }
+    // Vantaggio sul mercato (CLV): subito sotto le misure oneste.
+    try {
+      const [cv, fmt] = await Promise.all([import("./clvreliability.js"), import("./format.js")]);
+      let clvHost = view.querySelector("#clv-root");
+      if (!clvHost) { clvHost = document.createElement("div"); clvHost.id = "clv-root"; (view.querySelector("#kpi-root") ?? view.querySelector("#rel-root")).after(clvHost); }
+      clvCtl = cv.mountClvReliability(clvHost, { esc: fmt.esc, pct: fmt.pct, leagueName: globalThis.stayLiveLeagueName ?? ((id) => id) });
+    } catch (e) { console.error("Vantaggio sul mercato non caricato:", e); }
+    // xG nel pre-partita: confronto «Solo gol / Con xG», sotto il vantaggio sul mercato.
+    try {
+      const [xg, fmt] = await Promise.all([import("./xgreliability.js"), import("./format.js")]);
+      let xgHost = view.querySelector("#xg-root");
+      if (!xgHost) { xgHost = document.createElement("div"); xgHost.id = "xg-root"; (view.querySelector("#clv-root") ?? view.querySelector("#rel-root")).after(xgHost); }
+      xgCtl = xg.mountXgReliability(xgHost, { esc: fmt.esc });
+    } catch (e) { console.error("xG pre-partita non caricato:", e); }
     // Campionati con la percentuale di affidabilità più alta in ogni mercato: sotto il monitor, sopra la sezione di osservazione.
     try {
       const [lr, fmt] = await Promise.all([import("./leaguereliability.js"), import("./format.js")]);

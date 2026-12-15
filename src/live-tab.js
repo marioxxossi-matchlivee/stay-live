@@ -13,6 +13,7 @@ const leagueRank = (id) => (typeof globalThis.stayLiveLeagueRank === "function" 
 const isFootball = () => body.dataset.sport !== "tennis" && body.dataset.sport !== "gate";
 const wanted = () => isFootball() && body.dataset.view === "matches";
 
+let focusFx = null, focusTries = 0;
 let last = null, inFlight = false, fresh = true, ctl = null, openedAt = 0, deferred = null, lastSig = "", justOpened = "";
 const ENTER_MS = 1000;      // durata dell'entrata a cascata: finché dura non si ridisegna (si perderebbe l'animazione)
 const more = new Set(), shut = new Set(), known = new Set(), prevScore = new Map();   // shut = campionati chiusi; known = campionati già visti in questa apertura (i nuovi partono chiusi)
@@ -71,12 +72,30 @@ function paint() {
   bodyEl.innerHTML = liveHtml(last, { leagueName, leagueRank, leagueNation, now: Date.now(), animate: fresh && !!last && !last.error, goals: newGoals(), more, shut });
   if (last && !last.error) fresh = false;       // l'entrata a cascata si fa una volta sola per apertura, con i dati veri (non con «Caricamento…»)
   const sb = drawer.querySelector(".sdr-body"); if (sb) sb.scrollTop = keep;
+  applyFocus();
   if (justOpened) {      // campionato appena aperto: entrata delle sue schede e scorrimento fino alla sua intestazione
     const sec = bodyEl.querySelector(`.lvg[data-lg="${CSS.escape(justOpened)}"]`);
     justOpened = "";
     if (sec) { sec.classList.add("just"); sec.scrollIntoView({ block: "start" }); }
   }
 }
+
+/** Apre la partita indicata (dal tocco su una notifica): apre il Live, il suo campionato, scorre fino alla card e la evidenzia. Se la partita non è più in corso lo dice. */
+function applyFocus() {
+  if (focusFx == null || !last || last.error) return;
+  const b = visibleBoard(last).find((x) => String(x.fixture_id) === focusFx);
+  if (!b) { if (++focusTries > 2) { focusFx = null; bodyEl.insertAdjacentHTML("afterbegin", `<p class="lv-note" role="status">La partita del segnale non è più in corso.</p>`); } return; }
+  const lg = String(b.league ?? "?");
+  if (shut.has(lg)) { for (const x of bodyEl.querySelectorAll("[data-lv-g]")) shut.add(x.dataset.lvG); shut.add(lg); shut.delete(lg); justOpened = ""; focusTries += 1; if (focusTries <= 3) return void paint(); }
+  const card = bodyEl.querySelector(`.lvc[data-fx="${CSS.escape(focusFx)}"]`);
+  focusFx = null; focusTries = 0;
+  if (card) { card.scrollIntoView({ block: "center" }); card.classList.add("lv-flash"); setTimeout(() => card.classList.remove("lv-flash"), 2500); }
+}
+globalThis.stayLiveOpenFixture = (id) => {
+  focusFx = String(id); focusTries = 0;
+  document.querySelector('.tab-item[data-view="matches"]')?.click();      // il Live sta nell'elenco Partite
+  setTimeout(() => { if (!ctl.isOpen()) ctl.open(); else { void load(); } }, 250);
+};
 
 // Orologio: ogni secondo aggiorna SOLO il testo dei minuti e «aggiornato … fa» (nessun ridisegno, nessuna chiamata di rete). Si ferma con la pagina nascosta o il Live chiuso.
 function tick() {

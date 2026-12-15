@@ -148,7 +148,8 @@ export function playFromItem(item, quote = {}) {
 export function legFromItem(item, sel = item.pick) {
   return { matchId: item.id, league: item.league, home: item.home, away: item.away, homeLogo: item.homeLogo ?? null, awayLogo: item.awayLogo ?? null, kickoffAt: item.kickoffAt,
     key: sel.key, label: sel.label, p: sel.p, pLow: sel.pLow, minOdds: sel.minOdds ?? null,
-    basis: item.pick?.basis ?? item.basis ?? null, pApi: sel.pApi ?? null };
+    basis: item.pick?.basis ?? item.basis ?? null, pApi: sel.pApi ?? null,
+    odds: (sel.oddsSource == null || sel.oddsSource === "mercato") && Number(sel.odds?.median ?? sel.odds) > 1 ? Number(sel.odds?.median ?? sel.odds) : null };     // quota REALE (mediana) al momento del salvataggio: base del CLV (mai una stima né una quota inserita a mano)
 }
 
 /**

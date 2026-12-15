@@ -5,6 +5,7 @@ import "./design/football.css";
 import "./design/chrome.css";
 import "./design/matchcard.css";
 import "./design/refine.css";
+import "./design/insights.css";
 import { dayKey, dayParts, eur, esc, fmtTime, num, pct } from "./format.js";
 import { buildPlaysPdf } from "./report.js";
 import { renderAfDetail } from "./afdetail.js";
@@ -18,6 +19,7 @@ import { cornerHtml } from "./corners.js";
 import { actionsHtml, comboHtml, comboListHtml, combosOf, panelHtml, pickBannerHtml, probBarHtml } from "./cardparts.js";
 import { weekendHtml, weekendMultiple } from "./weekend.js";
 import { icon, iconFill } from "./icons.js";
+import { absorbClose, clvBadgeHtml, clvDetailHtml, closeItems, playClv } from "./clv.js";
 import { accordionHtml, filterRows, groupByDay, playHeadHtml, searchRows, groupByDayLeague, splitRows } from "./playlist.js";
 import { showToast } from "./toast.js";
 import { changedPicks, detectNew, dismissNew, freshCount, isFreshPick, loadNewPicks, saveNewPicks } from "./newpicks.js";
@@ -26,6 +28,10 @@ import { marketsHtml } from "./markets.js";
 import { SHOW_CORNERS, VISIBLE_GROUPS } from "./modelview.js";
 import { restoreBoardPayload } from "./snapshot.js";
 import { initNotifyUi, startAutoSync } from "./notify.js";
+
+/* Tocco su una notifica dei segnali live: apre il Live sulla partita (app già aperta: messaggio dal service worker; app chiusa: ?live=<partita>). */
+navigator.serviceWorker?.addEventListener("message", (e) => { if (e.data?.type === "open-live" && e.data.fixture != null) globalThis.stayLiveOpenFixture?.(e.data.fixture); });
+{ const q = new URLSearchParams(location.search).get("live"); if (q && /^\d{1,12}$/.test(q)) { history.replaceState(null, "", location.pathname); setTimeout(() => globalThis.stayLiveOpenFixture?.(q), 2500); } }
 import { loadEngineUi } from "./engine.js";
 import { contextItems, contextHtml } from "./matchcontext.js";
 import { forecastHtml } from "./forecast.js";
@@ -60,6 +66,7 @@ function noteNew({ announce = true } = {}) {
 }
 const leagueName = (id, short = false) => state.leagues.find((l) => l.id === id)?.[short ? "short" : "name"] ?? id;
 globalThis.stayLiveLeagueName = leagueName;      // usato dalla scheda Affidabilità
+globalThis.stayLiveLeagueIds = () => state.leagues.map((l) => l.id);      // elenco per il filtro delle notifiche live
 globalThis.stayLiveLeagueRank = (id) => { const i = state.leagues.findIndex((l) => l.id === id); return i < 0 ? 999 : i; };      // ordine dei campionati nel Live
 const leagueNation = (id) => state.leagues.find((l) => l.id === id)?.nation ?? "";
 globalThis.stayLiveLeagueNation = leagueNation;      // nazione del campionato, mostrata nelle classifiche di affidabilità
@@ -408,11 +415,13 @@ function renderDetail() {
       sub: played ? kick : dayParts(dayKey(match.kickoffAt)).long })}
     <section class="rec-sec">${forecastHtml(a)}</section>
     <section class="rec-sec" id="ctx-sec"></section>
+    <section class="rec-sec" id="odds-move-sec"></section>
     ${SHOW_CORNERS ? `<section class="rec-sec" id="detail-corner" hidden></section>` : ""}
     <div class="ctx-list">${quotesBlock(a, match, detailState.data.afStatus)}</div>
     <div id="pane-data" class="u-data"><div class="af-loading"><i></i>Scarico i dati da API-Football…</div></div>`;
   $("#detail-body").innerHTML = `<div id="pane-analysis">${body}</div>`;
   showContext();
+  { const om = $("#odds-move-sec"); if (om) void import("./oddsmovement.js").then((m) => m.mountOddsMovement(om, { gameId: match.id, defaultKey: a.pick?.key ?? "home", esc })); }
   showDetailCorner();
   if (detailState.af) { showAf(detailState.af, detailState.id); scheduleAfRetry(); }       // l'analisi si ridisegna (ricalcolo): i dati già scaricati tornano subito
   else if (!detailState.afStarted) { detailState.afStarted = true; loadAf(detailState.id, 0); }
@@ -614,10 +623,11 @@ function playBody({ play, legs, status, profit }) {
 /** Pronostico attuale diverso da quello salvato (solo giocate singole in attesa): chip nella riga e riga di spiegazione con il passaggio al nuovo esito. */
 let pickChanges = {};
 const playItemHtml = (r) => {
+  const cv = playClv(r);
   const ch = r.play.kind === "single" && r.legs.length === 1 && r.status === "pending" ? pickChanges[r.legs[0].matchId] : null;
   const chip = ch ? `<span class="np-chg" title="Il pronostico attuale è cambiato: ${esc(ch.label)}">${icon("swap")}Cambiato</span>` : "";
   const note = ch ? `<div class="np-note"><span>Ora il pronostico è <b>${esc(ch.label)}</b> (hai salvato <b>${esc(r.legs[0].label)}</b>).</span><button class="btn-s accent" type="button" data-np-switch="${esc(r.legs[0].matchId)}">${icon("swap")}Passa al nuovo esito</button></div>` : "";
-  return accordionHtml({ id: `p:${r.play.id}`, open: openAcc.has(`p:${r.play.id}`), cls: `pl st-${r.status}${ch ? " np-changed" : ""}`, headCls: "pl-head", head: playHeadHtml(r).replace('<span class="pl-end">', `<span class="pl-end">${chip}`), body: `<div class="pl-pane">${note}${playBody(r)}</div>` });
+  return accordionHtml({ id: `p:${r.play.id}`, open: openAcc.has(`p:${r.play.id}`), cls: `pl st-${r.status}${ch ? " np-changed" : ""}`, headCls: "pl-head", head: playHeadHtml(r).replace('<span class="pl-end">', `<span class="pl-end">${clvBadgeHtml(cv, { short: true })}${chip}`), body: `<div class="pl-pane">${note}${clvDetailHtml(cv, r.legs)}${playBody(r)}</div>` });
 };
 const playUi = { filter: "all", q: "" };
 const PL_FILTERS = [["all", "Tutte"], ["pending", "In attesa"], ["done", "Concluse"]];
@@ -798,9 +808,27 @@ async function refreshPlays() {
       if (absorbCorners(plays, Object.fromEntries(actualCache))) savePlays(plays);
     }
     renderPlays(ids.length ? `Risultati aggiornati alle ${fmtTime.format(new Date())}.` : "");
+    void loadPlayClv();
   } catch (e) { renderPlays(`Risultati non disponibili: ${e.message}`); } finally { playsBusy = false; $("#refresh").classList.toggle("spin", state.loading || Boolean(state.syncing)); if (!state.board) autoCorners(); }
 }
 
+
+/* ---------- CLV delle giocate: quota di chiusura dal server, copiata nella giocata una volta sola ---------- */
+let clvBusy = false;
+async function loadPlayClv() {
+  if (clvBusy) return;
+  const items = closeItems(plays);
+  if (!items.length) return;
+  clvBusy = true;
+  try {
+    let changed = false;
+    for (let i = 0; i < items.length; i += 60) {
+      const part = items.slice(i, i + 60), r = await getJson(`/api/clv?items=${part.map(encodeURIComponent).join(",")}`);
+      if (absorbClose(plays, r.close, part)) { savePlays(plays); changed = true; }
+    }
+    if (changed && document.body.dataset.view === "plays") renderPlays();
+  } catch (e) { console.error("CLV giocate:", e); } finally { clvBusy = false; }
+}
 
 /* ---------- Risultati sempre aggiornati (con le giocate aperte) ---------- */
 /** C'è almeno una giocata iniziata (o in corso) negli ultimi 2 giorni senza risultato? Allora vale la pena riguardare i risultati. */

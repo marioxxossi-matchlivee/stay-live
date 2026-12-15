@@ -4,6 +4,7 @@
 import { esc, num as fnum, pct as fpct } from "./format.js";
 import { crest } from "./ui.js";
 import { icon, iconFill } from "./icons.js";
+import { liveStatsHtml, shadowHtml } from "./live-stats-view.js";
 
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -132,7 +133,7 @@ export function matchCardHtml(b, { leagueName = (x) => x, now = Date.now(), k = 
   const hasMore = rest.length > 0 || exp || sus;
   const btn = hasMore ? `<button class="lvc-more${more ? " on" : ""}" type="button" data-lv-more="${esc(b.fixture_id)}" aria-expanded="${more}">${rest.length ? `Altre ${rest.length} ${rest.length === 1 ? "giocata" : "giocate"} e dettagli` : "Dettagli del modello"}${caret()}</button>` : "";
   const box = hasMore ? `<div class="lvp-more${more ? " open" : ""}"${more ? "" : " inert"}><div>${rest.length ? `<ul class="lvp-list">${rest.map(row).join("")}</ul>` : ""}${exp}${sus}</div></div>` : "";
-  return `${open}${head}${old}${p ? probBar(p) : ""}${list}${historyHtml(history, b)}${btn}${box}</article>`;
+  return `${open}${head}${old}${p ? probBar(p) : ""}${liveStatsHtml(bd.stats)}${list}${historyHtml(history, b)}${btn}${box}</article>`;
 }
 
 /** Partite raggruppate per campionato: prima i campionati più in alto nell'elenco dell'app, dentro ogni gruppo il minuto più avanzato in cima. */
@@ -233,7 +234,7 @@ function summaryHtml(data) {
       return `<li><span class="sd-nm">${esc(familyLabel(s.family))}${small ? ` <small class="lv-small">pochi dati</small>` : ""}</span><span class="sd-track" role="img" aria-label="${esc(pct(hit))}"><i style="--w:${Math.round(hit * 100)}%"></i></span><span class="sd-val"><b>${esc(pct(hit))}</b><small>${esc(s.wins ?? 0)}/${esc(s.settled_n)} · <span class="${s.roi >= 0 ? "pos" : "neg"}">${esc(sign(s.roi))}</span></small></span></li>`;
     }).join("")}</ul><p class="sd-note">Rendimento = media del guadagno su 1 € puntato alla quota offerta (margine del banco incluso). Con meno di 30 segnali per famiglia i numeri dicono poco.</p></section>`
     : `<section class="sd-card"><h3>Per famiglia di mercato</h3><p class="lv-empty-s">Le misure compaiono quando le partite con segnali finiscono.</p></section>`;
-  return `<h2 class="lv-h2">Riepilogo giocate</h2>${hero}${recent}${calib}${fam}<p class="sd-note lv-disc">I segnali sono <b>in osservazione</b>: si registrano e si verificano a fine partita per misurare quanto valgono. <b>Non sono consigli di giocata.</b></p>`;
+  return `<h2 class="lv-h2">Riepilogo giocate</h2>${hero}${recent}${calib}${fam}${shadowHtml(data?.shadow)}<p class="sd-note lv-disc">I segnali sono <b>in osservazione</b>: si registrano e si verificano a fine partita per misurare quanto valgono. <b>Non sono consigli di giocata.</b></p>`;
 }
 
 /** Schermata intera. data = risposta di /api/live (o { error }); now = ms.

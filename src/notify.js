@@ -4,10 +4,13 @@ import { PLAYS_KEY } from "./plays.js";
 import { TPLAYS_KEY } from "./tennis/plays.js";
 
 export const NOTIFY_KEY = "stayLive.notify";
+export const LIVE_KEY = "stayLive.notifyLive";            // {on, leagues[]}: segnali live, SPENTI di default; leagues vuoto = tutti i campionati
 export const NIGHT_KEY = "stayLive.notifyNight";            // notifiche notturne (23:00–07:00): spente di default
 const read = (key) => { try { const v = JSON.parse(localStorage.getItem(key) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
 
 export const supported = () => typeof navigator !== "undefined" && "serviceWorker" in navigator && "PushManager" in globalThis && "Notification" in globalThis;
+export const liveSettings = () => { try { const v = JSON.parse(localStorage.getItem(LIVE_KEY) ?? "{}"); return { on: v?.on === true, leagues: Array.isArray(v?.leagues) ? v.leagues.filter((x) => typeof x === "string").slice(0, 120) : [] }; } catch { return { on: false, leagues: [] }; } };
+export const saveLiveSettings = (v) => { try { localStorage.setItem(LIVE_KEY, JSON.stringify({ on: v.on === true, leagues: [...new Set(v.leagues ?? [])] })); } catch { /* spazio esaurito: resta com'è */ } };
 export const nightEnabled = () => { try { return localStorage.getItem(NIGHT_KEY) === "1"; } catch { return false; } };
 export const enabled = () => { try { return supported() && localStorage.getItem(NOTIFY_KEY) === "1" && Notification.permission === "granted"; } catch { return false; } };
 
@@ -28,9 +31,9 @@ export async function syncNow(force = false) {
   const reg = await navigator.serviceWorker.getRegistration("/sw.js") ?? await navigator.serviceWorker.register("/sw.js");
   const sub = await reg.pushManager.getSubscription();
   if (!sub) return false;
-  const plays = collectPicks(), night = nightEnabled(), sig = JSON.stringify([night, plays.map((p) => [p.sport, p.ref, p.selection])]);
+  const plays = collectPicks(), night = nightEnabled(), live = liveSettings(), sig = JSON.stringify([night, live, plays.map((p) => [p.sport, p.ref, p.selection])]);
   if (!force && sig === lastSig) return true;
-  const res = await fetch("/api/push", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ subscription: sub.toJSON(), plays, night }) });
+  const res = await fetch("/api/push", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ subscription: sub.toJSON(), plays, night, live: { enabled: live.on, leagues: live.leagues } }) });
   if (res.ok) lastSig = sig;
   return res.ok;
 }
@@ -79,4 +82,40 @@ export function initNotifyUi() {
     try { if (enabled()) await disable(); else await enable(); paint(); } catch (e) { paint(e.message); } finally { sw.disabled = !supported(); paintNight(); }
   });
   paint(); paintNight();
+  initLiveNotifyUi(paint, paintNight);
+}
+
+/** Segnali live: interruttore (spento di default), elenco campionati (nessuno selezionato = tutti) e rispetto delle ore notturne (stesso interruttore delle notifiche notturne). */
+function initLiveNotifyUi(paintMain, paintNight) {
+  const sw = document.getElementById("notify-live"), st = document.getElementById("live-notify-state"), box = document.getElementById("live-notify-leagues");
+  if (!sw) return;
+  const paint = (msg = "") => {
+    const s = liveSettings(), on = s.on && enabled();
+    sw.checked = on; sw.disabled = !supported();
+    if (box) box.hidden = !on;
+    if (st) st.textContent = msg || (!supported() ? "Il browser non supporta le notifiche (su iPhone installa l'app dalla schermata Home)." : on ? `Attive: ti avviso quando nasce un segnale sopra la soglia di alert${s.leagues.length ? ` (${s.leagues.length} ${s.leagues.length === 1 ? "campionato" : "campionati"})` : " (tutti i campionati)"}. Di notte solo con «Notifiche notturne».` : "Spente: nessun avviso sui segnali live.");
+  };
+  sw.addEventListener("change", async () => {
+    sw.disabled = true;
+    try {
+      if (sw.checked) { if (!enabled()) await enable(); saveLiveSettings({ ...liveSettings(), on: true }); await syncNow(true); }
+      else { saveLiveSettings({ ...liveSettings(), on: false }); await syncNow(true); }
+      paint(); paintMain(); paintNight();
+    } catch (e) { saveLiveSettings({ ...liveSettings(), on: false }); sw.checked = false; paint(e.message); }
+    finally { sw.disabled = !supported(); }
+  });
+  box?.addEventListener("change", async (e) => {
+    const c = e.target instanceof Element ? e.target.closest("input[data-live-lg]") : null;
+    if (!c) return;
+    const s = liveSettings(), set = new Set(s.leagues); c.checked ? set.add(c.dataset.liveLg) : set.delete(c.dataset.liveLg);
+    saveLiveSettings({ ...s, leagues: [...set] }); paint(); try { await syncNow(true); } catch { /* si riprova al prossimo avvio */ }
+  });
+  const fill = () => {
+    const list = box?.querySelector("[data-live-lg-list]"); if (!list || list.dataset.done) return;
+    const names = typeof globalThis.stayLiveLeagueName === "function" ? globalThis.stayLiveLeagueName : (x) => x, ids = globalThis.stayLiveLeagueIds?.() ?? [];
+    if (!ids.length) return;
+    list.dataset.done = "1"; const chosen = new Set(liveSettings().leagues);
+    list.innerHTML = ids.map((id) => `<label class="chk-row"><input type="checkbox" data-live-lg="${id.replace(/[^\w-]/g, "")}"${chosen.has(id) ? " checked" : ""} /><span>${String(names(id)).replace(/[<>&"]/g, "")}</span></label>`).join("");
+  };
+  paint(); fill(); setTimeout(fill, 1500); setTimeout(fill, 5000);
 }
