@@ -1,0 +1,41 @@
+name: Registra quote di chiusura (CLV)
+
+# Ogni 15 minuti fotografa le quote 1X2, doppia chance, Over/Under e Gol/No Gol delle partite che iniziano entro 8-45 minuti, e le salva (a sola aggiunta) in
+# `football_research_odds`; la rilevazione più vicina al calcio d'inizio diventa la quota di CHIUSURA in `clv_closing`, usata dal CLV (Vantaggio sul mercato).
+# Consumo stimato: 1-4 richieste per partita, una sola volta per partita (nessuna se è già stata rilevata negli ultimi 35 minuti) → circa 100-400 richieste al giorno,
+# al massimo 40 partite per giro. Rispetta il Budget Manager (priorità "today") e il limite di 5 richieste/s. Per fermarlo: togli il blocco `schedule`.
+# Secrets: API_FOOTBALL_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY. Richiede la migrazione 202612140001_clv.sql.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "true = mostra solo le partite che rileverebbe, senza chiamare l'API"
+        required: false
+        default: "false"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: registra-quote-ricerca
+  cancel-in-progress: false
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Registra le quote di chiusura
+        env:
+          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          DRY_RUN: ${{ inputs.dry_run == 'true' && '1' || '0' }}
+          CLOSE: "1"
+        run: node scripts/record-football-research-odds.js | tee -a "$GITHUB_STEP_SUMMARY"

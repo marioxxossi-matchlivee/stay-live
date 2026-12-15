@@ -1,0 +1,40 @@
+name: Decisione xG pre-partita
+
+# Backtest cronologico con più pesi xG, scelta del peso su un periodo e conferma su uno più recente mai usato per scegliere. Si avvia a mano.
+# NON cambia il modello: stampa il verdetto e lo registra in `xg_backtest_runs` (scheda «Solo gol / Con xG» in Affidabilità). Nessuna chiamata a API-Football.
+# Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY. Richiede la migrazione 202612140004_xg_backtest.sql.
+on:
+  workflow_dispatch:
+    inputs:
+      until:
+        description: "Ultimo giorno dei dati (AAAA-MM-GG). Vuoto = tutti i dati con xG."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  decide:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Decisione xG
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          UNTIL: ${{ github.event.inputs.until }}
+        run: |
+          ARGS=""
+          if [ -n "$UNTIL" ]; then ARGS="--until $UNTIL"; fi
+          node scripts/xg-decision.js --source supabase $ARGS --publish --out xg-decision | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xg-decision
+          path: xg-decision/
+          if-no-files-found: error
+          retention-days: 30
