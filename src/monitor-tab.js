@@ -3,15 +3,45 @@ const tabbar = document.querySelector(".tabbar");
 const view = document.querySelector("#view-reliability");
 let ctl = null, lrCtl = null, cbCtl = null, kpiCtl = null, clvCtl = null, xgCtl = null, loading = false;
 
-/** Ogni scheda di Affidabilità parte CHIUSA: il blocco (host) si avvolge una volta in un <details> col suo titolo; le schede si ridisegnano dentro senza perdere lo stato. */
-function fold(host, title) {
-  if (!host || host.closest(".rel-fold-body")) return;
+/** Schede di Affidabilità, nell'ordine in cui si leggono meglio: titolo, icona e una riga che spiega cosa c'è dentro. Tutte partono CHIUSE e se ne apre una alla volta. */
+const FOLDS = [
+  ["rel-root", "Affidabilità dei pronostici", "shield-check", "accent", "1X2, doppia chance e Multigol: promesso contro uscito"],
+  ["lr-root", "Campionati e mercati", "trophy", "warn", "In quali campionati l'app azzecca di più"],
+  ["kpi-root", "Misure oneste", "scales", "accent", "Il modello batte il mercato o solo la media?"],
+  ["cb-root", "Affidabilità delle combo", "list-checks", "lime", "Pronostico e secondo mercato insieme"],
+  ["clv-root", "Vantaggio sul mercato", "trending-up", "win", "La nostra quota contro quella di chiusura"],
+  ["xg-root", "xG nel pre-partita", "target", "lime", "I gol attesi migliorano le previsioni?"],
+  ["cl-root", "Apprendimento continuo", "pulse", "blue", "Cosa osserva il modello nel tempo (non cambia i pronostici)"],
+];
+function fold(host, title, ic, tone, hint) {
+  if (!host) return null;
+  if (host.closest(".rel-fold-body")) return host.closest(".rel-fold");
   const d = document.createElement("details"), s = document.createElement("summary"), b = document.createElement("div");
-  d.className = "rel-fold"; b.className = "rel-fold-body"; s.textContent = title;
+  d.className = "rel-fold"; d.dataset.tone = tone; b.className = "rel-fold-body";
+  s.innerHTML = `<span class="rf-ic">${ic}</span><span class="rf-t"><b></b><small></small></span>`;
+  s.querySelector("b").textContent = title; s.querySelector("small").textContent = hint;
   host.before(d); d.append(s, b); b.append(host);
+  return d;
 }
-function foldAll() {
-  for (const [id, title] of [["kpi-root", "Misure oneste"], ["clv-root", "Vantaggio sul mercato"], ["xg-root", "xG nel pre-partita"], ["rel-root", "Affidabilità dei pronostici"], ["lr-root", "Campionati e mercati"], ["cb-root", "Affidabilità delle combo"], ["cl-root", "Apprendimento continuo"]]) fold(view.querySelector(`#${id}`), title);
+function foldAll({ icon }, mv) {
+  const done = FOLDS.map(([id, title, name, tone, hint]) => fold(view.querySelector(`#${id}`), title, icon(name), tone, hint)).filter(Boolean);
+  if (!view.querySelector(".rel-hero")) {
+    const hero = document.createElement("header");
+    hero.className = "rel-hero";
+    hero.innerHTML = `<h1>Affidabilità</h1><p>Quanto puoi fidarti dei pronostici? Tocca una scheda per aprirla.</p>${mv.readingGuideHtml()}`;
+    view.prepend(hero);
+  }
+  for (const d of done) view.append(d);   // ordine di lettura
+  // Una scheda alla volta: aprendone una si chiudono le altre e si porta in vista.
+  if (!view.dataset.relFolds) {
+    view.dataset.relFolds = "1";
+    view.addEventListener("toggle", (e) => {
+      const d = e.target;
+      if (!(d instanceof HTMLDetailsElement) || !d.classList.contains("rel-fold") || !d.open) return;
+      for (const o of view.querySelectorAll("details.rel-fold[open]")) if (o !== d) o.open = false;
+      requestAnimationFrame(() => d.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+    }, true);
+  }
 }
 
 async function open() {
@@ -60,7 +90,7 @@ async function open() {
     } catch (e) { console.error("Affidabilità delle combo non caricata:", e); }
     // CONTINUOUS LEARNING (sola osservazione): sezione autonoma sotto il monitor del calcio; se non carica, il monitor resta com'è.
     try { const learn = await import("./learning/mount.js"); let host = view.querySelector("#cl-root"); if (!host) { host = document.createElement("div"); host.id = "cl-root"; view.append(host); } learn.mountLearning(host, { sport: "football" }); } catch (e) { console.warn("CONTINUOUS LEARNING non caricato:", e); }
-    foldAll();
+    foldAll(await import("./icons.js"), await import("./monitor-view.js"));
   } catch (e) {
     console.error("Affidabilità non caricata:", e);
     view.querySelector("#rel-root").innerHTML = `<p style="padding:24px;text-align:center;color:var(--mute)">Impossibile caricare la sezione. Riprova più tardi: il resto dell'app funziona.</p>`;

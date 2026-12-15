@@ -1,5 +1,6 @@
 // Sezione «Affidabilità»: solo HTML (funzioni pure, testabili). I calcoli sono in functions/api/_monitor.js.
 import { esc, pct, num } from "./format.js";
+import { icon } from "./icons.js";
 
 export const P = (v, d = 0) => (v == null || !Number.isFinite(v) ? "—" : pct(v, d));
 export const pt = (v) => (v == null || !Number.isFinite(v) ? "—" : `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1).replace(".", ",")} pt`);
@@ -67,14 +68,14 @@ const REF = "Riferimenti: Brier 0,250 e log loss 0,693 sono il lancio di moneta;
 const dayIt = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("it-IT", { timeZone: "Europe/Rome", weekday: "short", day: "numeric", month: "short" });
 
 function winCard(d) {
-  const w = d.window48;
-  if (!w.total.n) return `<section class="mn-card"><h3>Ultime 48 ore</h3><p class="mn-empty">Nessuna partita iniziata nelle ultime 48 ore e già conclusa con un pronostico registrato.</p></section>`;
+  const w = d.window48, head = `<h3><span class="mkb-hi">${icon("clock")}</span>Ultime 48 ore</h3>`;
+  if (!w.total.n) return `<section class="mn-card mkb-card">${head}<p class="mn-empty">Nessuna partita iniziata nelle ultime 48 ore e già conclusa con un pronostico registrato.</p></section>`;
   const t = w.total, mg = w.multigolAtteso;
-  return `<section class="mn-card"><h3>Ultime 48 ore</h3>
-    <div class="mn-kpis mn-kpis--5"><div><b>${w.partite}</b><span>partite concluse</span></div><div><b>${t.n}</b><span>esiti valutati</span></div><div><b>${f3(t.brier)}</b><span>Brier</span></div><div><b>${f3(t.logLoss)}</b><span>Log loss</span></div><div><b>${P(t.rate, 0)}</b><span>usciti (dichiarato ${P(t.claimed, 0)})</span></div></div>
-    <div class="mn-scroll"><table class="mn-table"><thead><tr><th>Mercato</th><th>Partite</th><th>Brier</th><th>Log loss</th><th>Usciti</th><th>Dichiarato</th></tr></thead><tbody>${w.families.map((f) => `<tr><th>${esc(f.label)}</th><td>${f.partite || "—"}</td><td>${f3(f.brier)}</td><td>${f3(f.logLoss)}</td><td>${P(f.rate, 1)}</td><td>${P(f.claimed, 1)}</td></tr>`).join("")}</tbody></table></div>
+  const rows = w.families.map((f) => ({ label: f.label, claimed: f.claimed, rate: f.rate, n: f.partite ?? 0, unit: "partite" }));
+  return `<section class="mn-card mkb-card">${head}${topHtml(t)}${mkbList(rows)}
     ${mg.n ? `<p class="mn-note"><b>Fascia Multigol attesa dal modello:</b> centrata ${mg.won} volte su ${mg.n} (${P(mg.rate, 0)}; dichiarato ${P(mg.claimed, 0)}).</p>` : ""}
-    <p class="mn-note">Partite iniziate nelle ultime 48 ore e già concluse. ${w.partite < 60 ? "Con pochi casi i valori oscillano molto: guarda anche il quadro complessivo più sotto. " : ""}${esc(REF)}</p></section>`;
+    <p class="mn-note">Partite iniziate nelle ultime 48 ore e già concluse (${w.partite}). ${w.partite < 60 ? "Con pochi casi i valori oscillano molto: guarda anche il quadro complessivo più sotto." : ""}</p>
+    ${techHtml([[w.partite, "partite concluse"], [t.n, "esiti valutati"], [f3(t.brier), "Brier"], [f3(t.logLoss), "Log loss"], [P(t.rate, 0), `usciti (dichiarato ${P(t.claimed, 0)})`]], esc(REF))}</section>`;
 }
 
 function dailyCard(d) {
@@ -85,13 +86,12 @@ function dailyCard(d) {
 
 function familyCard(f, d) {
   const t = f.total;
-  if (!t.n) return `<section class="mn-card"><h3>${esc(f.label)}</h3><p class="mn-empty">Ancora nessun caso concluso.</p></section>`;
-  const gap = (x) => (x.gap == null ? "—" : esc(pt(x.gap)));
-  return `<section class="mn-card"><h3>${esc(f.label)}</h3>
-    <div class="mn-kpis mn-kpis--5"><div><b>${t.n}</b><span>esiti valutati</span></div><div><b>${P(t.rate, 1)}</b><span>usciti</span></div><div><b>${P(t.claimed, 1)}</b><span>dichiarato</span></div><div><b>${f3(t.brier)}</b><span>Brier</span></div><div><b>${f3(t.logLoss)}</b><span>Log loss</span></div></div>
-    <div class="mn-scroll"><table class="mn-table"><thead><tr><th>Esito</th><th>Casi</th><th>Dichiarato</th><th>Reale</th><th>Scarto</th><th>Brier</th></tr></thead><tbody>${f.keys.map((k) => `<tr><th>${esc(k.label)}</th><td>${k.n}</td><td>${P(k.claimed, 1)}</td><td>${P(k.rate, 1)}</td><td>${gap(k)}</td><td>${f3(k.brier)}</td></tr>`).join("")}</tbody></table></div>
+  if (!t.n) return `<section class="mn-card mkb-card">${famTitle(f)}<p class="mn-empty">Ancora nessun caso concluso.</p></section>`;
+  const rows = f.keys.filter((k) => k.n).map((k) => ({ label: k.label, claimed: k.claimed, rate: k.rate, n: k.n }));
+  return `<section class="mn-card mkb-card">${famTitle(f)}${topHtml(t)}${mkbList(rows)}
     ${t.n < d.minSample ? `<p class="mn-prog">Campione: ${t.n} su ${d.minSample} necessari per un giudizio solido.<span><i style="width:${Math.min(100, (t.n / d.minSample) * 100).toFixed(0)}%"></i></span></p>` : ""}
-    ${f.id === "multigol" ? `<p class="mn-note">Il Multigol è calcolato dai gol attesi del modello (senza quote né API-Football).</p>` : `<p class="mn-note">Le percentuali dichiarate sono quelle mostrate dall'app (modello, API-Football e quote).</p>`}</section>`;
+    ${f.id === "multigol" ? `<p class="mn-note">Il Multigol è calcolato dai gol attesi del modello (senza quote né API-Football).</p>` : `<p class="mn-note">Le percentuali attese sono quelle mostrate dall'app (modello, API-Football e quote).</p>`}
+    ${techHtml([[t.n, "esiti valutati"], [P(t.rate, 1), "usciti"], [P(t.claimed, 1), "dichiarato"], [f3(t.brier), "Brier"], [f3(t.logLoss), "Log loss"]], esc(REF))}</section>`;
 }
 
 function mgPickCard(d) {
@@ -116,3 +116,35 @@ export function modelMonitorHtml(d) {
   const cal = d.calibration.some((b) => b.n) ? `<section class="mn-card"><h3>Taratura: dichiarato contro reale</h3><p class="mn-note">Tutti gli esiti del modello insieme (1X2, doppia chance, Multigol).</p>${calTable(d.calibration)}</section>` : "";
   return head + winCard(d) + dailyCard(d) + d.families.map((f) => familyCard(f, d)).join("") + mgPickCard(d) + picks + cal;
 }
+
+/* ======================= Barre «atteso contro uscito» (stessa grammatica delle statistiche live: valore | etichetta e barra | valore) ======================= */
+const TOL = 0.04, SOLID = 30;   // ±4 punti = in linea; sotto 30 casi le differenze piccole sono rumore
+const tierOf = (gap) => (gap == null || !Number.isFinite(gap) ? "mid" : gap >= TOL ? "up" : gap <= -TOL ? "down" : "mid");
+const TIER_TXT = { up: "Meglio del previsto", mid: "In linea con quanto promesso", down: "Peggio del previsto", few: "Pochi casi" };
+const wPct = (v) => Math.max(0, Math.min(100, (Number.isFinite(v) ? v : 0) * 100)).toFixed(1);
+
+/** Una riga: a sinistra quanto prometteva l'app, in mezzo etichetta + barra (la tacca nera è il promesso), a destra com'è andata davvero. `e` = escape (di default quello dell'app). */
+export function mkbRow({ label, claimed = null, rate = null, n = 0, unit = "casi", sub = "", title = "" }, e = esc) {
+  const hasC = claimed != null && Number.isFinite(claimed), hasR = rate != null && Number.isFinite(rate);
+  const few = n > 0 && n < SOLID, gap = hasC && hasR ? rate - claimed : null, tier = tierOf(gap);
+  const pts = gap == null ? 0 : Math.round(gap * 100), d = pts === 0 ? "" : `${pts > 0 ? "+" : "−"}${Math.abs(pts)} pt`;
+  const meta = [n ? `${n} ${unit}` : "nessun caso", d, few ? "pochi casi" : "", sub].filter(Boolean).join(" · ");
+  const aria = `${label}: atteso ${hasC ? P(claimed) : "non disponibile"}, uscito ${hasR ? P(rate) : "non disponibile"}`;
+  return `<li class="mkb ${tier}${few ? " few" : ""}"${title ? ` title="${e(title)}"` : ""}><b class="mkb-v c">${hasC ? P(claimed) : "—"}</b><span class="mkb-m"><small>${e(label)}</small><span class="mkb-bar" role="img" aria-label="${e(aria)}"><i style="--w:${wPct(hasR ? rate : 0)}%"></i>${hasC ? `<b style="--t:${wPct(claimed)}%"></b>` : ""}</span><em>${e(meta)}</em></span><b class="mkb-v r">${hasR ? P(rate) : "—"}</b></li>`;
+}
+/** Elenco di barre con legenda (sinistra = atteso, destra = uscito). */
+export function mkbList(rows, e = esc) {
+  const list = (rows ?? []).map((r) => mkbRow(r, e)).join("");
+  return list ? `<div class="mkb-wrap"><p class="mkb-leg"><span>◀ Atteso dall'app</span><span>Uscito davvero ▶</span></p><ul class="mkb-list">${list}</ul><p class="mkb-key"><i class="up"></i>meglio<i class="mid"></i>in linea<i class="down"></i>peggio · la tacca nera è il valore atteso</p></div>` : "";
+}
+/** Riquadro «Come si legge» in cima ad Affidabilità: un esempio con la stessa barra usata nelle schede. */
+export function readingGuideHtml() {
+  return `<div class="rel-how"><h2>Come si legge</h2>${mkbList([{ label: "Esempio", claimed: 0.6, rate: 0.66, n: 120 }])}<p>A sinistra c'è quanto prometteva l'app, a destra come è andata davvero. La barra è l'esito reale, la tacca nera la promessa: barra oltre la tacca = meglio del previsto. Sotto i 30 casi i numeri sono solo indicativi.</p></div>`;
+}
+const topHtml = (t, unit = "esiti") => {
+  const gap = t.claimed != null && t.rate != null ? t.rate - t.claimed : null, tier = t.n < SOLID ? "few" : tierOf(gap);
+  return `<div class="mkb-top"><b>${P(t.rate, 0)}</b><span>usciti su ${t.n} ${unit}${t.claimed != null ? ` · atteso ${P(t.claimed, 0)}` : ""}</span><em class="mkb-chip ${tier}">${TIER_TXT[tier]}</em></div>`;
+};
+const techHtml = (kpis, note) => `<details class="mkb-tech"><summary>Dettagli tecnici</summary><div class="mn-kpis mn-kpis--5">${kpis.map(([v, l]) => `<div><b>${v}</b><span>${esc(l)}</span></div>`).join("")}</div><p class="mn-note">${note}</p></details>`;
+const FAM_ICON = { esito: "soccer-ball", dc: "shield-check", multigol: "target" };
+const famTitle = (f) => `<h3><span class="mkb-hi">${icon(FAM_ICON[f.id] ?? "chart-bar")}</span>${esc(f.label)}</h3>`;
