@@ -3,7 +3,7 @@ import { ENGINE_VARIANTS, MODEL, VISIBLE_KEYS, analyzeMatch, buildContext } from
 import { loadBrainInputs } from "./_brain.js";
 import { applyEngine, withEngine } from "./_engine.js";
 import { pickRowsAll, recordPicks } from "./_pick-market.js";
-import { comboRows, engineRows, legRows, modelVersion, predictionRow, recordCombos, recordEngine, recordLegs, recordPredictions } from "./_predictions.js";
+import { clvTakenRows, comboRows, engineRows, legRows, modelVersion, predictionRow, recordCombos, recordEngine, recordLegs, recordPredictions, recordTaken } from "./_predictions.js";
 
 /**
  * GET|POST /api/snapshot?hours=36&live=0   (header x-sync-secret = SYNC_SECRET)
@@ -68,7 +68,8 @@ export async function onRequest({ request, env }) {
       const pickRows = pickRowsAll(matches, (m) => withEngine("weighted", () => analyzeMatch(m, ctx, { ...(br.byGame.get(m.game_id) ?? {}) })), { now, ver: verW, stateOf: (m) => br.marketState?.get(m.game_id) ?? "missing" });
       picks = await recordPicks(env, pickRows);
     } catch (e) { console.error("Stay Live scelta mercato:", errorMessage(e)); }
-    const [stored, storedLegs] = await Promise.all([recordPredictions(env, rows), recordLegs(env, legs), recordCombos(env, combos)]);
+    const taken = analyses.flatMap(([m, a]) => clvTakenRows(m, a, { now, ver }));
+    const [stored, storedLegs] = await Promise.all([recordPredictions(env, rows), recordLegs(env, legs), recordCombos(env, combos), recordTaken(env, taken)]);
     const by = (f) => rows.reduce((o, r) => ({ ...o, [f(r)]: (o[f(r)] ?? 0) + 1 }), {});
     return json({ ok: true, matches: matches.length, stored, legs: storedLegs, engineLegs, picks, bets: rows.filter((r) => r.verdict === "BET").length, basis: by((r) => r.basis ?? "?"), version: ver });
   } catch (error) {

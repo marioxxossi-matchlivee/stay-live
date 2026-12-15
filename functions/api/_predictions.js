@@ -2,7 +2,8 @@ import { ENGINE_VARIANTS, MARKET_SCOPE, MODEL, multigolOf } from "./model.js";
 import { ABS } from "./_absences.js";
 import { COMBO_RULE, bestCombos, comboOptions } from "./combo.js";
 import { NM_PARAMS } from "./_newmodel-params.js";
-import { errorMessage, supabaseUpsert } from "./_lib.js";
+import { errorMessage, supabaseInsertIgnore, supabaseUpsert } from "./_lib.js";
+import { takenRow } from "./_clv.js";
 
 /** Parametri che cambiano i pronostici: se ne cambi uno, la versione cambia e le statistiche non si mescolano con quelle vecchie. */
 const VERSIONED = [
@@ -109,9 +110,16 @@ export async function recordCombos(env, rows) {
   if (!rows?.length) return 0;
   try { await supabaseUpsert(env, "combo_legs", rows, "game_id,sel_key"); return rows.length; } catch (e) { console.error("Stay Live combo:", errorMessage(e)); return 0; }
 }
+/** CLV: righe della quota PRESA del pronostico principale (una per partita + selezione, mai sovrascritte). Vuoto senza quota reale o a partita iniziata. */
+export const clvTakenRows = (match, analysis, opts = {}) => { const r = takenRow(match, analysis, { ver: modelVersion(), ...opts }); return r ? [r] : []; };
+/** Registra la quota presa solo la prima volta; non fa mai fallire la richiesta (se la tabella non c'è ancora, il resto continua). */
+export async function recordTaken(env, rows) {
+  if (!rows?.length) return 0;
+  try { await supabaseInsertIgnore(env, "clv_taken", rows, "game_id,sel_key"); return rows.length; } catch (e) { console.error("Stay Live CLV:", errorMessage(e)); return 0; }
+}
 /** Registra in coda alla risposta (waitUntil) se disponibile, altrimenti attende. `legs` = righe di tutti i mercati, `combos` = righe delle combo (facoltative). */
-export const recordLater = (ctx, rows, legs = [], combos = []) => {
-  const p = Promise.all([recordPredictions(ctx.env, rows), recordLegs(ctx.env, legs), recordCombos(ctx.env, combos)]).then(([a]) => a);
+export const recordLater = (ctx, rows, legs = [], combos = [], taken = []) => {
+  const p = Promise.all([recordPredictions(ctx.env, rows), recordLegs(ctx.env, legs), recordCombos(ctx.env, combos), recordTaken(ctx.env, taken)]).then(([a]) => a);
   if (ctx.waitUntil) { ctx.waitUntil(p); return Promise.resolve(0); }
   return p;
 };

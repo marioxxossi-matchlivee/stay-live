@@ -35,7 +35,13 @@ export async function onRequest({ request, env }) {
       picks.push({ sport, ref, selection, label: str(p.label, 120), home: str(p.home, 80), away: str(p.away, 80), kickoff: new Date(kickoff).toISOString() });
     }
     const res = await supabaseRpc(env, "sync_saved_picks", { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth, p_ua: request.headers.get("user-agent") ?? "", p_picks: picks, p_night: body?.night === true });
-    return json({ ok: true, ...(res ?? {}) });
+    // Segnali live: interruttore e campionati (facoltativi; senza il campo `live` le impostazioni del dispositivo non cambiano). Un errore (migrazione non eseguita) non fa fallire il resto.
+    let live = null;
+    if (body?.live && typeof body.live === "object") {
+      const leagues = Array.isArray(body.live.leagues) ? [...new Set(body.live.leagues.filter((x) => typeof x === "string" && /^[\w-]{2,40}$/.test(x)))].slice(0, 120) : [];
+      try { live = await supabaseRpc(env, "sync_live_notify", { p_endpoint: endpoint, p_enabled: body.live.enabled === true, p_leagues: leagues }); } catch (e) { live = `non salvato: ${errorMessage(e).slice(0, 120)}`; }
+    }
+    return json({ ok: true, ...(res ?? {}), live });
   } catch (error) {
     return json({ error: errorMessage(error) }, 502);
   }

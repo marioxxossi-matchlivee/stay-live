@@ -173,6 +173,16 @@ export async function supabaseUpsert(env, table, rows, conflict) {
   }
 }
 
+/** Inserisce solo le righe NUOVE: se la chiave esiste già la riga resta com'è (a sola aggiunta). Usata dal CLV per non sovrascrivere mai la quota presa. */
+export async function supabaseInsertIgnore(env, table, rows, conflict) {
+  for (let i = 0; i < rows.length; i += 400) {
+    const url = new URL(`/rest/v1/${table}`, env.SUPABASE_URL);
+    url.searchParams.set("on_conflict", conflict);
+    const res = await fetch(url, { method: "POST", headers: sbHeaders(env, "resolution=ignore-duplicates,return=minimal"), body: JSON.stringify(rows.slice(i, i + 400)) });
+    if (!res.ok) throw new Error(`Supabase insert ${table}: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
+  }
+}
+
 /**
  * Tutte le partite finite della stagione (base di ogni calcolo). Si rilegge al massimo ogni 60 secondi per istanza: anteprima e analisi
  * (con i loro nuovi tentativi automatici) la chiamavano ogni volta, rileggendo migliaia di righe da Supabase per niente.
