@@ -72,13 +72,70 @@
 
 /* Affidabilità: ogni scheda parte chiusa, si apre con un tocco */
 .rel-fold{margin:0 0 var(--sp-3);background:var(--sl-s1);border:1px solid var(--sl-line);border-radius:var(--rad-md);overflow:hidden}
-.rel-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);min-height:52px;padding:0 var(--sp-4);cursor:pointer;list-style:none;font:700 var(--fs-md) var(--sl-font);color:var(--sl-ink);-webkit-tap-highlight-color:transparent}
+.rel-fold>summary{display:flex;align-items:center;gap:var(--sp-3);min-height:68px;padding:var(--sp-2) var(--sp-4);cursor:pointer;list-style:none;font:700 var(--fs-md) var(--sl-font);color:var(--sl-ink);-webkit-tap-highlight-color:transparent}
 .rel-fold>summary::-webkit-details-marker{display:none}
 .rel-fold>summary::after,.cat>summary::after{content:"";flex:none;width:9px;height:9px;border-right:2px solid var(--sl-mute);border-bottom:2px solid var(--sl-mute);transform:rotate(45deg);transition:transform .2s var(--ease-out)}
 .rel-fold[open]>summary::after,.cat[open]>summary::after{transform:rotate(-135deg)}
 .rel-fold-body{padding:0 var(--sp-2) var(--sp-3)}
 .rel-fold-body .ef-card{margin:0;box-shadow:none;border:0;background:transparent}
 .rel-fold-body .lrv-head h3{display:none}
+.rel-fold-body .mn-intro h1{display:none}
+.rel-fold{scroll-margin-top:calc(var(--safe-t) + 12px);transition:border-color var(--t-base) var(--ease-out),box-shadow var(--t-base) var(--ease-out)}
+.rel-fold[open]{border-color:var(--sl-accent-line);box-shadow:var(--sh-2)}
+.rel-fold[open]>summary{border-bottom:1px solid var(--sl-line);margin-bottom:var(--sp-3)}
+.rf-ic{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:13px;font-size:23px;background:var(--rf-bg,var(--sl-accent-tint));color:var(--rf-fg,var(--sl-accent))}
+.rel-fold[data-tone="warn"]{--rf-bg:var(--sl-warn-tint);--rf-fg:var(--sl-warn)}
+.rel-fold[data-tone="win"]{--rf-bg:rgba(13,138,95,.14);--rf-fg:var(--sl-win)}
+.rel-fold[data-tone="lime"]{--rf-bg:var(--sl-lime-tint);--rf-fg:var(--sl-lime)}
+.rel-fold[data-tone="blue"]{--rf-bg:var(--sl-blue-tint);--rf-fg:var(--sl-blue)}
+.rf-t{display:grid;gap:2px;flex:1;min-width:0}
+.rf-t b{font:700 var(--fs-md)/1.25 var(--sl-font)}
+.rf-t small{font:500 var(--fs-sm)/1.3 var(--sl-font);color:var(--sl-mute)}
+
+/* Affidabilità: intestazione e guida alla lettura */
+.rel-hero{margin:var(--sp-2) 0 var(--sp-4)}
+.rel-hero h1{margin:0 0 4px;font:800 var(--fs-2xl)/1.05 var(--sl-font);letter-spacing:-.03em}
+.rel-hero>p{margin:0 0 var(--sp-3);color:var(--sl-ink-2);font-size:var(--fs-md);line-height:1.4}
+.rel-how{padding:var(--sp-3) var(--sp-4);background:var(--sl-s1);border:1px solid var(--sl-line);border-radius:var(--rad-md)}
+.rel-how h2{margin:0 0 var(--sp-2);font:800 var(--fs-xs)/1 var(--sl-font);letter-spacing:.1em;text-transform:uppercase;color:var(--sl-mute)}
+.rel-how>p{margin:var(--sp-3) 0 0;font-size:var(--fs-sm);color:var(--sl-ink-2);line-height:1.45}
+
+/* Barre «atteso contro uscito»: stessa grammatica delle statistiche live (valore | etichetta e barra | valore) */
+.mkb-card h3{display:flex;align-items:center;gap:var(--sp-2)}
+.mkb-hi{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;border-radius:10px;font-size:18px;background:var(--sl-accent-tint);color:var(--sl-accent)}
+.mkb-top{display:flex;align-items:baseline;flex-wrap:wrap;gap:var(--sp-1) var(--sp-2);margin:0 0 var(--sp-3)}
+.mkb-top b{font:800 34px/1 var(--sl-font);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.mkb-top span{color:var(--sl-ink-2);font-size:var(--fs-sm)}
+.mkb-chip{font:700 11px/1.3 var(--sl-font);font-style:normal;padding:3px 10px;border-radius:99px;background:var(--sl-accent-tint);color:var(--sl-accent-2)}
+.mkb-chip.up{background:rgba(13,138,95,.14);color:var(--sl-win)}.mkb-chip.down{background:var(--sl-warn-tint);color:var(--sl-warn)}.mkb-chip.few{background:var(--sl-s3);color:var(--sl-mute)}
+.mkb-wrap{padding:var(--sp-3);background:var(--sl-s2);border-radius:var(--rad-md)}
+.mkb-leg{display:flex;justify-content:space-between;gap:var(--sp-2);margin:0 0 var(--sp-3);font:700 10.5px/1.2 var(--sl-font);letter-spacing:.05em;text-transform:uppercase;color:var(--sl-mute)}
+.mkb-list{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-4)}
+.mkb{display:grid;grid-template-columns:44px minmax(0,1fr) 48px;align-items:center;gap:var(--sp-2)}
+.mkb-v{font:700 var(--fs-md) var(--sl-font);font-variant-numeric:tabular-nums}
+.mkb-v.c{color:var(--sl-mute)}.mkb-v.r{text-align:right;font-weight:800}
+.mkb.up .mkb-v.r{color:var(--sl-win)}.mkb.down .mkb-v.r{color:var(--sl-warn)}
+.mkb-m{display:grid;gap:4px;min-width:0}
+.mkb-m small{text-align:center;font-size:var(--fs-sm);color:var(--sl-ink);font-weight:700;overflow-wrap:anywhere}
+.mkb-m em{font:500 11px/1.3 var(--sl-font);font-style:normal;color:var(--sl-mute);text-align:center}
+.mkb-bar{position:relative;height:8px;border-radius:99px;background:var(--sl-s4)}
+.mkb-bar i{display:block;height:100%;width:var(--w);border-radius:99px;background:var(--sl-accent)}
+.mkb.up .mkb-bar i{background:var(--sl-win)}.mkb.down .mkb-bar i{background:#d98a00}
+.mkb.few .mkb-bar i{opacity:.55}
+.mkb-bar b{position:absolute;top:-3px;bottom:-3px;left:var(--t);width:2px;margin-left:-1px;border-radius:2px;background:var(--sl-ink)}
+.mkb-bar.div i{position:absolute;top:0;width:var(--w)}
+.mkb-bar.div i.p{left:50%;border-radius:0 99px 99px 0}.mkb-bar.div i.n{right:50%;border-radius:99px 0 0 99px}
+.mkb-bar.div::before{content:"";position:absolute;top:-3px;bottom:-3px;left:50%;width:2px;margin-left:-1px;border-radius:2px;background:var(--sl-ink);opacity:.5}
+.mkb.skill.mid .mkb-bar i{background:var(--sl-faint)}
+.mkb-key{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:var(--sp-3) 0 0;font:600 11.5px/1.3 var(--sl-font);color:var(--sl-mute)}
+.mkb-key i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.mkb-key .up{background:var(--sl-win)}.mkb-key .mid{background:var(--sl-accent)}.mkb-key .down{background:#d98a00}
+.mkb-tech{margin:var(--sp-3) 0 0}
+.mkb-tech>summary{display:flex;align-items:center;gap:6px;min-height:36px;cursor:pointer;list-style:none;color:var(--sl-accent);font:600 var(--fs-sm) var(--sl-font);-webkit-tap-highlight-color:transparent}
+.mkb-tech>summary::-webkit-details-marker{display:none}
+.mkb-tech>summary::before{content:"+";display:grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1.5px solid currentColor;font:700 13px/1 var(--sl-font)}
+.mkb-tech[open]>summary::before{content:"−"}
+.mkb-tech .mn-kpis{margin-top:var(--sp-2)}
 /* Live: Mercati suggeriti da Catello (chiusa) */
 .cat>summary{display:flex;align-items:center;gap:var(--sp-3);min-height:56px;cursor:pointer;list-style:none;-webkit-tap-highlight-color:transparent}
 .cat>summary::-webkit-details-marker{display:none}
