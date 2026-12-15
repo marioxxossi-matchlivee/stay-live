@@ -69,3 +69,19 @@
 .om-chart figcaption{display:flex;justify-content:space-between;font-size:var(--fs-xs);color:var(--sl-mute);margin-top:3px}
 .om-key{display:flex;gap:10px;align-items:center;margin:4px 0 0;font-size:var(--fs-xs);color:var(--sl-mute)}
 .om-key i{display:inline-block;width:18px;height:0;border-top:2.4px solid var(--sl-accent)}.om-key i.b{border-top:2px dashed var(--sl-win)}
+
+/* Affidabilità: ogni scheda parte chiusa, si apre con un tocco */
+.rel-fold{margin:0 0 var(--sp-3);background:var(--sl-s1);border:1px solid var(--sl-line);border-radius:var(--rad-md);overflow:hidden}
+.rel-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);min-height:52px;padding:0 var(--sp-4);cursor:pointer;list-style:none;font:700 var(--fs-md) var(--sl-font);color:var(--sl-ink);-webkit-tap-highlight-color:transparent}
+.rel-fold>summary::-webkit-details-marker{display:none}
+.rel-fold>summary::after,.cat>summary::after{content:"";flex:none;width:9px;height:9px;border-right:2px solid var(--sl-mute);border-bottom:2px solid var(--sl-mute);transform:rotate(45deg);transition:transform .2s var(--ease-out)}
+.rel-fold[open]>summary::after,.cat[open]>summary::after{transform:rotate(-135deg)}
+.rel-fold-body{padding:0 var(--sp-2) var(--sp-3)}
+.rel-fold-body .ef-card{margin:0;box-shadow:none;border:0;background:transparent}
+.rel-fold-body .lrv-head h3{display:none}
+/* Live: Mercati suggeriti da Catello (chiusa) */
+.cat>summary{display:flex;align-items:center;gap:var(--sp-3);min-height:56px;cursor:pointer;list-style:none;-webkit-tap-highlight-color:transparent}
+.cat>summary::-webkit-details-marker{display:none}
+.cat>summary .cat-t{font:700 var(--fs-md) var(--sl-font);flex:1}
+.cat>summary small{color:var(--sl-mute);font-size:var(--fs-xs);text-align:right}
+.cat-b{padding-top:var(--sp-2)}
