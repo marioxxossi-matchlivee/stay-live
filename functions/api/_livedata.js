@@ -62,7 +62,7 @@ export function parseLiveFixtures(resp) {
 }
 
 /* ---------- Mercati ---------- */
-const BAD_GOAL = /corner|card|booking|shot|offside|throw|foul|penalt|extra time|exact|player|scorer|minute|decade|win to nil|clean|rest of|interval|race to|method|assist/;      // «Rest of 1st Half …» si regola sui gol DA ORA, non sul punteggio: mai trattarlo come il mercato intero
+const BAD_GOAL = /corner|card|booking|shot|offside|throw|foul|penalt|extra time|exact|player|scorer|minute|decade|win to nil|clean|rest of|interval|race to|method|assist|\byellow\b|\bred\b|\(et\)|result\s*\/\s*total/;      // «Rest of 1st Half …» si regola sui gol DA ORA, non sul punteggio: mai trattarlo come il mercato intero
 /**
  * Classifica un mercato live dal nome → { kind, period, who? } oppure null.
  * kind: 1x2 | dc | dnb | ou | btts | ah | oddeven | tt (totale di una squadra, con who: home|away). period: ft | 1h | 2h.
