@@ -1,0 +1,71 @@
+/* Stay Live — novità CLV, Live ricco, xG pre-partita e movimento quote. Solo token del design system (tokens.css), pensato prima per smartphone. */
+.ex{margin:10px 0 0;font-size:var(--fs-sm);color:var(--sl-ink-2)}
+.ex>summary{cursor:pointer;display:flex;align-items:center;gap:6px;min-height:36px;color:var(--sl-accent);font-weight:600;list-style:none;-webkit-tap-highlight-color:transparent}
+.ex>summary::-webkit-details-marker{display:none}
+.ex>summary::before{content:"i";display:grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1.5px solid currentColor;font:700 11px/1 var(--sl-font);flex:none}
+.ex[open]>summary{color:var(--sl-ink)}
+.ex>p{margin:4px 0 2px;padding:10px 12px;background:var(--sl-s2);border-radius:var(--rad-sm);line-height:1.45}
+
+/* CLV: scheda in Affidabilità */
+.clv-state{padding:14px;background:var(--sl-s2);border-radius:var(--rad-md);text-align:center}
+.clv-state.err{background:var(--sl-danger-tint);color:var(--sl-danger)}
+.clv-filters{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);margin:0 0 var(--sp-3)}
+.clv-filters label{display:grid;gap:4px;font-size:var(--fs-xs);font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--sl-mute)}
+.clv-filters select{min-height:44px;font:600 var(--fs-md) var(--sl-font);color:var(--sl-ink);background:var(--sl-s1);border:1px solid var(--sl-line-2);border-radius:var(--rad-sm);padding:0 10px;text-transform:none;letter-spacing:0}
+.clv-warn{margin:0 0 var(--sp-3);padding:10px 12px;border-radius:var(--rad-sm);background:var(--sl-warn-tint);color:var(--sl-warn);font-size:var(--fs-sm);font-weight:600}
+.clv-kpis .pos b{color:var(--sl-win)}.clv-kpis .neg b{color:var(--sl-danger)}
+.clv-trend{margin:var(--sp-3) 0 0}
+.clv-trend svg{width:100%;height:90px;display:block;background:var(--sl-s2);border-radius:var(--rad-sm)}
+.clv-trend .z{stroke:var(--sl-line-2);stroke-dasharray:3 3;vector-effect:non-scaling-stroke}
+.clv-trend .l{fill:none;stroke:var(--sl-accent);stroke-width:2.2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.clv-trend .d{fill:var(--sl-accent)}
+.clv-trend figcaption{margin-top:4px;font-size:var(--fs-xs);color:var(--sl-mute)}
+.mn-table td.ok{color:var(--sl-win);font-weight:700}.mn-table td.ko{color:var(--sl-danger);font-weight:700}
+
+/* CLV: badge su ogni giocata */
+.clv-b{display:inline-flex;align-items:baseline;gap:4px;padding:3px 8px;border-radius:999px;font-size:var(--fs-xs);line-height:1.2;white-space:nowrap;background:var(--sl-s3);color:var(--sl-ink-2)}
+.clv-b i{font-style:normal;font-weight:800;letter-spacing:.05em;opacity:.75}
+.clv-b b{font-weight:700;font-variant-numeric:tabular-nums}
+.clv-b.pos{background:rgba(13,138,95,.14);color:var(--sl-win)}
+.clv-b.neg{background:var(--sl-danger-tint);color:var(--sl-danger)}
+.clv-b.na,.clv-b.wait{background:var(--sl-s2);color:var(--sl-mute)}
+@media (max-width:380px){.clv-b i{display:none}}
+.clv-line{display:flex;align-items:flex-start;gap:var(--sp-2);flex-wrap:wrap;margin:0 0 var(--sp-3);font-size:var(--fs-sm);color:var(--sl-ink-2);line-height:1.4}
+.clv-line .clv-b{flex:none}
+.pl-end .clv-b{margin-right:6px}
+
+/* LIVE ricco: statistiche, pressione, momentum */
+.ls{margin:var(--sp-3) 0 0;padding:var(--sp-3);background:var(--sl-s2);border-radius:var(--rad-md)}
+.ls-bars{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-2)}
+.lsb{display:grid;grid-template-columns:42px 1fr 42px;align-items:center;gap:var(--sp-2)}
+.lsb-v{font:700 var(--fs-md) var(--sl-font);font-variant-numeric:tabular-nums}.lsb-v.a{text-align:right}
+.lsb-m{display:grid;gap:3px}.lsb-m small{text-align:center;font-size:var(--fs-xs);color:var(--sl-mute);font-weight:600}
+.lsb-bar{display:flex;gap:2px;height:8px}.lsb-bar i{background:var(--sl-accent);border-radius:4px 0 0 4px}.lsb-bar i.a{background:var(--sl-warn);border-radius:0 4px 4px 0}
+.lsp{margin-top:var(--sp-3);display:grid;gap:4px}.lsp-t{font-size:var(--fs-xs);font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--sl-mute)}
+.lsp-bar{display:flex;gap:2px;height:26px}.lsp-bar i{display:grid;align-items:center;padding:0 8px;background:var(--sl-accent);color:var(--sl-accent-ink);border-radius:8px 0 0 8px;font-style:normal}
+.lsp-bar i.a{background:var(--sl-warn);color:#fff;border-radius:0 8px 8px 0;justify-items:end}.lsp-bar b{font-size:var(--fs-sm)}
+.lsp.na .lsp-w{font-size:var(--fs-sm);color:var(--sl-mute)}
+.lsm{margin:var(--sp-3) 0 0}.lsm svg{width:100%;height:70px;display:block;background:var(--sl-s1);border-radius:var(--rad-sm)}
+.lsm .z{stroke:var(--sl-line-2);stroke-dasharray:3 3;vector-effect:non-scaling-stroke}.lsm rect.h{fill:var(--sl-accent)}.lsm rect.a{fill:var(--sl-warn)}
+.lsm figcaption{display:flex;justify-content:space-between;font-size:var(--fs-xs);color:var(--sl-mute);margin-top:3px}
+.lsm-na,.ls-na{font-size:var(--fs-sm);color:var(--sl-mute)}
+
+/* Notifiche live: filtro campionati e card evidenziata dal tocco sulla notifica */
+.live-lg-list{display:grid;grid-template-columns:1fr 1fr;gap:2px var(--sp-3);max-height:240px;overflow:auto;padding:var(--sp-2) 0}
+.live-lg-list .chk-row{display:flex;align-items:center;gap:8px;min-height:40px;font-size:var(--fs-sm)}
+.live-lg-list input{width:20px;height:20px;accent-color:var(--sl-accent)}
+.lvc.lv-flash{animation:lvFlash 2.4s var(--ease-out)}
+@keyframes lvFlash{0%,60%{box-shadow:0 0 0 3px var(--sl-accent),0 8px 24px -12px rgba(28,95,224,.5)}100%{box-shadow:none}}
+
+/* Movimento delle quote */
+.om{display:grid;gap:var(--sp-3)}
+.om-chips{display:flex;flex-wrap:wrap;gap:6px}
+.om-chip{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--sl-line-2);background:var(--sl-s1);color:var(--sl-ink-2);font:600 var(--fs-sm) var(--sl-font)}
+.om-chip.on{background:var(--sl-accent);border-color:var(--sl-accent);color:var(--sl-accent-ink)}
+.om-kpis{grid-template-columns:repeat(2,1fr)}.om-kpis .dn b{color:var(--sl-win)}.om-kpis .up b{color:var(--sl-warn)}
+.om-chart svg{width:100%;height:120px;display:block;background:var(--sl-s2);border-radius:var(--rad-sm)}
+.om-chart polyline{fill:none;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.om-chart .m{stroke:var(--sl-accent);stroke-width:2.4}.om-chart .b{stroke:var(--sl-win);stroke-width:1.6;stroke-dasharray:4 3}.om-chart .d{fill:var(--sl-accent)}
+.om-chart figcaption{display:flex;justify-content:space-between;font-size:var(--fs-xs);color:var(--sl-mute);margin-top:3px}
+.om-key{display:flex;gap:10px;align-items:center;margin:4px 0 0;font-size:var(--fs-xs);color:var(--sl-mute)}
+.om-key i{display:inline-block;width:18px;height:0;border-top:2.4px solid var(--sl-accent)}.om-key i.b{border-top:2px dashed var(--sl-win)}
