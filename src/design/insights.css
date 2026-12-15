@@ -142,3 +142,4 @@
 .cat>summary .cat-t{font:700 var(--fs-md) var(--sl-font);flex:1}
 .cat>summary small{color:var(--sl-mute);font-size:var(--fs-xs);text-align:right}
 .cat-b{padding-top:var(--sp-2)}
+.cat-ic{width:36px;height:36px;font-size:20px;border-radius:11px}
