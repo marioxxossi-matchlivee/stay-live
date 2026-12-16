@@ -143,6 +143,9 @@ export function parseLiveOdds(resp) {
       const cls = classifyMarket(m?.name);
       if (!cls) { const k = String(m?.name ?? "?").slice(0, 60); unmapped[k] = (unmapped[k] ?? 0) + 1; continue; }
       const sels = (Array.isArray(m?.values) ? m.values : []).map(cls.kind === "nextgoal" ? parseNextGoalValue : parseValue).filter(Boolean);
+      if (cls.kind === "nextgoal") for (const v of Array.isArray(m?.values) ? m.values : []) {      // valore non riconosciuto: si vede in live_runs.unmapped e si corregge senza tirare a indovinare
+        if (v && v.suspended !== true && v.suspended !== "true" && v.suspended !== 1 && !parseNextGoalValue(v)) { const k = `prossimo gol, valore non letto: ${String(v.value ?? "?").slice(0, 30)}`; unmapped[k] = (unmapped[k] ?? 0) + 1; }
+      }
       if (!sels.length) { drop("empty_market"); continue; }
       entry.markets.push({ id: num(m.id), name: String(m.name), ...cls, selections: sels });
     }
