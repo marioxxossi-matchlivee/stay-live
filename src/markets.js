@@ -11,7 +11,7 @@ import { esc, num, pct } from "./format.js";
 import { icon } from "./icons.js";
 import { accordionHtml } from "./playlist.js";
 import { SHORT_PICK, shortPick } from "./pickview.js";
-import { MULTIGOL_BANDS, multigolOf as multigolFromGoals, outcomes } from "../functions/api/model.js";
+import { MULTIGOL_BANDS, firstGoalOf, multigolOf as multigolFromGoals, outcomes } from "../functions/api/model.js";
 
 const RULES = { thr: 0.6, maxUseful: 0.8, minEdge: 0.08, minPlay: 1.2, betSample: 5, margin: 1.03 };
 const sign = (v) => `${v >= 0 ? "+" : "−"}${Math.abs(Math.round(v * 100))}`;
@@ -129,7 +129,7 @@ export function cornerMotivation(m, cv) {
 }
 
 /* ---------- HTML ---------- */
-const cell = (label, p, { top = false, bet = false, odd = null, rec = false, recBet = false, res = null, plain = false } = {}) => `<span class="c${top ? " top" : ""}${top && bet ? " bet" : ""}${rec ? (recBet ? " rec rec-bet" : " rec rec-soft") : ""}${res === true ? " ok" : res === false ? " ko" : ""}"><i>${rec ? (recBet ? `<em class="star" aria-label="Consigliato">★</em> ` : `${plain ? `<svg class="pick-star" viewBox="0 0 24 24" role="img" aria-label="Pronostico del modello"><path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.2 1.2-6.5L2.5 9.5l6.6-.9z"/></svg>` : `<em class="dot" aria-label="Più probabile, non consigliato">◦</em>`} `) : ""}${esc(label)}</i><b>${pct(p)}</b>${(top || rec) && odd > 1 ? `<small>quota ${num(odd)}</small>` : ""}</span>`;
+const cell = (label, p, { top = false, bet = false, odd = null, rec = false, recBet = false, res = null, plain = false } = {}) => `<span class="c${top ? " top" : ""}${top && bet ? " bet" : ""}${rec ? (recBet ? " rec rec-bet" : " rec rec-soft") : ""}${res === true ? " ok" : res === false ? " ko" : ""}"><i>${rec ? (recBet ? `<em class="star" aria-label="Consigliato">★</em> ` : `${plain ? `<svg class="pick-star" viewBox="0 0 24 24" role="img" aria-label="Pronostico del modello"><path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.2 1.2-6.5L2.5 9.5l6.6-.9z"/></svg>` : `<em class="dot" aria-label="Più probabile, non consigliato">◦</em>`} `) : ""}${esc(label)}</i><b>${pct(p)}</b><small>${odd > 1 ? `quota ${num(odd)}` : p > 0 ? `equa ${num(1 / p)}` : "quota —"}</small></span>`;
 const row = (g, cells) => `<div class="mx" data-g="${g.id ?? g}"><span class="mx-l">${esc(g.label ?? "").replace("/", "/<wbr>")}</span><span class="mx-c">${cells}</span></div>`;
 const none = (label, why, g = "") => `<div class="mx none" data-g="${g}"><span class="mx-l">${esc(label)}</span><span class="mx-na">${esc(why)}</span></div>`;
 
@@ -148,6 +148,14 @@ function multigolRow(m, final) {
   const cells = mg.bands.map((b) => cell(`${b.lo}-${b.hi}`, b.p, { top: b.key === mg.pick.key, res: total == null ? null : total >= b.lo && total <= b.hi })).join("");
   return row({ id: "multigol", label: "Multigol" }, cells)
     + `<p class="mx-note">Gol attesi <b>${f1(mg.lambda)}</b> · il modello si aspetta <b>${mg.pick.lo}-${mg.pick.hi}</b> (${pct(mg.pick.p)})</p>`;
+}
+const FG_LABEL = { fg1: "1", fg0: "No gol", fg2: "2" };
+const firstScorer = (f) => (!f ? null : f.h + f.a === 0 ? "fg0" : f.a === 0 ? "fg1" : f.h === 0 ? "fg2" : f.fg === "home" ? "fg1" : f.fg === "away" ? "fg2" : null);
+function firstGoalRow(m, final) {
+  const list = firstGoalOf(m.mk?.st?.lh, m.mk?.st?.la);
+  if (!list) return none("Primo gol", "non disponibile", "primogol");
+  const top = list.reduce((a, b) => (b.p > a.p ? b : a)), real = firstScorer(final);
+  return row({ id: "primogol", label: "Primo gol" }, list.map((o) => cell(FG_LABEL[o.key], o.p, { top: o === top, odd: m.mk.fg?.[o.key] ?? null, res: real ? o.key === real : null })).join(""));
 }
 /** Un corner (over/under su una soglia) è uscito? null se i corner reali non sono noti. */
 const cornerHit = (o, total) => (Number.isFinite(total) ? (o.side === "over" ? total > o.line : total < o.line) : null);
@@ -170,6 +178,8 @@ export function recapHtml(m, final, cv, rules = RULES, vis = null) {
   if (bests.gol) add("Gol", optLabel(bests.gol), o.btts ? "GG" : "NG", o[bests.gol] === 1);
   if (bests.ou) add("Over/Under", optLabel(bests.ou), `${total} gol`, o[bests.ou] === 1);
   if (bests.dc) add("Doppia chance", optLabel(bests.dc), real1x2, o[bests.dc] === 1);
+  const fgl = !vis || vis.has("multigol") ? firstGoalOf(mk.st?.lh, mk.st?.la) : null;
+  if (fgl) { const top = fgl.reduce((a, b) => (b.p > a.p ? b : a)), real = firstScorer(final); add("Primo gol", FG_LABEL[top.key], real ? FG_LABEL[real] : "non disponibile", real ? top.key === real : null); }
   if (cv?.state && cv.state !== "none" && (!vis || vis.has("corner"))) { const hit = cornerHit(cv.main, final.corners); add("Corner", `${sideName(cv.main.side)} ${num(cv.main.line, 1)}`, Number.isFinite(final.corners) ? `${final.corners} corner` : "non disponibile", hit); }
   return `<div class="rc"><h5>Resoconto · finale ${esc(final.h)}–${esc(final.a)}<small>pronosticato · uscito</small></h5>${rows.join("")}</div>`;
 }
@@ -222,7 +232,7 @@ export function marketsHtml(m, { mode = "all", rules = RULES, open = false, corn
   const recKey = mode === "bet" ? (mk.rec.find((k) => mk.x[k]) ?? null) : (m.pick?.key && mk.x[m.pick.key] ? m.pick.key : null);
   // ★ (in evidenza) solo per un BET vero: value bet su quota reale con dati sufficienti. ◦ (discreto) = la selezione più probabile, ma NON consigliata.
   const recBet = !plain && (mode === "bet" || (m.pick?.verdict === "BET" && m.dq?.betOk !== false));
-  const rows = groups.map((g) => groupRow(m, g, mode, { recKey, recBet, final, plain })).join("") + (mode !== "bet" && vis?.has("multigol") ? multigolRow(m, final) : "") + (mode === "bet" || !showCorner ? "" : cornerRow(m, cv, final));
+  const rows = groups.map((g) => groupRow(m, g, mode, { recKey, recBet, final, plain })).join("") + (mode !== "bet" && vis?.has("multigol") ? multigolRow(m, final) + firstGoalRow(m, final) : "") + (mode === "bet" || !showCorner ? "" : cornerRow(m, cv, final));
   if (compact) return `<div class="mcm">${rows}</div>`;          // scheda compatta: solo la griglia dei mercati (niente motivazioni)
   const hk = recKey ?? headlineKey(m, rules);
   const why = hk ? motivationOf(m, hk, rules) : "";

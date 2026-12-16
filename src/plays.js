@@ -69,6 +69,7 @@ export function absorbResults(plays, results) {
   for (const p of plays) for (const l of p.legs) {
     const m = results[l.matchId];
     if (!l.res && m?.status === "final" && Number.isFinite(m.homeScore) && Number.isFinite(m.awayScore)) { l.res = [m.homeScore, m.awayScore]; changed = true; }
+    if (!l.fg && m?.firstGoal) { l.fg = m.firstGoal; changed = true; }
     // partita spostata dal provider (nuova data): la giocata segue la nuova data, ricordando quella originale
     const k = Date.parse(l.kickoffAt), nk = Date.parse(m?.kickoffAt);
     if (!l.res && m && m.status !== "final" && Number.isFinite(k) && Number.isFinite(nk) && Math.abs(nk - k) > 30 * 60e3) { l.movedFrom ??= l.kickoffAt; l.kickoffAt = m.kickoffAt; changed = true; }
@@ -88,8 +89,11 @@ export function absorbCorners(plays, byId) {
 /** Partite finite di cui mancano i corner reali. */
 export const pendingCornerIds = (plays) => [...new Set(plays.flatMap((p) => p.legs.filter((l) => l.res && !l.cres).map((l) => l.matchId)))];
 
+/** Segnano entrambe e il primo marcatore non è ancora noto: si richiede per qualche giorno. */
+const needsFirstGoal = (l) => !l.fg && l.res?.[0] > 0 && l.res?.[1] > 0 && Date.now() - Date.parse(l.kickoffAt) < 4 * 86400e3;
+
 /** Partite da chiedere al server: gambe senza risultato definitivo. */
-export const pendingMatchIds = (plays) => [...new Set(plays.flatMap((p) => p.legs.filter((l) => !l.res).map((l) => l.matchId)))];
+export const pendingMatchIds = (plays) => [...new Set(plays.flatMap((p) => p.legs.filter((l) => !l.res || needsFirstGoal(l)).map((l) => l.matchId)))];
 
 /* ---------- Storage ---------- */
 const store = () => { try { return globalThis.localStorage ?? null; } catch { return null; } };

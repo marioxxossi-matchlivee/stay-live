@@ -5,7 +5,7 @@ let ctl = null, lrCtl = null, cbCtl = null, kpiCtl = null, clvCtl = null, xgCtl 
 
 /** Schede di Affidabilità, nell'ordine in cui si leggono meglio: titolo, icona e una riga che spiega cosa c'è dentro. Tutte partono CHIUSE e se ne apre una alla volta. */
 const FOLDS = [
-  ["rel-root", "Affidabilità dei pronostici", "shield-check", "accent", "1X2, doppia chance e Multigol: promesso contro uscito"],
+  ["rel-root", "Affidabilità dei pronostici", "shield-check", "accent", "1X2, doppia chance, Multigol e primo gol: promesso contro uscito"],
   ["lr-root", "Campionati e mercati", "trophy", "warn", "In quali campionati l'app azzecca di più"],
   ["kpi-root", "Misure oneste", "scales", "accent", "Il modello batte il mercato o solo la media?"],
   ["cb-root", "Affidabilità delle combo", "list-checks", "lime", "Pronostico e secondo mercato insieme"],

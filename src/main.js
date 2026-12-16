@@ -599,7 +599,7 @@ function playBody({ play, legs, status, profit }) {
   if (play.snap?.mk && play.kind === "single") {
     // Stessa vista della lista Partite (tutti i mercati e le percentuali al momento del salvataggio); a partita finita, il resoconto pronosticato/uscito.
     const l = legs[0], r = sc(l), act = actualOf(l.matchId);
-    const final = r ? { h: r[0], a: r[1], corners: l.cres?.total ?? act?.total ?? null } : null;
+    const final = r ? { h: r[0], a: r[1], fg: l.fg ?? playResults[l.matchId]?.firstGoal ?? null, corners: l.cres?.total ?? act?.total ?? null } : null;
     const item = { id: l.matchId, ...play.snap, status: r ? "final" : play.snap.status, corner: play.snap.corner ?? (r ? null : cornerCache.get(l.matchId) ?? null) };
     const markets = marketsHtml(item, { visible: VISIBLE_GROUPS, mode: "all", plain: true, compact: true, rules: state.rules ?? undefined, result: final, idPrefix: "pk" });
     const cb = play.snap.combo?.safe ? `<div class="cb-box pl-cb">${[["safe", play.snap.combo.safe], ["rich", play.snap.combo.rich]].filter(([, o]) => o).map(([k, o]) => `<div class="cb-line ${k}"><span class="cb-k">${k === "safe" ? "Combo sicura" : "Più ricca"}</span><b class="cb-l">${esc(o.label)}</b><span class="cb-p">${esc(pct(o.p))}</span><span class="cb-q" title="Quota stimata">~${esc(num(o.odds))}</span></div>`).join("")}</div>` : "";

@@ -80,8 +80,8 @@ function winCard(d) {
 
 function dailyCard(d) {
   if (!d.daily.length) return "";
-  const rows = d.daily.slice(0, 10).map((x) => `<tr><th>${esc(dayIt(x.day))}</th><td>${x.partite || "—"}</td><td>${f3(x.families.esito.brier)}</td><td>${f3(x.families.esito.logLoss)}</td><td>${f3(x.families.dc.brier)}</td><td>${f3(x.families.multigol.brier)}</td><td>${f3(x.families.multigol.logLoss)}</td></tr>`).join("");
-  return `<section class="mn-card"><h3>Andamento giorno per giorno</h3><div class="mn-scroll"><table class="mn-table"><thead><tr><th>Giorno</th><th>Partite</th><th>1X2 Brier</th><th>1X2 Log loss</th><th>DC Brier</th><th>MG Brier</th><th>MG Log loss</th></tr></thead><tbody>${rows}</tbody></table></div><p class="mn-note">Giorno di inizio partita, ora italiana. Un solo giorno con poche partite non dice nulla: conta la tendenza.</p></section>`;
+  const rows = d.daily.slice(0, 10).map((x) => `<tr><th>${esc(dayIt(x.day))}</th><td>${x.partite || "—"}</td><td>${f3(x.families.esito.brier)}</td><td>${f3(x.families.esito.logLoss)}</td><td>${f3(x.families.dc.brier)}</td><td>${f3(x.families.multigol.brier)}</td><td>${f3(x.families.multigol.logLoss)}</td><td>${f3(x.families.primogol?.brier)}</td></tr>`).join("");
+  return `<section class="mn-card"><h3>Andamento giorno per giorno</h3><div class="mn-scroll"><table class="mn-table"><thead><tr><th>Giorno</th><th>Partite</th><th>1X2 Brier</th><th>1X2 Log loss</th><th>DC Brier</th><th>MG Brier</th><th>MG Log loss</th><th>Primo gol Brier</th></tr></thead><tbody>${rows}</tbody></table></div><p class="mn-note">Giorno di inizio partita, ora italiana. Un solo giorno con poche partite non dice nulla: conta la tendenza.</p></section>`;
 }
 
 function familyCard(f, d) {
@@ -90,7 +90,7 @@ function familyCard(f, d) {
   const rows = f.keys.filter((k) => k.n).map((k) => ({ label: k.label, claimed: k.claimed, rate: k.rate, n: k.n }));
   return `<section class="mn-card mkb-card">${famTitle(f)}${topHtml(t)}${mkbList(rows)}
     ${t.n < d.minSample ? `<p class="mn-prog">Campione: ${t.n} su ${d.minSample} necessari per un giudizio solido.<span><i style="width:${Math.min(100, (t.n / d.minSample) * 100).toFixed(0)}%"></i></span></p>` : ""}
-    ${f.id === "multigol" ? `<p class="mn-note">Il Multigol è calcolato dai gol attesi del modello (senza quote né API-Football).</p>` : `<p class="mn-note">Le percentuali attese sono quelle mostrate dall'app (modello, API-Football e quote).</p>`}
+    ${f.id === "primogol" ? `<p class="mn-note">Il primo gol è calcolato dai gol attesi del modello; la quota non entra nella percentuale.</p>` : f.id === "multigol" ? `<p class="mn-note">Il Multigol è calcolato dai gol attesi del modello (senza quote né API-Football).</p>` : `<p class="mn-note">Le percentuali attese sono quelle mostrate dall'app (modello, API-Football e quote).</p>`}
     ${techHtml([[t.n, "esiti valutati"], [P(t.rate, 1), "usciti"], [P(t.claimed, 1), "dichiarato"], [f3(t.brier), "Brier"], [f3(t.logLoss), "Log loss"]], esc(REF))}</section>`;
 }
 
@@ -146,5 +146,5 @@ const topHtml = (t, unit = "esiti") => {
   return `<div class="mkb-top"><b>${P(t.rate, 0)}</b><span>usciti su ${t.n} ${unit}${t.claimed != null ? ` · atteso ${P(t.claimed, 0)}` : ""}</span><em class="mkb-chip ${tier}">${TIER_TXT[tier]}</em></div>`;
 };
 const techHtml = (kpis, note) => `<details class="mkb-tech"><summary>Dettagli tecnici</summary><div class="mn-kpis mn-kpis--5">${kpis.map(([v, l]) => `<div><b>${v}</b><span>${esc(l)}</span></div>`).join("")}</div><p class="mn-note">${note}</p></details>`;
-const FAM_ICON = { esito: "soccer-ball", dc: "shield-check", multigol: "target" };
+const FAM_ICON = { esito: "soccer-ball", dc: "shield-check", multigol: "target", primogol: "soccer-ball" };
 const famTitle = (f) => `<h3><span class="mkb-hi">${icon(FAM_ICON[f.id] ?? "chart-bar")}</span>${esc(f.label)}</h3>`;

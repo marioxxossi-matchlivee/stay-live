@@ -5,7 +5,7 @@
  */
 import { wilson } from "./efficiency.js";
 
-export const LR_MARKETS = [["dc", "Doppia chance"], ["1x2", "1X2"], ["ou15", "Over/Under 1,5"], ["ou25", "Over/Under 2,5"], ["ou35", "Over/Under 3,5"], ["gg", "Gol/NoGol"]];
+export const LR_MARKETS = [["dc", "Doppia chance"], ["1x2", "1X2"], ["ou15", "Over/Under 1,5"], ["ou25", "Over/Under 2,5"], ["ou35", "Over/Under 3,5"], ["gg", "Gol/NoGol"], ["fg", "Primo gol"]];
 const MIN_SHOWN = 10, MIN_SOLID = 30;
 
 export function leagueRows(rows, market) {
