@@ -1,0 +1,23 @@
+name: Deploy funzione Live
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "functions/api/_live*.js"
+      - "supabase/functions/live-tick/**"
+      - ".github/workflows/deploy-live.yml"
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Allinea il motore live con functions/api
+        run: cp functions/api/_livetick.js functions/api/_livedata.js functions/api/_livesignals.js functions/api/_livestore.js functions/api/_livemodel.js functions/api/_livestats.js functions/api/_livenotify.js supabase/functions/live-tick/
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Deploy
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: supabase functions deploy live-tick --project-ref unyslooizzzhaeegzlkn --no-verify-jwt --use-api
