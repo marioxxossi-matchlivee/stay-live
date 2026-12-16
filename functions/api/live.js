@@ -58,8 +58,9 @@ export async function onRequest({ request, env }) {
     // Effetto delle statistiche in ombra (vista live_shadow_games): null se la migrazione non c'è ancora.
     const shadowRows = await supabaseGet(env, "live_shadow_games", { select: "fixture_id,samples,brier_op,brier_sh,ll_op,ll_sh", limit: "1000" }).catch(() => null);
     const marketRows = await supabaseGet(env, "live_signal_markets", { select: "kind,period,n,games,decided,hits,p_avg,roi", limit: "60" }).catch(() => null);
+    const ngRows = await supabaseGet(env, "live_nextgoal_summary", { select: "n,games,decided,hits,p_avg,roi", limit: "1" }).catch(() => null);      // «Prossimo gol» in ombra: null se la migrazione non c'è ancora
     const cfg = cfgRows?.[0] ?? null;
-    return json({ enabled: cfg?.enabled === true, alerts: cfg?.alerts_enabled === true, configured: cfg != null, updatedAt: new Date(now).toISOString(), lastRun: runs?.[0] ?? null, board, signals, stats, catello: Array.isArray(marketRows) ? summarizeCatello(marketRows) : null, shadow: Array.isArray(shadowRows) ? summarizeShadow(shadowRows) : null, calib: calibOf(settledRows) }, 200, { "cache-control": "private, max-age=15" });
+    return json({ enabled: cfg?.enabled === true, alerts: cfg?.alerts_enabled === true, configured: cfg != null, updatedAt: new Date(now).toISOString(), lastRun: runs?.[0] ?? null, board, signals, stats, catello: Array.isArray(marketRows) ? summarizeCatello(marketRows, { nextGoal: Array.isArray(ngRows) ? (ngRows[0] ?? { n: 0, games: 0, decided: 0, hits: 0, p_avg: null, roi: null }) : null }) : null, shadow: Array.isArray(shadowRows) ? summarizeShadow(shadowRows) : null, calib: calibOf(settledRows) }, 200, { "cache-control": "private, max-age=15" });
   } catch (error) {
     return json({ error: errorMessage(error) }, 502);
   }

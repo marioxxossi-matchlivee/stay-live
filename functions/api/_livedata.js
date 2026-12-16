@@ -73,6 +73,8 @@ export function classifyMarket(name) {
   const period = /(1st|first) half|half[- ]?time|\b1h\b|1st period/.test(n) ? "1h" : /(2nd|second) half|\b2h\b|2nd period/.test(n) ? "2h" : "ft";
   const base = n.replace(/\((1st|2nd|first|second) half\)|(1st|2nd|first|second) half|half[- ]?time/g, " ").replace(/\s+/g, " ").trim();
   if (BAD_GOAL.test(base)) return null;
+  const ng = /^which team will score the (\d+)(?:st|nd|rd|th) goal\??$/.exec(base);      // «Prossimo gol»: l'N-esimo gol della partita (vale solo quando N = gol già segnati + 1)
+  if (ng) return { kind: "nextgoal", period, n: Number(ng[1]) };
   if (/^(?:(?:fulltime|full time|full-time|match|regular time|3way|3-way)\s+)?(?:result|winner)$|^1x2$/.test(base)) return { kind: "1x2", period };
   if (/double chance/.test(base)) return { kind: "dc", period };
   if (/draw no bet/.test(base)) return { kind: "dnb", period };
@@ -116,6 +118,16 @@ export function parseValue(v) {
   return { sel, line, odd };
 }
 
+/** Quota di «Prossimo gol»: casa / ospite / nessun gol (il provider può chiamarlo Draw, None, No Goal…). null = sospesa o non riconosciuta. */
+export function parseNextGoalValue(v) {
+  if (!v || v.suspended === true || v.suspended === "true" || v.suspended === 1) return null;
+  const odd = num(v.odd);
+  if (odd == null || odd <= 1.0001 || odd > 1000) return null;
+  const t = lower(v.value);
+  const sel = /^(home|1)$/.test(t) ? "home" : /^(away|2)$/.test(t) ? "away" : /^(draw|x|no goal|no goals|none|no|neither|no one|nobody)$/.test(t) ? "none" : null;
+  return sel ? { sel, line: null, odd } : null;
+}
+
 /** Quote live: `odds/live` → { fixtures: Map(fixtureId → { blocked, stopped, finished, markets }), unmapped: Record<nome, n>, dropped }. */
 export function parseLiveOdds(resp) {
   const out = new Map(), unmapped = {}, dropped = {};
@@ -130,7 +142,7 @@ export function parseLiveOdds(resp) {
     for (const m of Array.isArray(r?.odds) ? r.odds : []) {
       const cls = classifyMarket(m?.name);
       if (!cls) { const k = String(m?.name ?? "?").slice(0, 60); unmapped[k] = (unmapped[k] ?? 0) + 1; continue; }
-      const sels = (Array.isArray(m?.values) ? m.values : []).map(parseValue).filter(Boolean);
+      const sels = (Array.isArray(m?.values) ? m.values : []).map(cls.kind === "nextgoal" ? parseNextGoalValue : parseValue).filter(Boolean);
       if (!sels.length) { drop("empty_market"); continue; }
       entry.markets.push({ id: num(m.id), name: String(m.name), ...cls, selections: sels });
     }
@@ -191,6 +203,45 @@ export function parseFinals(resp) {
     const status = String(r?.fixture?.status?.short ?? "").toUpperCase();
     const fh = num(r?.score?.fulltime?.home), fa = num(r?.score?.fulltime?.away), hh = num(r?.score?.halftime?.home), ha = num(r?.score?.halftime?.away);
     out.set(id, { status, final: fh != null && fa != null ? { h: fh, a: fa } : null, ht: hh != null && ha != null ? { h: hh, a: ha } : null });
+  }
+  return out;
+}
+
+/** Chi ha fatto il prossimo gol, regolato sul tempo regolamentare. `row`: { score_h, score_a, n, sel, three_way }; `sides`: gol dei 90' in ordine (parseGoalOrder) o null.
+ *  "win" | "lose" | "push" (solo mercato a due vie senza gol) | null (non regolabile: dati incoerenti o ordine dei gol ignoto). */
+export function settleNextGoal(row, final, sides = null) {
+  const hg = Number(row?.score_h), ag = Number(row?.score_a), n = Number(row?.n);
+  if (![hg, ag, n].every(Number.isFinite) || !final || !isNum(final.h) || !isNum(final.a) || hg + ag + 1 !== n) return null;
+  let next = null;
+  if (Array.isArray(sides)) {
+    const before = sides.slice(0, n - 1);
+    if (before.length === n - 1 && before.filter((x) => x === "home").length === hg) next = sides.length >= n ? sides[n - 1] : "none";
+  }
+  if (next == null) {      // senza ordine dei gol si decide solo se dopo la giocata ha segnato una squadra sola
+    const dh = final.h - hg, da = final.a - ag;
+    if (dh < 0 || da < 0) return null;
+    next = dh + da === 0 ? "none" : da === 0 ? "home" : dh === 0 ? "away" : null;
+  }
+  if (next == null) return null;
+  if (next === "none") return row.sel === "none" ? "win" : row.three_way === false ? "push" : "lose";
+  return row.sel === next ? "win" : "lose";
+}
+
+/** `fixtures?ids=` → Map(fixtureId → ["home"|"away", …]): i gol dei 90 minuti in ordine, dagli eventi. Solo se tornano con il punteggio finale (altrimenti la partita non c'è). */
+export function parseGoalOrder(resp) {
+  const out = new Map();
+  if (!Array.isArray(resp)) return out;
+  for (const r of resp) {
+    const id = num(r?.fixture?.id), hid = r?.teams?.home?.id, aid = r?.teams?.away?.id;
+    const fh = num(r?.score?.fulltime?.home), fa = num(r?.score?.fulltime?.away);
+    if (id == null || !Array.isArray(r?.events) || fh == null || fa == null || hid == null || aid == null) continue;
+    const goals = r.events.filter((e) => e && String(e.type).toLowerCase() === "goal" && !/missed/i.test(String(e.detail ?? "")) && !(num(e.time?.elapsed) > 90))
+      .map((e) => ({ side: e.team?.id === hid ? "home" : e.team?.id === aid ? "away" : null, own: /own/i.test(String(e.detail ?? "")) }));
+    if (goals.some((g) => !g.side)) continue;
+    const flip = (x) => (x === "home" ? "away" : "home");
+    const fits = (arr) => arr.filter((x) => x === "home").length === fh && arr.filter((x) => x === "away").length === fa;
+    const asIs = goals.map((g) => g.side), flipped = goals.map((g) => (g.own ? flip(g.side) : g.side));      // l'autogol può essere attribuito a chi lo subisce o a chi lo fa: vale la lettura che torna con il punteggio
+    if (fits(asIs)) out.set(id, asIs); else if (fits(flipped)) out.set(id, flipped);
   }
   return out;
 }
