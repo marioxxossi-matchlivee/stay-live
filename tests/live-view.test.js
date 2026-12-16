@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+const txt = (h) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 import { ageText, familyLabel, labelOf, liveHtml, matchCardHtml, reasonText } from "../src/live-view.js";
 
 const NOW = Date.parse("2026-12-12T15:30:00Z");
@@ -29,18 +30,18 @@ test("ageText e reasonText", () => {
 });
 test("schermata: stato attivo, ultimo giro, partita con punteggio, segnale evidenziato, avviso «non sono consigli»", () => {
   const h = html(data());
-  assert.match(h, /Registrazione attiva/); assert.match(h, /ultimo giro 20 s fa/); assert.match(h, /2 crediti/);
-  assert.match(h, /63’/); assert.match(h, /Casa/); assert.match(h, /1–0/); assert.match(h, /Lega premier/);
-  assert.match(h, /Gol attesi da qui: <b>0,90<\/b> – <b>0,50<\/b>/); assert.match(h, /coerenza delle quote buona/);
+  assert.match(txt(h), /1 partita in corso · aggiornato 20 s fa/);
+  assert.match(h, /63’/); assert.match(h, /Casa/); assert.match(txt(h), /1 – 0/); assert.match(h, /Lega premier/);
+  assert.match(txt(h), /Gol attesi da qui 0,90 – 0,50/); assert.match(h, /coerenza delle quote buona/);
   assert.match(h, /is-sig/); assert.equal((h.match(/is-sig/g) ?? []).length, 1, "solo la riga segnalata");
-  assert.match(h, /Over 1,5/); assert.match(h, /\+14,0%/); assert.match(h, /−9,0%/); assert.match(h, /Non sono consigli di giocata/);
+  assert.match(h, /Over 1,5/); assert.match(h, /valore \+14%/); assert.match(h, /valore −9%/); assert.match(h, /Non sono consigli di giocata/);
 });
 test("stati vuoti e spento: messaggi chiari, nessun «undefined»", () => {
   assert.match(html(null), /Caricamento/);
   assert.match(html({ error: "HTTP 502" }), /Non riesco a leggere i dati live: HTTP 502/);
   assert.match(html(data({ configured: false, enabled: false, board: [] })), /migrazione del database/);
-  const off = html(data({ enabled: false, board: [] })); assert.match(off, /Spenta/); assert.match(off, /enabled = true/); assert.doesNotMatch(off, /ultimo giro/);
-  const none = html(data({ board: [] })); assert.match(none, /Nessuna partita dei tuoi campionati è in corso/);
+  const off = html(data({ enabled: false, board: [] })); assert.match(off, /Registrazione spenta/); assert.match(off, /enabled = true/); assert.doesNotMatch(off, /ultimo giro/);
+  const none = html(data({ board: [] })); assert.match(none, /Nessuna partita in corso/); assert.match(none, /partite dei tuoi campionati compariranno qui/);
   for (const h of [html(data({ board: [], signals: [], stats: [] })), html({}), html(data({ lastRun: null }))]) assert.doesNotMatch(h, /undefined|NaN|\bnull\b/);
 });
 test("sicurezza: nomi, campionato ed errore passano da esc() (nessun HTML iniettato)", () => {
@@ -52,13 +53,13 @@ test("sicurezza: nomi, campionato ed errore passano da esc() (nessun HTML iniett
 });
 test("scheda partita: quote sospese, partita non ok, intervallo, espulsioni, barra delle probabilità", () => {
   const blocked = matchCardHtml(board({ board: { ok: false, reason: "odds_blocked" } }));
-  assert.match(blocked, /Quote sospese/); assert.doesNotMatch(blocked, /lv-bar/);
+  assert.match(blocked, /Quote sospese/); assert.doesNotMatch(blocked, /lvp-bar/);
   assert.match(matchCardHtml(board({ board: { ok: false, reason: "boh" } })), /In attesa dei dati/);
   assert.match(matchCardHtml(board({ status: "HT", minute: 45 })), /Intervallo/);
-  assert.match(matchCardHtml(board({ red_home: 1, red_away: 2 })), /lv-red/);
-  const c = matchCardHtml(board()); assert.match(c, /lv-bar/); assert.match(c, /82%/);
+  assert.match(matchCardHtml(board({ red_home: 1, red_away: 2 })), /lv-cards[^>]*aria-label="Espulsi: 1"[\s\S]*lv-cards[^>]*aria-label="Espulsi: 2"/);
+  const c = matchCardHtml(board()); assert.match(c, /lvp-bar/); assert.match(c, /82%/);
   assert.match(matchCardHtml(board({ board: { ok: true, fit: { h: 1, a: 1, err: 0.05 }, probs: null, top: [] } })), /scarsa/);
-  assert.match(matchCardHtml(board({ board: { ok: true, fit: null, probs: null, top: [] } })), /Nessun mercato derivato/);
+  assert.match(matchCardHtml(board({ board: { ok: true, fit: null, probs: null, top: [] } })), /Nessuna giocata affidabile in questo momento/);
   assert.doesNotMatch(matchCardHtml(board({ minute: null, home_score: null })), /undefined|NaN|\bnull\b/);
   assert.doesNotMatch(matchCardHtml({ status: "2H" }), /undefined|NaN/);
 });
@@ -66,13 +67,13 @@ test("segnali: in corso, centrata, persa, rimborso, mezza, annullata; risultato 
   const mk = (o) => ({ signal_key: Math.random().toString(), fixture_id: 1, home: "A", away: "B", kind: "ou", period: "ft", sel: "over", line: 2.5, odds: 1.9, minute: 50, score_h: 1, score_a: 0, settled: true, final_h: 2, final_a: 1, ...o });
   const h = html(data({ signals: [mk({ settled: false, result: null }), mk({ result: "win" }), mk({ result: "lose" }), mk({ result: "push" }), mk({ result: "half_win" }), mk({ result: "half_loss" }), mk({ result: "void" })] }));
   for (const t of ["In corso", "Centrata", "Persa", "Rimborso", "Mezza vinta", "Mezza persa", "Annullata"]) assert.match(h, new RegExp(t));
-  assert.match(h, /Centrata 2–1/); assert.match(h, /50’ sull’1–0/);
+  assert.match(txt(h), /Centrata 2–1/); assert.match(h, /50’ sull’1–0/);
 });
 test("misure per famiglia: pochi dati segnalati, rendimento con segno, famiglie senza segnali conclusi nascoste", () => {
   const h = html(data({ stats: [{ family: "ft:ou", settled_n: 12, open_n: 1, wins: 7, avg_p: 0.62, roi: -0.04, avg_ev: 0.1 }, { family: "ft:btts", settled_n: 80, open_n: 0, wins: 50, avg_p: 0.6, roi: 0.05, avg_ev: 0.08 }, { family: "ft:dc", settled_n: 0, open_n: 3, wins: 0, avg_p: null, roi: null, avg_ev: null }] }));
   assert.match(h, /pochi dati/); assert.equal((h.match(/pochi dati/g) ?? []).length, 1);
   assert.match(h, /−4,0%/); assert.match(h, /\+5,0%/); assert.match(h, /58%/);       // 7/12 centrate assert.doesNotMatch(h, /Doppia chance/);
-  assert.match(html(data({ stats: [] })), /Ancora nessun segnale concluso/);
+  assert.match(html(data({ stats: [] })), /Le misure compaiono quando le partite con segnali finiscono/);
 });
 test("fuzz: valori casuali nei dati non fanno cadere la vista", () => {
   let s = 5; const rnd = () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296;

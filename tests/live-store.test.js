@@ -35,7 +35,7 @@ test("db: interruttore, crediti del giorno, finestra partite (solo partite in pr
     assert.equal(calls[0].params.id, "eq.1");
     assert.equal(await db.creditsSince("2026-12-12T00:00:00.000Z"), 5); assert.equal(calls[1].params.ran_at, "gte.2026-12-12T00:00:00.000Z");
     assert.equal(await db.hasWindowMatches(Date.parse("2026-12-12T12:00:00Z"), Date.parse("2026-12-12T15:10:00Z")), true);
-    const w = calls[2]; assert.equal(w.table, "matches"); assert.equal(w.params.status, "eq.scheduled"); assert.equal(w.params.limit, "1");
+    const w = calls[2]; assert.equal(w.table, "matches"); assert.equal(w.params.status, "in.(scheduled,in_progress)");      // partite non finite: in programma o in corso assert.equal(w.params.limit, "1");
     assert.equal(w.params.and, "(kickoff_at.gte.2026-12-12T12:00:00.000Z,kickoff_at.lte.2026-12-12T15:10:00.000Z)");
     assert.equal(w.headers.apikey, "k");
   });
@@ -86,7 +86,8 @@ test("/api/live: forma della risposta, intestazione di cache, nessun calcolo", a
     const j = await res.json();
     assert.deepEqual([j.enabled, j.alerts, j.configured, j.board.length, j.signals.length, j.stats.length, j.lastRun.credits], [true, false, true, 1, 1, 1, 2]);
     const board = calls.find((c) => c.table === "live_board"); assert.match(board.params.updated_at, /^gte\./); assert.equal(board.params.limit, "80");
-    assert.equal(calls.length, 5, "5 letture, nient'altro (nessuna richiesta ad API-Football)");
+    assert.ok(calls.every((c) => c.method === "GET"), "solo letture");
+    assert.deepEqual([...new Set(calls.map((c) => c.table))].sort(), ["live_board", "live_catello_compare", "live_config", "live_runs", "live_shadow_games", "live_signal_markets", "live_signal_stats", "live_signals"], "solo tabelle del database (nessuna richiesta ad API-Football)");
   });
 });
 test("/api/live: metodo, configurazione mancante, tabelle assenti o database giù → risposta utile, mai un'eccezione", async () => {

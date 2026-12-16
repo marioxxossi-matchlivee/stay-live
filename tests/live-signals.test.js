@@ -48,15 +48,16 @@ test("un prezzo sballato in un mercato derivato produce un segnale con valore at
   assert.ok(s, "segnale su Over 1,5");
   assert.ok(s.ev >= SIG.evMin && s.pCoh > 0.5 && s.pMkt != null && s.pCoh > s.pMkt);
   assert.equal(s.alert, s.ev >= SIG.alertEv && s.pCoh >= SIG.alertP);
-  o15.odd = +(fairOdd * 1.08).toFixed(2);           // appena sopra il giusto: valore sotto soglia → niente segnale
-  assert.equal(analyzeLive({ fx: fx(), odds, prior, now: NOW }).signals.some((x) => x.key === "ft:ou:-:over:1.5"), false);
+  o15.odd = +(fairOdd * 1.08).toFixed(2);           // appena sopra il giusto: valore sotto soglia → niente segnale «valore»; con probabilità tarata ≥ 0,72 resta solo come «alta fiducia»
+  const s2 = analyzeLive({ fx: fx(), odds, prior, now: NOW }).signals.find((x) => x.key === "ft:ou:-:over:1.5");
+  assert.ok(!s2 || (s2.tier === "alta" && s2.evAdj < SIG.evMin && s2.pAdj >= SIG.high.p), JSON.stringify(s2 && { tier: s2.tier, evAdj: s2.evAdj, pAdj: s2.pAdj }));
 });
 test("ordinamento per valore, limite per partita, chiavi stabili", () => {
   const { rem, prior } = rem60(), odds = coherent(rem, { h: 1, a: 0 }, { lines: [0.5, 1.5, 2.5, 3.5, 4.5], ah: [-0.5, 0.5, -1.5, 1.5, -1, 1] });
   for (const m of odds.markets) if (m.kind !== "1x2" && !(m.kind === "ou" && m.selections.some((s) => s.line === 2.5))) for (const s of m.selections) s.odd = +(s.odd * 1.3).toFixed(2);
   const a = analyzeLive({ fx: fx(), odds, prior, now: NOW });
   assert.ok(a.signals.length <= SIG.perFixture);
-  for (let i = 1; i < a.signals.length; i += 1) assert.ok(a.signals[i - 1].ev >= a.signals[i].ev);
+  for (let i = 1; i < a.signals.length; i += 1) { const x = a.signals[i - 1], y = a.signals[i]; assert.ok(x.tier === y.tier ? x.evAdj >= y.evAdj : x.tier === "alta", "prima l'alta fiducia, poi per valore atteso tarato"); }
   assert.equal(new Set(a.signals.map((s) => s.key)).size, a.signals.length);
 });
 

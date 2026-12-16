@@ -185,8 +185,8 @@ test("giro completo + recupero automatico, con API-Football come unica fonte", a
     const before = w.log.urls.length;
     const m3 = await runRefresh(env, { mode: "recover", wait, log: () => {} });
     assert.ok(["ok", "skipped"].includes(m3.status), "il recupero rinfresca solo le partite vicine, e solo se la cache è scaduta");
-    assert.ok(w.log.urls.slice(before).every((u) => u.startsWith(SB)), "nessuna chiamata ad API-Football");
-    assert.equal(w.log.af.length, afCalls1 + calls2);
+    assert.ok(w.log.urls.slice(before).every((u) => u.startsWith(SB) || u === `${AF}/status`), "nessuna chiamata ad API-Football che consuma crediti (solo /status, gratuita: allinea il contatore)");
+    assert.ok(w.log.af.slice(afCalls1 + calls2).every((c) => c.startsWith("status?")), "nessuna richiesta di dati: al più la /status gratuita");
   } finally { globalThis.fetch = real; }
 });
 
