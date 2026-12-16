@@ -1,3 +1,4 @@
+import { fillFirstGoals } from "./_firstgoal.js";
 import { fetchAfSeason } from "./_apifootball.js";
 import {
   LEAGUES, LEAGUE_IDS, TTL, errorMessage, isActiveLeague, json, missingConfig,
@@ -42,6 +43,7 @@ export async function onRequest({ request, env }) {
       await supabaseUpsert(env, "sync_state", [{ league, attempted_at: new Date().toISOString(), last_error: errorMessage(error).slice(0, 300), synced_at: state?.synced_at ?? null, matches_count: state?.matches_count ?? 0 }], "league");
       throw error;
     }
+    await fillFirstGoals(env, league, now).catch((e) => console.error("Stay Live primo gol:", errorMessage(e)));
     const doneAt = new Date().toISOString();
     await supabaseUpsert(env, "sync_state", [{ league, synced_at: doneAt, attempted_at: doneAt, matches_count: rows.length, last_error: null }], "league");
     return json({ ok: true, league, matches: rows.length, finals: rows.filter((r) => r.status === "final").length, syncedAt: doneAt, nextRefreshMinutes: TTL.active / 60e3 });

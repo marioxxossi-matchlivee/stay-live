@@ -124,6 +124,13 @@ export function multigolOf(lh, la) {
   return { lambda: lam, bands, pick: bands.find((b) => b.key === pick.key) };
 }
 
+/** Primo gol dai gol attesi (due Poisson indipendenti): casa = lh/λ·(1−e^−λ), nessun gol = e^−λ. null senza gol attesi. */
+export function firstGoalOf(lh, la) {
+  if (!Number.isFinite(lh) || !Number.isFinite(la) || lh + la <= 0) return null;
+  const lam = lh + la, none = Math.exp(-lam), any = 1 - none;
+  return [{ key: "fg1", p: (lh / lam) * any }, { key: "fg0", p: none }, { key: "fg2", p: (la / lam) * any }];
+}
+
 /** Gol totali attesi (Poisson) coerenti con la probabilità di mercato di Over 2,5: P(X >= 3) = pOver. null se la quota non è utilizzabile. */
 export function lambdaFromOver(pOver) {
   if (!(pOver > 0.03 && pOver < 0.97)) return null;
@@ -647,6 +654,7 @@ export function analyzeMatch(match, ctx, { n = MODEL.recentN, af = null, market 
     lambda: { home: round(lh, 3), away: round(la, 3), total: round(lh + la, 3) },
     absence: { mode: MODEL.absenceMode, applied: Boolean(ab), ...(inj?.w ? { home: inj.w.home, away: inj.w.away } : {}), ...(ab ? { factors: { home: ab.fh, away: ab.fa }, base: { home: round(lhBase, 3), away: round(laBase, 3) } } : {}) },   // pesi degli assenti sempre registrati; applicati ai gol attesi solo in modalità weighted
     ou,                                                                  // aggancio alla quota Over/Under: { lamModel, lamMarket, w, lamTotal } o null
+    ...(market?.odds?.fg1 ? { fgOdds: Object.fromEntries(["fg1", "fg0", "fg2"].map((k) => [k, market.odds[k]?.median ?? null])) } : {}),
     zeroGoals: round(Math.exp(-(lh + la)), 4),                           // probabilità di 0 gol (Poisson): l'unico caso in cui perdono tutte le fasce Multigol
     selections, legs, pick, skipped, betPick, alternatives: ranked.filter((x) => x.key !== pick?.key).slice(0, 3), topScores: scores.slice(0, 3),
     recommended: ranked.filter((s) => s.verdict === "BET").slice(0, 3).map((s) => s.key),      // solo ciò che si consiglia di giocare (max 3), in ordine
@@ -696,7 +704,7 @@ export function marketsOf(analysis) {
   for (const s of sel) x[s.key] = { p: s.p, l: s.pLow, e: s.edge, o: s.odds?.median ?? null, ev: s.ev, g: s.agree === "conferma" ? 1 : s.agree === "contraddice" ? -1 : 0, v: s.verdict === "BET" ? 1 : 0, c: s.code ?? null, sp: s.spread };
   const i = analysis.inputs, side = (f) => ({ n: f.n, gf: f.gfAvg, ga: f.gaAvg, f: f.last.map(FORM_LETTER).join("") });
   const pc = analysis.api?.used ? analysis.api.percent : null;
-  return { b, x, rec: analysis.recommended ?? [], s: analysis.sample, c: analysis.confidence, ba: analysis.basis,
+  return { b, x, rec: analysis.recommended ?? [], ...(analysis.fgOdds ? { fg: analysis.fgOdds } : {}), s: analysis.sample, c: analysis.confidence, ba: analysis.basis,
     st: { lh: analysis.lambda.home, la: analysis.lambda.away, tot: analysis.lambda.total, lg: i.baseline.avgGoals ?? (i.baseline.home + i.baseline.away), h: side(i.home), a: side(i.away), api: pc ? { h: pc.home, d: pc.draw, a: pc.away } : null, abs: analysis.fusion?.absent ?? null } };
 }
 

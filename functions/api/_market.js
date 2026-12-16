@@ -3,7 +3,7 @@
  * Probabilità implicite: 1 / quota per ogni esito, normalizzate a 1 (si toglie il margine del bookmaker), mediana tra i bookmaker.
  * Funzioni pure; il caricamento dei dati sta in _brain.js.
  */
-import { summarizeBtts, summarizeDoubleChance, summarizeMatchWinner, summarizeOdds } from "./_apifootball.js";
+import { summarizeBtts, summarizeDoubleChance, summarizeFirstGoal, summarizeMatchWinner, summarizeOdds } from "./_apifootball.js";
 
 const r4 = (v) => Math.round(v * 1e4) / 1e4;
 const pair = (a, b) => { const x = 1 / a, y = 1 / b; return [x / (x + y), y / (x + y)]; };
@@ -15,7 +15,7 @@ const pair = (a, b) => { const x = 1 / a, y = 1 / b; return [x / (x + y), y / (x
  *  - odds: quote reali (mediana e migliore) per le selezioni che il mercato quota direttamente: 1X2, Over/Under, e (se scaricate) doppia chance e
  *    gol/no gol. Le probabilità della doppia chance restano quelle derivate dall'1X2; per gol/no gol si aggiunge la probabilità senza margine.
  */
-export function marketFrom(goalsResp, winnerResp, doubleChanceResp = null, bttsResp = null) {
+export function marketFrom(goalsResp, winnerResp, doubleChanceResp = null, bttsResp = null, firstGoalResp = null) {
   const p = {}, odds = {};
   const sum = summarizeOdds(goalsResp, null);
   for (const l of sum.goalLines) {
@@ -41,6 +41,8 @@ export function marketFrom(goalsResp, winnerResp, doubleChanceResp = null, bttsR
     p.btts = r4(py); p.nobtts = r4(pn);
     for (const k of ["btts", "nobtts"]) odds[k] = { median: bt[k].median, best: bt[k].best.odd, book: bt[k].best.book, n: bt[k].n };
   }
+  const fg = summarizeFirstGoal(firstGoalResp);
+  if (fg) for (const k of ["fg1", "fg0", "fg2"]) if (fg[k]) odds[k] = { median: fg[k].median, best: fg[k].best.odd, book: fg[k].best.book, n: fg[k].n };
   const hasOu = ["over25", "under25"].every((k) => k in p), has1x2 = Boolean(w);
   return Object.keys(p).length ? { p, odds, books: Math.max(sum.bookmakers ?? 0, w ? Math.min(w.home.n, w.draw.n, w.away.n) : 0), hasOu, has1x2 } : null;
 }

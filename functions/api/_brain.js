@@ -50,7 +50,7 @@ export async function loadBrainInputs(env, matches, now = Date.now(), { live = t
   const emptyOf = (kind, m) => (emptyFor ? emptyFor(m, kind) : kind === "odds" ? emptyRecheckMs(Date.parse(m.kickoff_at) - now) : undefined);
   const tierFor = (m) => tierOf(m.kickoff_at, now);
   const fx = (m) => maps.get(m.game_id).fixture_id;
-  let bets = { goals: 5, winner: 1, doubleChance: 12, btts: 8 };
+  let bets = { goals: 5, winner: 1, doubleChance: 12, btts: 8, firstGoal: 14 };
   if (market && mapped.length) {
     const { sections } = await loadSections(env, [{ section: "bets", endpoint: "odds/bets", params: {}, ttl: ttlFor("odds-bets"), tier: "today" }], now, { maxLive: live ? 1 : 0, source });
     bets = betIdsFrom(sections.bets?.data);
@@ -71,6 +71,8 @@ export async function loadBrainInputs(env, matches, now = Date.now(), { live = t
     ...extra.flatMap((m) => [
       { section: `${m.game_id}|dc`, endpoint: "odds", params: { fixture: fx(m), bet: bets.doubleChance }, ttl: ttl("odds", m), fresh: freshExtra(m), emptyFresh: emptyOf("odds", m), tier: tierFor(m) },
       ...(FEATURES.goalMarkets ? [{ section: `${m.game_id}|btts`, endpoint: "odds", params: { fixture: fx(m), bet: bets.btts }, ttl: ttl("odds", m), fresh: freshExtra(m), emptyFresh: emptyOf("odds", m), tier: tierFor(m) }] : []),
+      // Primo gol: solo con la richiesta unica delle quote (nessun credito in più).
+      ...(FEATURES.goalMarkets && env?.AF_ODDS_BUNDLE !== "0" ? [{ section: `${m.game_id}|fg`, endpoint: "odds", params: { fixture: fx(m), bet: bets.firstGoal ?? 14 }, ttl: ttl("odds", m), fresh: freshExtra(m), emptyFresh: emptyOf("odds", m), tier: tierFor(m) }] : []),
     ]),
   ];
   const sections = {};
@@ -94,7 +96,7 @@ export async function loadBrainInputs(env, matches, now = Date.now(), { live = t
     const id = m.game_id;
     const sp = sections[`${id}|pred`], sg = sections[`${id}|goals`], sx = sections[`${id}|x12`], si = sections[`${id}|inj`], sd = sections[`${id}|dc`], sb = sections[`${id}|btts`];
     const af = sp?.data?.[0] ? parseAfPrediction(sp.data[0]) : null;
-    const mk = market && (sg?.data || sx?.data) ? marketFrom(sg?.data, sx?.data, sd?.data, sb?.data) : null;
+    const mk = market && (sg?.data || sx?.data) ? marketFrom(sg?.data, sx?.data, sd?.data, sb?.data, sections[`${id}|fg`]?.data) : null;
     const inj = si?.data ? { ...countAbsent(si.data, maps.get(id)), list: listAbsent(si.data, maps.get(id)) } : null;   // `list` e `w` non cambiano il motore classico: servono a registrare (e misurare) gli assenti pesati anche quando non si applicano
     byGame.set(id, { af, market: mk, inj });
     if (!af && sp?.error && !sp.deferred) errors.set(`${id}|pred`, sp.error);

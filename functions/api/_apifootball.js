@@ -115,10 +115,13 @@ export function pickFixture(match, fixtures) {
 }
 
 /* ---------- Quote: riepilogo Over/Under gol e corner ---------- */
+/** Mercato prepartita «chi segna il primo gol». */
+export const FIRST_GOAL_RE = /^(team to score first|first team to score)( \(3 way\))?$/i;
+
 /** Id dei mercati: letti dall'elenco ufficiale (odds/bets) per nome, con valori noti come ripiego. */
 export function betIdsFrom(resp) {
   const find = (re) => (resp ?? []).find((b) => re.test(String(b.name ?? "")))?.id;
-  return { goals: find(/^goals over\/under$/i) ?? 5, corners: find(/^corners over.?under$/i) ?? 45, winner: find(/^match winner$/i) ?? 1, doubleChance: find(/^double chance$/i) ?? 12, btts: find(/^both teams score$/i) ?? 8, cornerWinner: find(/^corners?\s*1x2$|^corner match bet$/i) ?? 55 };
+  return { goals: find(/^goals over\/under$/i) ?? 5, corners: find(/^corners over.?under$/i) ?? 45, winner: find(/^match winner$/i) ?? 1, doubleChance: find(/^double chance$/i) ?? 12, btts: find(/^both teams score$/i) ?? 8, firstGoal: find(FIRST_GOAL_RE) ?? 14, cornerWinner: find(/^corners?\s*1x2$|^corner match bet$/i) ?? 55 };
 }
 
 const median = (a) => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
@@ -203,6 +206,20 @@ export function summarizeBtts(resp) {
     }
   }
   return out.btts.length && out.nobtts.length ? { btts: agg(out.btts), nobtts: agg(out.nobtts) } : null;
+}
+
+/** Quote del primo gol -> { fg1, fg0, fg2 } (casa, nessun gol, trasferta) oppure null. «Nessun gol» può mancare: servono almeno casa e trasferta. */
+export function summarizeFirstGoal(resp) {
+  const out = { fg1: [], fg0: [], fg2: [] };
+  for (const fx of resp ?? []) for (const bk of fx.bookmakers ?? []) for (const bet of bk.bets ?? []) {
+    if (!FIRST_GOAL_RE.test(String(bet.name ?? ""))) continue;
+    for (const v of bet.values ?? []) {
+      const k = { home: "fg1", 1: "fg1", away: "fg2", 2: "fg2", draw: "fg0", "no goal": "fg0", "no goals": "fg0", none: "fg0" }[String(v.value).trim().toLowerCase()];
+      const odd = Number(v.odd);
+      if (k && odd > 1) out[k].push({ odd, book: bk.name });
+    }
+  }
+  return out.fg1.length && out.fg2.length ? { fg1: agg(out.fg1), fg0: agg(out.fg0), fg2: agg(out.fg2) } : null;
 }
 
 /* ---------- Rete ---------- */
@@ -292,12 +309,12 @@ export const RETRY_HINT = { batch: 1500, rateLimit: 20000, budget: 300000 };
  * codice (riepiloghi, motore, schede) legge le stesse sezioni, con lo stesso formato. Si spegne con AF_ODDS_BUNDLE=0 (e si spegne da solo
  * se la risposta risulta paginata). Verifica reale: scripts/odds-probe.js (3 crediti).
  */
-export const BUNDLE_BETS = [1, 5, 8, 12, 45, 55];
+export const BUNDLE_BETS = [1, 5, 8, 12, 14, 45, 55];
 const BUNDLE_OFF = new WeakSet();
 const bundleEnabled = (env) => env?.AF_ODDS_BUNDLE !== "0" && !BUNDLE_OFF.has(env);
 
 /** Nome del mercato per id (ripiego se la risposta non riporta l'id del mercato). */
-const BET_NAME = { 1: /^match winner$/i, 5: /^goals over\/under$/i, 8: /^both teams score$/i, 12: /^double chance$/i, 45: /^corners over.?under$/i, 55: /^corners?\s*1x2$|^corner match bet$/i };
+const BET_NAME = { 1: /^match winner$/i, 5: /^goals over\/under$/i, 8: /^both teams score$/i, 12: /^double chance$/i, 14: FIRST_GOAL_RE, 45: /^corners over.?under$/i, 55: /^corners?\s*1x2$|^corner match bet$/i };
 const isBet = (b, id) => (b?.id != null && b.id !== "" ? Number(b.id) === Number(id) : BET_NAME[id] ? BET_NAME[id].test(String(b?.name ?? "")) : false);
 
 /** Divide la risposta completa nelle risposte per singolo mercato (stesso formato del filtro `bet=<id>`; mercato assente = lista vuota). */

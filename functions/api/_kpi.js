@@ -13,7 +13,7 @@ const K1X2 = ["home", "draw", "away"];
 export const MARKET_FAMILY = {
   home: "1X2", draw: "1X2", away: "1X2", dc1x: "Doppia chance", dcx2: "Doppia chance", dc12: "Doppia chance",
   over15: "Over/Under", under15: "Over/Under", over25: "Over/Under", under25: "Over/Under", over35: "Over/Under", under35: "Over/Under",
-  btts: "Gol/No Gol", nobtts: "Gol/No Gol", mg13: "Multigol", mg14: "Multigol", mg24: "Multigol", mg25: "Multigol", mg36: "Multigol",
+  btts: "Gol/No Gol", nobtts: "Gol/No Gol", fg1: "Primo gol", fg0: "Primo gol", fg2: "Primo gol", mg13: "Multigol", mg14: "Multigol", mg24: "Multigol", mg25: "Multigol", mg36: "Multigol",
 };
 
 const num = (v) => (v == null || v === "" ? NaN : Number(v));

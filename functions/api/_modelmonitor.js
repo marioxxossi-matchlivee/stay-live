@@ -8,8 +8,9 @@ export const FAMILIES = [
   { id: "esito", label: "1X2", keys: ["home", "draw", "away"] },
   { id: "dc", label: "Doppia chance", keys: ["dc1x", "dcx2", "dc12"] },
   { id: "multigol", label: "Multigol", keys: ["mg13", "mg14", "mg24", "mg25", "mg36"] },
+  { id: "primogol", label: "Primo gol", keys: ["fg1", "fg0", "fg2"] },
 ];
-export const KEY_LABEL = { home: "1 · Vittoria casa", draw: "X · Pareggio", away: "2 · Vittoria trasferta", dc1x: "1X", dcx2: "X2", dc12: "12", mg13: "Multigol 1-3", mg14: "Multigol 1-4", mg24: "Multigol 2-4", mg25: "Multigol 2-5", mg36: "Multigol 3-6" };
+export const KEY_LABEL = { fg1: "Primo gol casa", fg0: "Nessun gol", fg2: "Primo gol trasferta", home: "1 · Vittoria casa", draw: "X · Pareggio", away: "2 · Vittoria trasferta", dc1x: "1X", dcx2: "X2", dc12: "12", mg13: "Multigol 1-3", mg14: "Multigol 1-4", mg24: "Multigol 2-4", mg25: "Multigol 2-5", mg36: "Multigol 3-6" };
 export const SCOPE_KEYS = FAMILIES.flatMap((f) => f.keys);
 const inScope = (r) => SCOPE_KEYS.includes(r.sel_key);
 const famOf = (key) => FAMILIES.find((f) => f.keys.includes(key))?.id ?? null;

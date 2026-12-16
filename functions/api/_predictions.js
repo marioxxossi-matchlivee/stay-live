@@ -1,4 +1,4 @@
-import { ENGINE_VARIANTS, MARKET_SCOPE, MODEL, multigolOf } from "./model.js";
+import { ENGINE_VARIANTS, MARKET_SCOPE, MODEL, firstGoalOf, multigolOf } from "./model.js";
 import { ABS } from "./_absences.js";
 import { COMBO_RULE, bestCombos, comboOptions } from "./combo.js";
 import { NM_PARAMS } from "./_newmodel-params.js";
@@ -54,12 +54,19 @@ export function legRows(match, analysis, { now = Date.now(), ver = modelVersion(
     p: b.p, p_low: b.p, p_model: b.p, p_api: null, p_market: null, odds: null, n_books: null, verdict: "EVITA",
     basis: b.key === mg.pick.key ? "atteso" : "fascia", sample: analysis.sample ?? null, model_ver: ver, computed_at: new Date(now).toISOString(),
   })) : [];
+  // Primo gol (stessa condizione del Multigol): probabilità del modello, quota reale se c'è. Mai BET.
+  const fg = multigol ? firstGoalOf(analysis.lambda?.home, analysis.lambda?.away) : null;
+  const fgRows = (fg ?? []).map((o) => ({
+    game_id: match.game_id, sel_key: o.key, league: match.league, kickoff_at: new Date(kickoff).toISOString(),
+    p: o.p, p_low: o.p, p_model: o.p, p_api: null, p_market: null, odds: analysis.fgOdds?.[o.key] ?? null, n_books: null, verdict: "EVITA",
+    basis: o.p === Math.max(...fg.map((x) => x.p)) ? "primo-atteso" : "primo", sample: analysis.sample ?? null, model_ver: ver, computed_at: new Date(now).toISOString(),
+  }));
   return [...analysis.selections.map((s) => ({
     game_id: match.game_id, sel_key: s.key, league: match.league, kickoff_at: new Date(kickoff).toISOString(),
     p: s.p, p_low: s.pLow, p_model: s.pModel ?? null, p_api: s.pApi ?? null, p_market: s.pMarket ?? null,
     odds: s.odds?.median > 1 ? s.odds.median : null, n_books: books, verdict: s.verdict, basis: analysis.basis ?? null,
     sample: analysis.sample ?? null, model_ver: ver, computed_at: new Date(now).toISOString(),
-  })), ...mgRows];
+  })), ...mgRows, ...fgRows];
 }
 
 /**

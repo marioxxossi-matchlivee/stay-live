@@ -11,8 +11,8 @@ export async function onRequest({ request, env }) {
   const missing = missingConfig(env);
   if (missing.length) return json({ error: `Variabili mancanti: ${missing.join(", ")}` }, 503);
   try {
-    const rows = await supabaseGet(env, "matches", { select: "game_id,league,status,kickoff_at,home_score,away_score", game_id: `in.(${ids.map((i) => `"${i}"`).join(",")})`, limit: 60 });
-    return json({ matches: Object.fromEntries(rows.map((m) => [m.game_id, { league: m.league, status: m.status, kickoffAt: m.kickoff_at, homeScore: m.home_score, awayScore: m.away_score }])) });
+    const rows = await supabaseGet(env, "matches", { select: "game_id,league,status,kickoff_at,home_score,away_score,first_goal", game_id: `in.(${ids.map((i) => `"${i}"`).join(",")})`, limit: 60 });
+    return json({ matches: Object.fromEntries(rows.map((m) => [m.game_id, { league: m.league, status: m.status, kickoffAt: m.kickoff_at, homeScore: m.home_score, awayScore: m.away_score, firstGoal: m.first_goal ?? null }])) });
   } catch (error) {
     console.error("Stay Live results:", errorMessage(error));
     return json({ error: errorMessage(error) }, 502);
