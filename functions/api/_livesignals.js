@@ -127,6 +127,7 @@ export function nextGoalOf(markets, fit, cur, minute, P = SIG) {
   const pr = m ? nextGoalProbs(fit.h, fit.a) : null;
   if (!m || !pr) return null;
   const by = {}; for (const x of m.selections) if (!by[x.sel] || x.odd > by[x.sel]) by[x.sel] = x.odd;
+  if (m.declaredNone && !isNum(by.none)) return null;      // «Nessun gol» c'è ma è sospeso: il mercato è a tre vie, non si prezza come a due
   const threeWay = isNum(by.none);
   const order = threeWay ? ["home", "none", "away"] : ["home", "away"];
   const dv = devig(order.map((k) => by[k])); if (!dv) return null;

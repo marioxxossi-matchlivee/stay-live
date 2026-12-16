@@ -119,12 +119,16 @@ export function parseValue(v) {
 }
 
 /** Quota di «Prossimo gol»: casa / ospite / nessun gol (il provider può chiamarlo Draw, None, No Goal…). null = sospesa o non riconosciuta. */
+/** Testo di una selezione di «Prossimo gol» → home | away | none (il provider usa «1», «2», «No goal»; si accettano anche Home/Away/Draw/None…). */
+export function nextGoalSel(label) {
+  const t = lower(label);
+  return /^(home|1)$/.test(t) ? "home" : /^(away|2)$/.test(t) ? "away" : /^(draw|x|no goal|no goals|none|no|neither|no one|nobody)$/.test(t) ? "none" : null;
+}
 export function parseNextGoalValue(v) {
   if (!v || v.suspended === true || v.suspended === "true" || v.suspended === 1) return null;
   const odd = num(v.odd);
   if (odd == null || odd <= 1.0001 || odd > 1000) return null;
-  const t = lower(v.value);
-  const sel = /^(home|1)$/.test(t) ? "home" : /^(away|2)$/.test(t) ? "away" : /^(draw|x|no goal|no goals|none|no|neither|no one|nobody)$/.test(t) ? "none" : null;
+  const sel = nextGoalSel(v.value);
   return sel ? { sel, line: null, odd } : null;
 }
 
@@ -147,7 +151,8 @@ export function parseLiveOdds(resp) {
         if (v && v.suspended !== true && v.suspended !== "true" && v.suspended !== 1 && !parseNextGoalValue(v)) { const k = `prossimo gol, valore non letto: ${String(v.value ?? "?").slice(0, 30)}`; unmapped[k] = (unmapped[k] ?? 0) + 1; }
       }
       if (!sels.length) { drop("empty_market"); continue; }
-      entry.markets.push({ id: num(m.id), name: String(m.name), ...cls, selections: sels });
+      const declaredNone = cls.kind === "nextgoal" ? { declaredNone: (Array.isArray(m?.values) ? m.values : []).some((v) => nextGoalSel(v?.value) === "none") } : {};      // «No goal» offerto ma sospeso ≠ mercato a due vie
+      entry.markets.push({ id: num(m.id), name: String(m.name), ...cls, ...declaredNone, selections: sels });
     }
     out.set(id, entry);
   }
