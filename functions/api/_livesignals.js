@@ -108,8 +108,9 @@ export function anchorsOf(markets) {
   return { anchors, main, x2 };
 }
 
-/** «Prossimo gol» (SOLO IN OMBRA: non entra nei segnali operativi, negli avvisi né nella giocata del momento). Soglie proprie: le probabilità del prossimo gol sono basse, con pMin 0,50 non si registrerebbe quasi nulla. */
-export const NG = Object.freeze({ evMin: 0.06, evMax: 0.60, pMin: 0.30, oddsMin: 1.30, oddsMax: 6, edgeMax: 0.10 });
+/** Pronostici di CATELLO (SOLO IN OMBRA: non entrano nei segnali operativi, negli avvisi né nella giocata del momento). Per ogni partita live e per ogni mercato (Gol/No Gol, Risultato finale, Under/Over, Prossimo gol)
+ *  Catello sceglie la selezione con il valore atteso più alto tra quelle con quota 1,30–6 e non sospette: nessuna soglia minima di valore o di probabilità, così c'è un pronostico su ogni partita. */
+export const CP = Object.freeze({ oddsMin: 1.30, oddsMax: 6, evMax: 0.60 });
 
 /** Probabilità del PROSSIMO gol con due Poisson indipendenti sui gol residui: λ = λh + λa; casa = λh/λ·(1−e^−λ), ospite = λa/λ·(1−e^−λ), nessuno = e^−λ. */
 export function nextGoalProbs(lamH, lamA) {
@@ -120,7 +121,7 @@ export function nextGoalProbs(lamH, lamA) {
 }
 
 /** Prezza il mercato «Which team will score the Nth goal?» con N = gol già segnati + 1. null se il mercato non c'è o non è completo (serve almeno casa e ospite). */
-export function nextGoalOf(markets, fit, cur, minute, gates = [], P = NG) {
+export function nextGoalOf(markets, fit, cur, minute, P = SIG) {
   const n = cur.h + cur.a + 1;
   const m = markets.find((q) => q.kind === "nextgoal" && q.period === "ft" && q.n === n && q.selections.some((x) => x.sel === "home") && q.selections.some((x) => x.sel === "away"));
   const pr = m ? nextGoalProbs(fit.h, fit.a) : null;
@@ -129,15 +130,30 @@ export function nextGoalOf(markets, fit, cur, minute, gates = [], P = NG) {
   const threeWay = isNum(by.none);
   const order = threeWay ? ["home", "none", "away"] : ["home", "away"];
   const dv = devig(order.map((k) => by[k])); if (!dv) return null;
-  const kk = shrinkK(minute, SIG.shrink);
+  const kk = shrinkK(minute, P.shrink);
   const rows = order.map((sel, i) => {
     const pc = threeWay ? pr[sel] : pr[sel] / pr.any, pm = dv[i], odds = by[sel];
     const pAdj = pm + kk * (pc - pm), scale = threeWay ? 1 : pr.any;      // a due vie «nessun gol» rimborsa: il valore pesa solo il caso in cui un gol arriva
-    const ev = scale * (pc * odds - 1), evAdj = scale * (pAdj * odds - 1);
-    return { sel, odds, pCoh: pc, pMkt: pm, pAdj, ev, evAdj, suspect: Math.abs(pc - pm) > P.edgeMax };
+    return { sel, odds, pCoh: pc, pMkt: pm, pAdj, ev: scale * (pc * odds - 1), evAdj: scale * (pAdj * odds - 1), suspect: Math.abs(pc - pm) > P.edgeMax };
   });
-  const best = gates.length ? null : rows.filter((r) => !r.suspect && r.evAdj >= P.evMin && r.evAdj <= P.evMax && r.pAdj >= P.pMin && r.odds >= P.oddsMin && r.odds <= P.oddsMax).sort((a, b) => b.evAdj - a.evAdj)[0] ?? null;
-  return { n, threeWay, lam: { h: round(fit.h), a: round(fit.a) }, rows, best };
+  return { n, threeWay, rows };
+}
+
+/** Un pronostico per mercato (e fase) dalle righe prezzate di analyzeLive. `ng` = risultato di nextGoalOf o null. Vuoto se ci sono blocchi (fit scadente, subito dopo un gol, fuori dai minuti validi). */
+export function catelloPicksOf(rows, ng, gates = [], P = CP) {
+  if (gates.length) return [];
+  const ok = (r) => !r.suspect && r.pMkt != null && r.odds >= P.oddsMin && r.odds <= P.oddsMax && r.evAdj <= P.evMax;
+  const pick = (r, extra) => ({ kind: r.kind, period: r.period, n: null, threeWay: null, sel: r.sel, line: r.line ?? null, odds: r.odds, pCoh: r.pCoh, pMkt: r.pMkt, pAdj: r.pAdj, ev: r.ev, evAdj: r.evAdj, ...extra });
+  const groups = new Map();
+  for (const r of rows) {
+    if (!(r.kind === "btts" || r.kind === "ou" || (r.kind === "1x2" && r.period === "ft")) || !ok(r)) continue;
+    const g = `${r.period}:${r.kind}`, b = groups.get(g);
+    if (!b || r.evAdj > b.evAdj) groups.set(g, r);
+  }
+  const picks = [...groups.values()].map((r) => pick(r));
+  const nb = ng ? ng.rows.filter(ok).sort((x, y) => y.evAdj - x.evAdj)[0] : null;
+  if (nb) picks.push(pick({ ...nb, kind: "nextgoal", period: "ft" }, { n: ng.n, threeWay: ng.threeWay }));
+  return picks;
 }
 
 /**
@@ -198,7 +214,7 @@ export function analyzeLive({ fx, odds, prior = null, now = Date.now(), lastGoal
     .sort((a, b) => (a.tier === b.tier ? b.evAdj - a.evAdj : a.tier === "alta" ? -1 : 1)).slice(0, P.perFixture)         // la prima è «la giocata del momento»: se c'è un'alta fiducia viene prima, poi il valore
     .map((r) => ({ ...r, alert: r.evAdj >= P.alertEv && r.pAdj >= P.alertP && (r.pMod == null || r.pMod >= r.pCoh - 0.15) }));
   return { ...base, ok: true, share, fit: { h: round(fit.h), a: round(fit.a), err: round(fit.err, 5), anchors: fit.anchors }, priorRem: priorRem ? { h: round(priorRem.h), a: round(priorRem.a) } : null,
-    ...((ng) => (ng ? { nextGoal: ng } : {}))(nextGoalOf(markets, fit, cur, fx.minute, gates)),
+    ...((c) => (c.length ? { catello: c } : {}))(catelloPicksOf(rows, nextGoalOf(markets, fit, cur, fx.minute), gates)),
     probs: (() => { const p = p1x2(grid, cur); return { home: round(p.home), draw: round(p.draw), away: round(p.away) }; })(),
     mainLine: main?.line ?? null, rows, signals: cand, gates, nPriced: rows.length, nSuspect: rows.filter((r) => r.suspect).length };
 }

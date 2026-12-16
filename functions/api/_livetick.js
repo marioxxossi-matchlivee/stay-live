@@ -107,7 +107,7 @@ export async function liveCycle({ deps, state, params = {} }) {
       }
       for (const id of [...state.statHist.keys()]) if (!state.liveIds.has(id)) { state.statHist.delete(id); state.stats.delete(id); state.lastShadow.delete(id); }
       const boards = [], snaps = [], sigs = [], shadows = [], seenKeys = new Set();
-      const ngRows = [];      // «Prossimo gol» in ombra: tabella a parte, fuori da segnali, avvisi e giocata del momento
+      const ngRows = [];      // pronostici di Catello in ombra: tabella a parte, fuori da segnali, avvisi e giocata del momento
       state.ngStreak ??= new Map(); state.ngRecorded ??= new Set();
       // ultimo gol visto: dallo stato del processo, altrimenti dalla bacheca del giro precedente (un nuovo lavoro non riparte «cieco»)
       const unseen = liveFixtures.filter((f) => !state.lastScore.has(f.fixtureId)).map((f) => f.fixtureId);
@@ -134,16 +134,17 @@ export async function liveCycle({ deps, state, params = {} }) {
         const leagueId = deps.leagueByAf.get(fx.leagueAf);
         snaps.push({ fixture_id: fx.fixtureId, taken_at: new Date(now).toISOString(), minute: fx.minute, status: fx.status, home_score: fx.hg, away_score: fx.ag, red_home: fx.reds?.h ?? null, red_away: fx.reds?.a ?? null,
           lam_h: a.fit?.h ?? null, lam_a: a.fit?.a ?? null, fit_err: a.fit?.err ?? null, n_markets: a.nPriced ?? 0, ok: a.ok, reason: a.reason ?? null });
-        // PROSSIMO GOL (in ombra): una sola riga per partita e per gol (il primo che resta valido in due giri consecutivi), mai cambiata dopo.
-        const ng = a.nextGoal, nb = ng?.best;
-        if (nb && deps.db.upsertNextGoals) {
-          const base = `${fx.fixtureId}:ng${ng.n}`, k = `${base}:${nb.sel}`, prev = state.ngStreak.get(k);
-          const streak = { n: prev && prev.cycle === state.cycle - 1 ? prev.n + 1 : 1, cycle: state.cycle };
-          state.ngStreak.set(k, streak);
-          if (streak.n >= P.needStreak && !state.ngRecorded.has(base)) {
-            state.ngRecorded.add(base);
-            ngRows.push({ signal_key: base, fixture_id: fx.fixtureId, game_id: meta.gameId ?? null, league: leagueId, taken_at: new Date(now).toISOString(), minute: fx.minute, score_h: fx.hg, score_a: fx.ag, n: ng.n, sel: nb.sel, three_way: ng.threeWay,
-              odds: nb.odds, p_coh: nb.pCoh, p_mkt: nb.pMkt, p_adj: nb.pAdj, ev: nb.ev, ev_adj: nb.evAdj, lam_h: a.fit?.h ?? null, lam_a: a.fit?.a ?? null, fit_err: a.fit?.err ?? null, home: fx.home, away: fx.away });
+        // PRONOSTICI DI CATELLO (in ombra): per ogni partita e mercato (e gol atteso, per il Prossimo gol) il primo pronostico che resta valido in due giri consecutivi; poi non cambia più.
+        if (deps.db.insertCatelloPicks) {
+          for (const c of a.catello ?? []) {
+            const base = `${fx.fixtureId}:${c.period}:${c.kind}${c.n != null ? `:${c.n}` : ""}`, k = `${base}|${c.sel}|${c.line ?? "-"}`, prev = state.ngStreak.get(k);
+            const streak = { n: prev && prev.cycle === state.cycle - 1 ? prev.n + 1 : 1, cycle: state.cycle };
+            state.ngStreak.set(k, streak);
+            if (streak.n >= P.needStreak && !state.ngRecorded.has(base)) {
+              state.ngRecorded.add(base);
+              ngRows.push({ pick_key: base, fixture_id: fx.fixtureId, game_id: meta.gameId ?? null, league: leagueId, taken_at: new Date(now).toISOString(), minute: fx.minute, score_h: fx.hg, score_a: fx.ag, kind: c.kind, period: c.period, n: c.n, three_way: c.threeWay,
+                sel: c.sel, line: c.line, odds: c.odds, p_coh: c.pCoh, p_mkt: c.pMkt, p_adj: c.pAdj, ev: c.ev, ev_adj: c.evAdj, lam_h: a.fit?.h ?? null, lam_a: a.fit?.a ?? null, fit_err: a.fit?.err ?? null, home: fx.home, away: fx.away });
+            }
           }
         }
         if (a.reason === "no_odds") continue;      // senza quote la partita non compare nel Live: se ne aveva, resta l'ultima bacheca buona (invecchia da sola)
@@ -191,8 +192,8 @@ export async function liveCycle({ deps, state, params = {} }) {
       if (boards.length) await deps.db.upsertBoard(boards);
       if (snaps.length) await deps.db.upsertSnapshots(snaps);
       if (sigs.length) await deps.db.upsertSignals(sigs);
-      run.nextgoal = ngRows.length;
-      if (ngRows.length) await deps.db.upsertNextGoals(ngRows).catch((e) => { run.ng_error = String(e?.message ?? e).slice(0, 120); });
+      run.catello = ngRows.length;
+      if (ngRows.length) await deps.db.insertCatelloPicks(ngRows).catch((e) => { run.ng_error = String(e?.message ?? e).slice(0, 120); });
       // Notifiche push dei segnali sopra la soglia di alert (solo se l'interruttore generale degli avvisi è acceso). Un errore qui non ferma il giro.
       if (deps.notify && cfg.alerts_enabled === true && sigs.some((g) => g.alert)) { try { run.notified = (await deps.notify(sigs, now)).sent; } catch (e) { run.notify_error = String(e?.message ?? e).slice(0, 120); } }
       if (shadows.length && deps.db.upsertShadow) await deps.db.upsertShadow(shadows).catch((e) => { run.shadow_error = String(e?.message ?? e).slice(0, 120); });
@@ -202,7 +203,7 @@ export async function liveCycle({ deps, state, params = {} }) {
     if (now - state.lastSettleAt >= P.settleEveryMs) {
       state.lastSettleAt = now;
       const open = await deps.db.openSignals(now - P.settleMinAgeMs);
-      const openNg = deps.db.openNextGoals ? await deps.db.openNextGoals(now - P.settleMinAgeMs).catch(() => []) : [];
+      const openNg = deps.db.openCatelloPicks ? await deps.db.openCatelloPicks(now - P.settleMinAgeMs).catch(() => []) : [];
       const ids = [...new Set([...open, ...openNg].map((s) => s.fixture_id))].filter((id) => !state.liveIds.has(id));
       for (let i = 0; i < ids.length; i += P.settleBatch) {
         const batch = ids.slice(i, i + P.settleBatch);
@@ -217,14 +218,14 @@ export async function liveCycle({ deps, state, params = {} }) {
           rows.push({ signal_key: s.signal_key, settled: true, result, payoff: payoffOf(result, Number(s.odds)), final_h: f.final.h, final_a: f.final.a, settled_at: new Date(now).toISOString() });
         }
         if (rows.length) { await deps.db.settleSignals(rows); run.settled += rows.length; }
-        const ngDone = [];      // prossimo gol (in ombra): non regolabile → void, così non resta aperto per sempre
+        const ngDone = [];      // pronostici di Catello: non regolabile → void, così non resta aperto per sempre
         for (const s of openNg.filter((x) => batch.includes(x.fixture_id))) {
           const f = finals.get(s.fixture_id); if (!f) continue;
           if (!VOID_STATUS.has(f.status) && !(FINAL_STATUS.has(f.status) && f.final)) continue;
-          const result = VOID_STATUS.has(f.status) ? "void" : settleNextGoal(s, f.final, orders.get(s.fixture_id) ?? null) ?? "void";
-          ngDone.push({ signal_key: s.signal_key, settled: true, result, payoff: payoffOf(result, Number(s.odds)) ?? 0, final_h: f.final?.h ?? null, final_a: f.final?.a ?? null, settled_at: new Date(now).toISOString() });
+          const result = VOID_STATUS.has(f.status) ? "void" : (s.kind === "nextgoal" ? settleNextGoal(s, f.final, orders.get(s.fixture_id) ?? null) : settleSelection({ kind: s.kind, period: s.period, who: null, sel: s.sel, line: s.line }, f.final, f.ht)) ?? "void";
+          ngDone.push({ pick_key: s.pick_key, settled: true, result, payoff: payoffOf(result, Number(s.odds)) ?? 0, final_h: f.final?.h ?? null, final_a: f.final?.a ?? null, settled_at: new Date(now).toISOString() });
         }
-        if (ngDone.length) await deps.db.settleNextGoals(ngDone).catch((e) => { run.ng_error = String(e?.message ?? e).slice(0, 120); });
+        if (ngDone.length) await deps.db.settleCatelloPicks(ngDone).catch((e) => { run.ng_error = String(e?.message ?? e).slice(0, 120); });
       }
     }
     if (now - state.lastPruneAt >= P.pruneEveryMs) { state.lastPruneAt = now; await deps.db.prune(P.keepDays).catch(() => {}); }

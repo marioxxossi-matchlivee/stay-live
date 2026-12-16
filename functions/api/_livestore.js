@@ -55,9 +55,15 @@ export function supabaseLiveDb(env, { splitLambda }) {
     upsertSnapshots: (rows) => supabaseUpsert(env, "live_snapshots", rows, "fixture_id,taken_at"),
     upsertShadow: (rows) => supabaseUpsert(env, "live_shadow", rows, "fixture_id,taken_at"),
     upsertSignals: (rows) => supabaseUpsert(env, "live_signals", rows, "signal_key"),
-    upsertNextGoals: (rows) => supabaseUpsert(env, "live_nextgoal_shadow", rows, "signal_key"),
-    openNextGoals: (olderThanMs) => supabaseGetAll(env, "live_nextgoal_shadow", { select: "signal_key,fixture_id,score_h,score_a,n,sel,three_way,odds", settled: "eq.false", taken_at: `lt.${iso(olderThanMs)}`, order: "taken_at.asc" }, 1000, 3),
-    async settleNextGoals(rows) { for (const r of rows) await supabasePatch(env, "live_nextgoal_shadow", { signal_key: `eq.${r.signal_key}` }, (({ signal_key, ...rest }) => rest)(r)); },
+    /** Pronostici di Catello (in ombra): si inseriscono solo quelli nuovi, così un riavvio del lavoro non riscrive quota e momento di un pronostico già registrato (o già regolato). */
+    async insertCatelloPicks(rows) {
+      const keys = rows.map((r) => `"${r.pick_key}"`).join(",");
+      const have = new Set((await supabaseGet(env, "live_catello_picks", { select: "pick_key", pick_key: `in.(${keys})` })).map((r) => r.pick_key));
+      const fresh = rows.filter((r) => !have.has(r.pick_key));
+      if (fresh.length) await supabaseUpsert(env, "live_catello_picks", fresh, "pick_key");
+    },
+    openCatelloPicks: (olderThanMs) => supabaseGetAll(env, "live_catello_picks", { select: "pick_key,fixture_id,score_h,score_a,kind,period,n,sel,line,three_way,odds", settled: "eq.false", taken_at: `lt.${iso(olderThanMs)}`, order: "taken_at.asc" }, 1000, 3),
+    async settleCatelloPicks(rows) { for (const r of rows) await supabasePatch(env, "live_catello_picks", { pick_key: `eq.${r.pick_key}` }, (({ pick_key, ...rest }) => rest)(r)); },
     openSignals: (olderThanMs) => supabaseGetAll(env, "live_signals", { select: "signal_key,fixture_id,kind,period,who,sel,line,odds", settled: "eq.false", taken_at: `lt.${iso(olderThanMs)}`, order: "taken_at.asc" }, 1000, 3),
     async settleSignals(rows) { for (const r of rows) await supabasePatch(env, "live_signals", { signal_key: `eq.${r.signal_key}` }, (({ signal_key, ...rest }) => rest)(r)); },
     addRun: (row) => supabaseUpsert(env, "live_runs", [Object.fromEntries(RUN_COLS.filter((k) => row[k] !== undefined).map((k) => [k, row[k]]))], "ran_at"),
