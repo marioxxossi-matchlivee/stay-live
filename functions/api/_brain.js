@@ -72,7 +72,7 @@ export async function loadBrainInputs(env, matches, now = Date.now(), { live = t
       { section: `${m.game_id}|dc`, endpoint: "odds", params: { fixture: fx(m), bet: bets.doubleChance }, ttl: ttl("odds", m), fresh: freshExtra(m), emptyFresh: emptyOf("odds", m), tier: tierFor(m) },
       ...(FEATURES.goalMarkets ? [{ section: `${m.game_id}|btts`, endpoint: "odds", params: { fixture: fx(m), bet: bets.btts }, ttl: ttl("odds", m), fresh: freshExtra(m), emptyFresh: emptyOf("odds", m), tier: tierFor(m) }] : []),
       // Primo gol: solo con la richiesta unica delle quote (nessun credito in più).
-      ...(FEATURES.goalMarkets && env?.AF_ODDS_BUNDLE !== "0" ? [{ section: `${m.game_id}|fg`, endpoint: "odds", params: { fixture: fx(m), bet: bets.firstGoal ?? 14 }, ttl: ttl("odds", m), fresh: freshExtra(m), emptyFresh: emptyOf("odds", m), tier: tierFor(m) }] : []),
+      ...(env?.AF_ODDS_BUNDLE !== "0" ? [{ section: `${m.game_id}|fg`, endpoint: "odds", params: { fixture: fx(m), bet: bets.firstGoal ?? 14 }, ttl: ttl("odds", m), fresh: freshExtra(m), emptyFresh: emptyOf("odds", m), tier: tierFor(m) }] : []),
     ]),
   ];
   const sections = {};
