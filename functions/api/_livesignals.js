@@ -24,7 +24,7 @@ export const SIG = Object.freeze({
   // «Alta fiducia»: giocate molto probabili (probabilità GIÀ TARATA ≥ p) con valore atteso non negativo dopo la taratura. Servono ad avvicinarsi all'80% di centrate:
   // sui dati 11–13/12/2026 le giocate con probabilità tarata ≥ 0,70 hanno centrato l'82% (35 casi) a quota media 1,40; il campione è piccolo, la soglia si rivede con i dati.
   // Quota minima più bassa del resto (1,15): nessun vincolo di quota minima, come richiesto; nei fatti sotto 1,30 passano solo giocate con un vantaggio netto.
-  high: { p: 0.72, ev: 0.01, oddsMin: 1.15 },
+  high: { p: 0.72, ev: 0.01, oddsMin: 1.15, anchorEv: -0.08 },
 });
 
 /** Peso del modello al minuto dato (1 = si crede al modello, 0 = si crede al mercato). */
@@ -108,9 +108,6 @@ export function anchorsOf(markets) {
   return { anchors, main, x2 };
 }
 
-/** Pronostici di CATELLO (SOLO IN OMBRA: non entrano nei segnali operativi, negli avvisi né nella giocata del momento). Per ogni partita live e per ogni mercato (Gol/No Gol, Risultato finale, Under/Over, Prossimo gol)
- *  Catello sceglie la selezione con il valore atteso più alto tra quelle con quota 1,30–6 e non sospette: nessuna soglia minima di valore o di probabilità, così c'è un pronostico su ogni partita. */
-export const CP = Object.freeze({ oddsMin: 1.30, oddsMax: 6, evMax: 0.60 });
 
 /** Probabilità del PROSSIMO gol con due Poisson indipendenti sui gol residui: λ = λh + λa; casa = λh/λ·(1−e^−λ), ospite = λa/λ·(1−e^−λ), nessuno = e^−λ. */
 export function nextGoalProbs(lamH, lamA) {
@@ -140,23 +137,6 @@ export function nextGoalOf(markets, fit, cur, minute, P = SIG) {
   return { n, threeWay, rows };
 }
 
-/** Un pronostico per mercato (e fase) dalle righe prezzate di analyzeLive. `ng` = risultato di nextGoalOf o null. Vuoto se ci sono blocchi (fit scadente, subito dopo un gol, fuori dai minuti validi). */
-export function catelloPicksOf(rows, ng, gates = [], P = CP) {
-  if (gates.length) return [];
-  const ok = (r) => !r.suspect && r.pMkt != null && r.odds >= P.oddsMin && r.odds <= P.oddsMax && r.evAdj <= P.evMax;
-  const pick = (r, extra) => ({ kind: r.kind, period: r.period, n: null, threeWay: null, sel: r.sel, line: r.line ?? null, odds: r.odds, pCoh: r.pCoh, pMkt: r.pMkt, pAdj: r.pAdj, ev: r.ev, evAdj: r.evAdj, ...extra });
-  const groups = new Map();
-  for (const r of rows) {
-    if (!(r.kind === "btts" || r.kind === "ou" || (r.kind === "1x2" && r.period === "ft")) || !ok(r)) continue;
-    const g = `${r.period}:${r.kind}`, b = groups.get(g);
-    if (!b || r.evAdj > b.evAdj) groups.set(g, r);
-  }
-  const picks = [...groups.values()].map((r) => pick(r));
-  const nb = ng ? ng.rows.filter(ok).sort((x, y) => y.evAdj - x.evAdj)[0] : null;
-  if (nb) picks.push(pick({ ...nb, kind: "nextgoal", period: "ft" }, { n: ng.n, threeWay: ng.threeWay }));
-  return picks;
-}
-
 /**
  * Analisi di una partita in corso.
  * @param fx  partita normalizzata (parseLiveFixtures)
@@ -164,6 +144,9 @@ export function catelloPicksOf(rows, ng, gates = [], P = CP) {
  * @param prior gol attesi dell'INTERA partita dal modello prepartita: { h, a } oppure null
  * @param now ms; lastGoalAt ms dell'ultimo cambio di punteggio visto (o null)
  */
+/** Mercati da cui nascono i segnali. */
+const PLAYED = new Set(["btts", "1x2", "nextgoal", "tt", "ou", "ah"]);
+
 export function analyzeLive({ fx, odds, prior = null, now = Date.now(), lastGoalAt = null }, P = SIG) {
   const base = { fixtureId: fx.fixtureId, status: fx.status, minute: fx.minute, score: { h: fx.hg, a: fx.ag }, reds: fx.reds ?? { h: 0, a: 0 }, redsKnown: fx.reds != null };
   if (!PRICEABLE.has(fx.status)) return { ...base, ok: false, reason: "not_priceable" };
@@ -202,6 +185,9 @@ export function analyzeLive({ fx, odds, prior = null, now = Date.now(), lastGoal
   const best = new Map();
   for (const r of rows) { const b = best.get(r.key); if (!b || r.odds > b.odds || (r.odds === b.odds && r.anchor && !b.anchor)) best.set(r.key, r); }
   rows.length = 0; rows.push(...best.values());
+  // Prossimo gol (solo a tre vie, con «nessun gol»): `line` = numero del gol atteso, serve a regolarlo.
+  const ng = nextGoalOf(markets, fit, cur, fx.minute);
+  if (ng?.threeWay) for (const r of ng.rows) rows.push({ key: `ft:nextgoal:-:${r.sel}:${ng.n}`, family: "ft:nextgoal", market: "Prossimo gol", kind: "nextgoal", period: "ft", who: null, line: ng.n, pMod: null, anchor: false, ...r });
   const sinceGoal = lastGoalAt == null ? Infinity : (now - lastGoalAt) / 1000;
   const gates = [];
   if (!(fit.err <= P.fitMax)) gates.push("fit_err");
@@ -210,12 +196,13 @@ export function analyzeLive({ fx, odds, prior = null, now = Date.now(), lastGoal
   for (const r of rows) r.suspect = !r.anchor && r.pMkt != null && Math.abs(r.pCoh - r.pMkt) > P.edgeMax;
   const valueOk = (r) => r.evAdj >= P.evMin && r.pAdj >= P.pMin && r.odds >= P.oddsMin;
   const highOk = (r) => r.pAdj >= P.high.p && r.evAdj >= P.high.ev && r.odds >= P.high.oddsMin;
-  const cand = gates.length ? [] : rows.filter((r) => !r.anchor && !r.suspect && r.pMkt != null && r.evAdj <= P.evMax && r.odds <= P.oddsMax && (valueOk(r) || highOk(r)))
-    .map((r) => ({ ...r, tier: highOk(r) ? "alta" : "valore" }))
-    .sort((a, b) => (a.tier === b.tier ? b.evAdj - a.evAdj : a.tier === "alta" ? -1 : 1)).slice(0, P.perFixture)         // la prima è «la giocata del momento»: se c'è un'alta fiducia viene prima, poi il valore
+  // Il Risultato finale è un ancoraggio del modello (quasi nessun vantaggio per costruzione): entra solo se molto probabile, e dopo tutte le altre giocate.
+  const anchorOk = (r) => r.pAdj >= P.high.p && r.odds >= P.high.oddsMin && r.evAdj >= P.high.anchorEv;
+  const cand = gates.length ? [] : rows.filter((r) => PLAYED.has(r.kind) && !r.suspect && r.pMkt != null && r.evAdj <= P.evMax && r.odds <= P.oddsMax && (r.anchor ? r.kind === "1x2" && anchorOk(r) : valueOk(r) || highOk(r)))
+    .map((r) => ({ ...r, tier: r.anchor || highOk(r) ? "alta" : "valore" }))
+    .sort((a, b) => (a.anchor !== b.anchor ? (a.anchor ? 1 : -1) : a.tier === b.tier ? b.evAdj - a.evAdj : a.tier === "alta" ? -1 : 1)).slice(0, P.perFixture)         // la prima è «la giocata del momento»: se c'è un'alta fiducia viene prima, poi il valore
     .map((r) => ({ ...r, alert: r.evAdj >= P.alertEv && r.pAdj >= P.alertP && (r.pMod == null || r.pMod >= r.pCoh - 0.15) }));
   return { ...base, ok: true, share, fit: { h: round(fit.h), a: round(fit.a), err: round(fit.err, 5), anchors: fit.anchors }, priorRem: priorRem ? { h: round(priorRem.h), a: round(priorRem.a) } : null,
-    ...((c) => (c.length ? { catello: c } : {}))(catelloPicksOf(rows, nextGoalOf(markets, fit, cur, fx.minute), gates)),
     probs: (() => { const p = p1x2(grid, cur); return { home: round(p.home), draw: round(p.draw), away: round(p.away) }; })(),
     mainLine: main?.line ?? null, rows, signals: cand, gates, nPriced: rows.length, nSuspect: rows.filter((r) => r.suspect).length };
 }

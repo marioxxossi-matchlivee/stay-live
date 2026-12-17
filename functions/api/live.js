@@ -1,7 +1,6 @@
 import { errorMessage, json, missingConfig, supabaseGet } from "./_lib.js";
 import { SIG, shrinkK } from "./_livesignals.js";
 import { summarizeShadow } from "./_livestats.js";
-import { summarizeCatello } from "./_catello.js";
 
 /**
  * Modalità LIVE (calcio), sola lettura: bacheca delle partite in corso già calcolata dal giro (scripts/live-run.js), segnali in osservazione
@@ -57,10 +56,8 @@ export async function onRequest({ request, env }) {
     const signals = [...byKey.values()].sort((a, b) => String(b.taken_at).localeCompare(String(a.taken_at)));
     // Effetto delle statistiche in ombra (vista live_shadow_games): null se la migrazione non c'è ancora.
     const shadowRows = await supabaseGet(env, "live_shadow_games", { select: "fixture_id,samples,brier_op,brier_sh,ll_op,ll_sh", limit: "1000" }).catch(() => null);
-    const marketRows = await supabaseGet(env, "live_signal_markets", { select: "kind,period,n,games,decided,hits,p_avg,roi", limit: "60" }).catch(() => null);
-    const cmpRows = await supabaseGet(env, "live_catello_compare", { select: "kind,c_n,c_games,c_decided,c_hits,c_p,c_roi,c_sd,m_n,m_games,m_decided,m_hits,m_p,m_roi,m_sd", limit: "10" }).catch(() => null);      // Catello contro il motore principale: null se la migrazione non c'è ancora
     const cfg = cfgRows?.[0] ?? null;
-    return json({ enabled: cfg?.enabled === true, alerts: cfg?.alerts_enabled === true, configured: cfg != null, updatedAt: new Date(now).toISOString(), lastRun: runs?.[0] ?? null, board, signals, stats, catello: Array.isArray(marketRows) ? summarizeCatello(marketRows, { compare: Array.isArray(cmpRows) ? cmpRows : null }) : null, shadow: Array.isArray(shadowRows) ? summarizeShadow(shadowRows) : null, calib: calibOf(settledRows) }, 200, { "cache-control": "private, max-age=15" });
+    return json({ enabled: cfg?.enabled === true, alerts: cfg?.alerts_enabled === true, configured: cfg != null, updatedAt: new Date(now).toISOString(), lastRun: runs?.[0] ?? null, board, signals, stats, shadow: Array.isArray(shadowRows) ? summarizeShadow(shadowRows) : null, calib: calibOf(settledRows) }, 200, { "cache-control": "private, max-age=15" });
   } catch (error) {
     return json({ error: errorMessage(error) }, 502);
   }
