@@ -17,6 +17,7 @@ export function signalLabel(s) {
     case "dc": return p + ({ "1x": "1X", x2: "X2", 12: "12" }[s.sel] ?? s.sel);
     case "ou": case "tt": return `${p}${who}${s.sel === "over" ? "Over" : "Under"} ${line(s.line)}`.trim();
     case "nextgoal": return `${s.line}° gol: ${s.sel === "home" ? "Casa" : s.sel === "away" ? "Ospite" : "nessuno"}`;
+    case "nextcorner": return `${s.line}° corner: ${s.sel === "home" ? "Casa" : "Ospite"}`;
     case "btts": return p + (s.sel === "yes" ? "Gol" : "No Gol");
     case "oddeven": return p + (s.sel === "odd" ? "Dispari" : "Pari");
     case "ah": return `${p}${s.sel === "home" ? "Casa" : "Ospite"} ${Number(s.line) > 0 ? "+" : ""}${line(s.line)}`;

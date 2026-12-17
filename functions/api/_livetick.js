@@ -2,9 +2,9 @@
 // Ordine: interruttore → tetto crediti del giorno → finestra partite (se nessuna partita può essere in corso NON si spende nulla) →
 //   partite in corso (1 richiesta) → quote live (1+ richieste) → analisi per partita → salvataggio → regolamento dei segnali conclusi (ogni 10 minuti).
 // Ogni errore è dichiarato nel registro del giro e non ferma i giri successivi.
-import { analyzeLive } from "./_livesignals.js";
+import { analyzeLive, nextCornerOf } from "./_livesignals.js";
 import { STATS, addSample, momentumOf, parseLiveStats, pressureOf, shadowProbs } from "./_livestats.js";
-import { FINAL_STATUS, VOID_STATUS, parseFinals, parseGoalOrder, parseLiveFixtures, parseLiveOdds, payoffOf, settleNextGoal, settleSelection } from "./_livedata.js";
+import { FINAL_STATUS, VOID_STATUS, parseFinals, parseGoalOrder, parseLiveFixtures, parseLiveOdds, payoffOf, settleNextCorner, settleNextGoal, settleSelection } from "./_livedata.js";
 
 export const TICK = Object.freeze({
   windowBeforeMs: 10 * 60e3,        // da 10 minuti prima del calcio d'inizio…
@@ -110,6 +110,7 @@ export async function liveCycle({ deps, state, params = {} }) {
       // ultimo gol visto: dallo stato del processo, altrimenti dalla bacheca del giro precedente (un nuovo lavoro non riparte «cieco»)
       const unseen = liveFixtures.filter((f) => !state.lastScore.has(f.fixtureId)).map((f) => f.fixtureId);
       const prevBoards = unseen.length && deps.db.loadBoards ? await deps.db.loadBoards(unseen).catch(() => new Map()) : new Map();
+      const cornerSigs = [];
       for (const fx of liveFixtures) {
         let st = state.lastScore.get(fx.fixtureId);
         if (!st) {
@@ -159,6 +160,18 @@ export async function liveCycle({ deps, state, params = {} }) {
               fit_err: a.fit?.err ?? null, home: fx.home, away: fx.away });
           }
         }
+        // Prossimo corner: voce a sé (non toglie posto alla giocata della partita), una sola volta per numero di corner.
+        const cst = statsNow ? state.stats.get(fx.fixtureId) : null;
+        const corner = a.ok && cst ? nextCornerOf(po.fixtures.get(fx.fixtureId)?.markets ?? [], { h: cst.h.corners, a: cst.a.corners }) : null;
+        if (corner) {
+          const key = `${fx.fixtureId}:${corner.key}`;
+          if (!state.recorded.has(key)) {
+            state.recorded.add(key);
+            cornerSigs.push({ signal_key: key, fixture_id: fx.fixtureId, game_id: meta.gameId ?? null, league: leagueId, taken_at: new Date(now).toISOString(), minute: fx.minute, score_h: fx.hg, score_a: fx.ag,
+              family: corner.family, market: corner.market, kind: corner.kind, period: corner.period, who: null, sel: corner.sel, line: corner.line, odds: corner.odds, p_coh: corner.pCoh, p_mkt: corner.pMkt, p_mod: null, ev: corner.ev, alert: false,
+              fit_err: a.fit?.err ?? null, home: fx.home, away: fx.away, corners_h: corner.corners_h, corners_a: corner.corners_a });
+          }
+        }
         const live = act && cands.find((c) => c.key === act.sel);
         const shown = live ?? best;
         const pickNow = shown ? { key: shown.key, kind: shown.kind, period: shown.period, who: shown.who, sel: shown.sel, line: shown.line, odds: shown.odds, pAdj: shown.pAdj, evAdj: shown.evAdj, tier: shown.tier, since: live ? act.minute : null, pending: !live } : null;
@@ -169,6 +182,18 @@ export async function liveCycle({ deps, state, params = {} }) {
             signals: (a.signals ?? []).map((s) => s.key), pick: pickNow } });
       }
       for (const [k, v] of state.streak) if (v.cycle < state.cycle - 1) state.streak.delete(k);
+      // Upsert a parte: ha le colonne dei corner, le altre righe no.
+      if (cornerSigs.length) await deps.db.upsertSignals(cornerSigs);
+      // Regolamento in corsa: chi batte il corner successivo si vede solo confrontando i conteggi tra un controllo e l'altro.
+      if (statsNow && deps.db.openCorners) {
+        const done = [];
+        for (const s of await deps.db.openCorners()) {
+          const st = state.stats.get(s.fixture_id);
+          const result = st ? settleNextCorner(s, { h: st.h.corners, a: st.a.corners }) : null;
+          if (result) done.push({ signal_key: s.signal_key, settled: true, result, payoff: result === "void" ? 0 : payoffOf(result, Number(s.odds)), settled_at: new Date(now).toISOString() });
+        }
+        if (done.length) { await deps.db.settleSignals(done); run.settled += done.length; }
+      }
       const uniq = new Map(); for (const g of sigs) if (!uniq.has(g.signal_key)) uniq.set(g.signal_key, g);       // un upsert con la stessa chiave due volte nella stessa richiesta fallirebbe
       sigs.length = 0; sigs.push(...uniq.values());
       run.signals = sigs.length;
@@ -193,7 +218,11 @@ export async function liveCycle({ deps, state, params = {} }) {
           const f = finals.get(s.fixture_id); if (!f) continue;
           if (VOID_STATUS.has(f.status)) { rows.push({ signal_key: s.signal_key, settled: true, result: "void", payoff: 0, settled_at: new Date(now).toISOString() }); continue; }
           if (!FINAL_STATUS.has(f.status) || !f.final) continue;
-          const result = s.kind === "nextgoal"
+          // corner ancora aperto a partita finita: ultimo confronto, altrimenti annullato
+          const end = s.kind === "nextcorner" ? parseLiveStats(r.response).get(s.fixture_id) : null;
+          const result = s.kind === "nextcorner"
+            ? [end ? settleNextCorner(s, { h: end.h.corners, a: end.a.corners }) : null].map((x) => (x === "void" ? null : x))[0]
+            : s.kind === "nextgoal"
             ? settleNextGoal({ score_h: s.score_h, score_a: s.score_a, n: s.line, sel: s.sel, three_way: true }, f.final, orders.get(s.fixture_id) ?? null)
             : settleSelection({ kind: s.kind, period: s.period, who: s.who, sel: s.sel, line: s.line }, f.final, f.ht);
           if (!result) { rows.push({ signal_key: s.signal_key, settled: true, result: "void", payoff: 0, final_h: f.final.h, final_a: f.final.a, settled_at: new Date(now).toISOString() }); continue; }

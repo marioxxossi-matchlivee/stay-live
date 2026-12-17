@@ -147,6 +147,22 @@ export function nextGoalOf(markets, fit, cur, minute, P = SIG) {
 /** Mercati da cui nascono i segnali. */
 const PLAYED = new Set(["btts", "1x2", "nextgoal", "tt", "ou", "ah"]);
 
+/**
+ * Prossimo corner: non c'è un modello, la probabilità è quella delle quote senza margine (valore atteso negativo per costruzione).
+ * Vale solo se il numero del mercato è il corner successivo a quelli contati. Restituisce il favorito se molto probabile, altrimenti null.
+ */
+export function nextCornerOf(markets, corners, P = SIG) {
+  if (!Number.isFinite(corners?.h) || !Number.isFinite(corners?.a)) return null;
+  const n = corners.h + corners.a + 1;
+  const m = markets.find((q) => q.kind === "nextcorner" && q.n === n);
+  const by = {}; for (const x of m?.selections ?? []) if (x.sel !== "none" && !(by[x.sel] >= x.odd)) by[x.sel] = x.odd;
+  const dv = by.home && by.away ? devig([by.home, by.away]) : null;
+  if (!dv) return null;
+  const i = dv[0] >= dv[1] ? 0 : 1, sel = i ? "away" : "home", p = dv[i], odds = by[sel];
+  if (p < P.high.p || odds < P.high.oddsMin) return null;
+  return { key: `ft:nextcorner:-:${sel}:${n}`, family: "ft:nextcorner", market: "Prossimo corner", kind: "nextcorner", period: "ft", who: null, sel, line: n, odds, pCoh: p, pMkt: p, pMod: null, ev: p * odds - 1, alert: false, corners_h: corners.h, corners_a: corners.a };
+}
+
 export function analyzeLive({ fx, odds, prior = null, now = Date.now(), lastGoalAt = null }, P = SIG) {
   const base = { fixtureId: fx.fixtureId, status: fx.status, minute: fx.minute, score: { h: fx.hg, a: fx.ag }, reds: fx.reds ?? { h: 0, a: 0 }, redsKnown: fx.reds != null };
   if (!PRICEABLE.has(fx.status)) return { ...base, ok: false, reason: "not_priceable" };

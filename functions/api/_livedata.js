@@ -72,6 +72,8 @@ export function classifyMarket(name) {
   if (!n) return null;
   const period = /(1st|first) half|half[- ]?time|\b1h\b|1st period/.test(n) ? "1h" : /(2nd|second) half|\b2h\b|2nd period/.test(n) ? "2h" : "ft";
   const base = n.replace(/\((1st|2nd|first|second) half\)|(1st|2nd|first|second) half|half[- ]?time/g, " ").replace(/\s+/g, " ").trim();
+  const nc = /^which team will score the (\d+)(?:st|nd|rd|th) corner\??(?: \(2 ?way\))?$/.exec(base);      // «Prossimo corner»: prima di BAD_GOAL, che scarta i corner
+  if (nc) return period === "ft" ? { kind: "nextcorner", period, n: Number(nc[1]) } : null;
   if (BAD_GOAL.test(base)) return null;
   const ng = /^which team will score the (\d+)(?:st|nd|rd|th) goal\??$/.exec(base);      // «Prossimo gol»: l'N-esimo gol della partita (vale solo quando N = gol già segnati + 1)
   if (ng) return { kind: "nextgoal", period, n: Number(ng[1]) };
@@ -146,7 +148,7 @@ export function parseLiveOdds(resp) {
     for (const m of Array.isArray(r?.odds) ? r.odds : []) {
       const cls = classifyMarket(m?.name);
       if (!cls) { const k = String(m?.name ?? "?").slice(0, 60); unmapped[k] = (unmapped[k] ?? 0) + 1; continue; }
-      const sels = (Array.isArray(m?.values) ? m.values : []).map(cls.kind === "nextgoal" ? parseNextGoalValue : parseValue).filter(Boolean);
+      const sels = (Array.isArray(m?.values) ? m.values : []).map(cls.kind === "nextgoal" || cls.kind === "nextcorner" ? parseNextGoalValue : parseValue).filter(Boolean);
       if (cls.kind === "nextgoal") for (const v of Array.isArray(m?.values) ? m.values : []) {      // valore non riconosciuto: si vede in live_runs.unmapped e si corregge senza tirare a indovinare
         if (v && v.suspended !== true && v.suspended !== "true" && v.suspended !== 1 && !parseNextGoalValue(v)) { const k = `prossimo gol, valore non letto: ${String(v.value ?? "?").slice(0, 30)}`; unmapped[k] = (unmapped[k] ?? 0) + 1; }
       }
@@ -252,4 +254,13 @@ export function parseGoalOrder(resp) {
     if (fits(asIs)) out.set(id, asIs); else if (fits(flipped)) out.set(id, flipped);
   }
   return out;
+}
+
+/** Prossimo corner dai conteggi: `row` = { sel, corners_h, corners_a } al momento del segnale. "win" | "lose" | "void" (hanno battuto entrambe: ordine ignoto) | null (nessun corner nuovo). */
+export function settleNextCorner(row, now) {
+  if (!isNum(now?.h) || !isNum(now?.a) || !isNum(row.corners_h) || !isNum(row.corners_a)) return null;
+  const dh = now.h - row.corners_h, da = now.a - row.corners_a;
+  if (dh > 0 && da > 0) return "void";
+  if (dh <= 0 && da <= 0) return null;
+  return (dh > 0 ? "home" : "away") === row.sel ? "win" : "lose";
 }
