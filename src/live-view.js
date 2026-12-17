@@ -5,7 +5,6 @@ import { esc, num as fnum, pct as fpct } from "./format.js";
 import { crest } from "./ui.js";
 import { icon, iconFill } from "./icons.js";
 import { liveStatsHtml, shadowHtml } from "./live-stats-view.js";
-import { catelloHtml } from "./live-catello-view.js";
 
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -27,13 +26,14 @@ export function labelOf(r) {
     case "dnb": return `${pre}${SIDE[r.sel] ?? r.sel} (pareggio rimborsa)`;
     case "ou": return `${pre}${r.sel === "over" ? "Over" : "Under"} ${fmtLine(r.line)}`;
     case "tt": return `${pre}${r.who === "home" ? "Casa" : "Ospite"} ${r.sel === "over" ? "Over" : "Under"} ${fmtLine(r.line)}`;
+    case "nextgoal": return `${r.line}° gol: ${r.sel === "home" ? "Casa" : r.sel === "away" ? "Ospite" : "nessuno"}`;
     case "btts": return `${pre}${r.sel === "yes" ? "Gol" : "No Gol"}`;
     case "oddeven": return `${pre}${r.sel === "odd" ? "Dispari" : "Pari"}`;
     case "ah": return `${pre}${SIDE[r.sel] ?? r.sel} ${signed(r.line)}`;
     default: return `${pre}${r.kind} ${r.sel}`;
   }
 }
-const KIND = { "1x2": "1X2", dc: "Doppia chance", dnb: "Draw no bet", ou: "Over/Under", tt: "Totale squadra", btts: "Gol/No Gol", oddeven: "Pari/Dispari", ah: "Handicap asiatico" };
+const KIND = { "1x2": "1X2", dc: "Doppia chance", dnb: "Draw no bet", ou: "Over/Under", tt: "Totale squadra", btts: "Gol/No Gol", oddeven: "Pari/Dispari", ah: "Handicap asiatico", nextgoal: "Prossimo gol" };
 /** Nome del mercato (senza il tempo): «Over/Under», «Totale squadra casa»… */
 export const kindLabel = (kind, who) => `${KIND[kind] ?? kind}${who ? ` ${who === "home" ? "casa" : "ospite"}` : ""}`;
 export const familyLabel = (f) => {
@@ -164,6 +164,10 @@ function groupHtml(g, ctx, state) {
 export function provisional(s, h, a) {
   if (!s || s.settled || s.period !== "ft" || !isNum(h) || !isNum(a)) return null;
   const half = (l) => isNum(l) && Math.abs(l * 2 - Math.round(l * 2)) < 1e-9 && Math.abs(l - Math.round(l)) > 0.25;
+  if (s.kind === "nextgoal") {   // deciso appena dopo la giocata ha segnato una squadra sola
+    const dh = h - s.score_h, da = a - s.score_a;
+    return dh > 0 && da === 0 ? (s.sel === "home" ? "won" : "lost") : da > 0 && dh === 0 ? (s.sel === "away" ? "won" : "lost") : null;
+  }
   if (s.kind === "btts") return h > 0 && a > 0 ? (s.sel === "yes" ? "won" : "lost") : null;
   if ((s.kind === "ou" || s.kind === "tt") && half(s.line)) {
     const g = s.kind === "ou" ? h + a : s.who === "home" ? h : s.who === "away" ? a : null;
@@ -235,7 +239,7 @@ function summaryHtml(data) {
       return `<li><span class="sd-nm">${esc(familyLabel(s.family))}${small ? ` <small class="lv-small">pochi dati</small>` : ""}</span><span class="sd-track" role="img" aria-label="${esc(pct(hit))}"><i style="--w:${Math.round(hit * 100)}%"></i></span><span class="sd-val"><b>${esc(pct(hit))}</b><small>${esc(s.wins ?? 0)}/${esc(s.settled_n)} · <span class="${s.roi >= 0 ? "pos" : "neg"}">${esc(sign(s.roi))}</span></small></span></li>`;
     }).join("")}</ul><p class="sd-note">Rendimento = media del guadagno su 1 € puntato alla quota offerta (margine del banco incluso). Con meno di 30 segnali per famiglia i numeri dicono poco.</p></section>`
     : `<section class="sd-card"><h3>Per famiglia di mercato</h3><p class="lv-empty-s">Le misure compaiono quando le partite con segnali finiscono.</p></section>`;
-  return `<h2 class="lv-h2">Riepilogo giocate</h2>${hero}${recent}${calib}${fam}${shadowHtml(data?.shadow)}${catelloHtml(data?.catello)}<p class="sd-note lv-disc">I segnali sono <b>in osservazione</b>: si registrano e si verificano a fine partita per misurare quanto valgono. <b>Non sono consigli di giocata.</b></p>`;
+  return `<h2 class="lv-h2">Riepilogo giocate</h2>${hero}${recent}${calib}${fam}${shadowHtml(data?.shadow)}<p class="sd-note lv-disc">I segnali sono <b>in osservazione</b>: si registrano e si verificano a fine partita per misurare quanto valgono. <b>Non sono consigli di giocata.</b></p>`;
 }
 
 /** Schermata intera. data = risposta di /api/live (o { error }); now = ms.
