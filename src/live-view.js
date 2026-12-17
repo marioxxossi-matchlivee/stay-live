@@ -27,13 +27,14 @@ export function labelOf(r) {
     case "ou": return `${pre}${r.sel === "over" ? "Over" : "Under"} ${fmtLine(r.line)}`;
     case "tt": return `${pre}${r.who === "home" ? "Casa" : "Ospite"} ${r.sel === "over" ? "Over" : "Under"} ${fmtLine(r.line)}`;
     case "nextgoal": return `${r.line}° gol: ${r.sel === "home" ? "Casa" : r.sel === "away" ? "Ospite" : "nessuno"}`;
+    case "nextcorner": return `${r.line}° corner: ${r.sel === "home" ? "Casa" : "Ospite"}`;
     case "btts": return `${pre}${r.sel === "yes" ? "Gol" : "No Gol"}`;
     case "oddeven": return `${pre}${r.sel === "odd" ? "Dispari" : "Pari"}`;
     case "ah": return `${pre}${SIDE[r.sel] ?? r.sel} ${signed(r.line)}`;
     default: return `${pre}${r.kind} ${r.sel}`;
   }
 }
-const KIND = { "1x2": "1X2", dc: "Doppia chance", dnb: "Draw no bet", ou: "Over/Under", tt: "Totale squadra", btts: "Gol/No Gol", oddeven: "Pari/Dispari", ah: "Handicap asiatico", nextgoal: "Prossimo gol" };
+const KIND = { "1x2": "1X2", dc: "Doppia chance", dnb: "Draw no bet", ou: "Over/Under", tt: "Totale squadra", btts: "Gol/No Gol", oddeven: "Pari/Dispari", ah: "Handicap asiatico", nextgoal: "Prossimo gol", nextcorner: "Prossimo corner" };
 /** Nome del mercato (senza il tempo): «Over/Under», «Totale squadra casa»… */
 export const kindLabel = (kind, who) => `${KIND[kind] ?? kind}${who ? ` ${who === "home" ? "casa" : "ospite"}` : ""}`;
 export const familyLabel = (f) => {
