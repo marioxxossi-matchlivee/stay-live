@@ -218,3 +218,4 @@ main,.tn-main{position:relative;isolation:isolate}
 
 /* Elenco lungo (anche 180+ partite): il telefono disegna solo le righe vicine allo schermo; l'altezza reale si ricorda dopo il primo disegno. */
 .row.mc{content-visibility:auto;contain-intrinsic-size:auto 380px}
+.wk-f{display:flex;align-items:center;gap:8px;font-weight:600}.wk-f input{width:84px;padding:6px 8px;border:1px solid var(--sl-line);border-radius:var(--rad-sm,8px);font:inherit;background:var(--sl-s1);color:var(--sl-ink)}
