@@ -327,3 +327,5 @@ body.sd-lock .sl-nav,body.sd-lock .tabbar{z-index:var(--z-nav)}
 .rs-pk em.ok{color:var(--sl-win)}.rs-pk em.ko{color:var(--sl-danger)}
 .rs-box.won{background:#e4f7ec;border-color:rgba(13,138,95,.4)}
 .rs-box.lost{background:#ffe9ec;border-color:rgba(192,48,63,.35)}
+/* con la barra di selezione delle giocate aperta, il pulsante tondo sale sopra la barra (non copre più «Crea») */
+body:has(#selbar:not([hidden])) .stats-fab{bottom:calc(var(--nav-h) + var(--safe-b) + 96px);transition:bottom .25s var(--ease)}
