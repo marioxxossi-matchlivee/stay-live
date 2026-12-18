@@ -146,3 +146,4 @@
 .cat-m{margin:var(--sp-4) 0 0}
 .cat-m h4{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-2);margin:0 0 var(--sp-2)}
 .cat-m h4 .mkb-chip{margin-left:auto}
+.mkb-feat{border:1.5px solid var(--sl-accent,#2563eb);box-shadow:var(--sh-2,0 4px 14px rgba(37,99,235,.14))}.mkb-tag{margin-left:auto;font:700 11px var(--sl-font);padding:2px 9px;border-radius:99px;background:var(--sl-accent-tint,#e6efff);color:var(--sl-accent-deep,#1d4ed8)}
