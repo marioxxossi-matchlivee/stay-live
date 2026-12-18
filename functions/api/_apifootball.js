@@ -309,7 +309,7 @@ export const RETRY_HINT = { batch: 1500, rateLimit: 20000, budget: 300000 };
  * codice (riepiloghi, motore, schede) legge le stesse sezioni, con lo stesso formato. Si spegne con AF_ODDS_BUNDLE=0 (e si spegne da solo
  * se la risposta risulta paginata). Verifica reale: scripts/odds-probe.js (3 crediti).
  */
-export const BUNDLE_BETS = [1, 5, 8, 12, 14, 45, 55];
+export const BUNDLE_BETS = [1, 5, 8, 12, 14, 45, 55, 76, 208];
 const BUNDLE_OFF = new WeakSet();
 const bundleEnabled = (env) => env?.AF_ODDS_BUNDLE !== "0" && !BUNDLE_OFF.has(env);
 
