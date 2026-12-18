@@ -4,60 +4,82 @@
 import { esc, num, pct } from "./format.js";
 import { combosOf } from "./cardparts.js";
 
-export const SCHEDINA = { minP: 0.7, minComboP: 0.5, targets: [1.5, 2, 3, 5, 10], minTarget: 1.1, maxTarget: 50, maxLegs: 15 };
+export const SCHEDINA = { minOptP: 0.5, autoMax: 8, targets: [1.5, 2, 3, 5, 10], minTarget: 1.1, maxTarget: 50, maxLegs: 15 };
 const DC = { dc1x: "1X", dcx2: "X2", dc12: "12" };
 
-/** Gambe possibili: partite non iniziate con la doppia chance più probabile che abbia quota reale e probabilità >= minP. */
-export function schedinaCandidates(matches, now = Date.now()) {
+const LABEL = { home: "1", draw: "X", away: "2", dc1x: "1X", dcx2: "X2", dc12: "12", over15: "Over 1,5", under15: "Under 1,5", over25: "Over 2,5", under25: "Under 2,5", over35: "Over 3,5", under35: "Under 3,5", btts: "Gol", nobtts: "No Gol" };
+
+/** Per ogni partita non iniziata le opzioni possibili: esiti con quota REALE e probabilità >= minOptP, più (se `combos`) le combo con quota STIMATA. */
+export function schedinaCandidates(matches, now = Date.now(), { combos = true } = {}) {
   const out = [];
   for (const m of matches ?? []) {
     const t = Date.parse(m.kickoffAt);
     if (m.status !== "scheduled" || !Number.isFinite(t) || t <= now || !m.mk?.x) continue;
-    let best = null;
-    for (const [key, label] of Object.entries(DC)) {
-      const s = m.mk.x[key]; if (!s || !(s.o > 1) || !(s.p >= SCHEDINA.minP)) continue;
-      if (!best || s.p > best.p) best = { m, key, label, p: s.p, pLow: s.l ?? s.p, odds: s.o, est: false };
-    }
-    if (!best) continue;
-    const c = combosOf(m)?.safe;                                  // combo sicura: quota STIMATA (non reale), usata solo se serve per arrivare all'obiettivo
-    if (c && c.p >= SCHEDINA.minComboP && c.odds > best.odds) best.combo = { m, key: c.key, label: c.label, p: c.p, pLow: c.p, odds: c.odds, est: true };
-    out.push(best);
+    const opts = [];
+    for (const [key, label] of Object.entries(LABEL)) { const x = m.mk.x[key]; if (x && x.o > 1 && x.p >= SCHEDINA.minOptP) opts.push({ m, key, label, p: x.p, pLow: x.l ?? x.p, odds: x.o, est: false }); }
+    if (combos) for (const c of combosOf(m)?.all ?? []) if (c.p >= SCHEDINA.minOptP && c.odds > 1) opts.push({ m, key: c.key, label: c.label, p: c.p, pLow: c.p, odds: c.odds, est: true });
+    if (opts.length) out.push({ m, opts });
   }
-  return out.sort((a, b) => b.p - a.p);
+  return out;
 }
 
-/** La schedina: prende le gambe più probabili finché la quota totale arriva a `target`; se non bastano, sostituisce alcune doppie chance con la combo sicura (quota stimata) dove costa meno probabilità. `reached` = false se i dati non bastano. */
-export function buildSchedina(cands, target) {
-  const t = Math.min(SCHEDINA.maxTarget, Math.max(SCHEDINA.minTarget, Number(target) || 2));
-  let legs = [], rest = [...cands], odds = 1;
-  while (odds < t && legs.length < SCHEDINA.maxLegs && rest.length) {
-    // se una sola gamba basta per arrivare all'obiettivo, si prende la più probabile tra quelle che bastano; altrimenti la più probabile in assoluto
-    const i = Math.max(0, rest.findIndex((c) => odds * c.odds >= t));
-    const [c] = rest.splice(i, 1); legs.push(c); odds *= c.odds;
+/** Sceglie esattamente `n` partite (una opzione ciascuna) con la massima probabilità che escano tutte e quota totale >= `t` (programmazione dinamica). null se impossibile. */
+function solve(cands, n, t) {
+  const STEP = 0.005, Wt = Math.ceil(Math.log(t) / STEP), K = n + 1, W = Wt + 1, M = cands.length, NEG = -1e9;
+  let prev = new Float64Array(K * W).fill(NEG); prev[0] = 0;
+  const ch = [], pw = [];
+  for (let i = 0; i < M; i += 1) {
+    const cur = Float64Array.from(prev), c = new Uint8Array(K * W), q = new Int16Array(K * W);
+    cands[i].opts.forEach((o, oi) => {
+      const lo = Math.floor(Math.log(o.odds) / STEP), lp = Math.log(o.p);
+      for (let k = 1; k < K; k += 1) for (let w0 = 0; w0 < W; w0 += 1) {
+        const v = prev[(k - 1) * W + w0]; if (v <= NEG / 2) continue;
+        const w = Math.min(Wt, w0 + lo), idx = k * W + w;
+        if (v + lp > cur[idx]) { cur[idx] = v + lp; c[idx] = oi + 1; q[idx] = w0; }
+      }
+    });
+    ch.push(c); pw.push(q); prev = cur;
   }
-  if (odds < t) {
-    const ups = legs.filter((l) => l.combo).map((l) => ({ l, gain: Math.log(l.combo.odds / l.odds) / Math.max(1e-6, Math.log(l.p / l.combo.p)) })).sort((a, b) => b.gain - a.gain);
-    for (const { l } of ups) { if (odds >= t) break; odds = odds / l.odds * l.combo.odds; legs[legs.indexOf(l)] = l.combo; }
-    for (const l of [...legs].sort((a, b) => a.p - b.p)) if (legs.length > 1 && odds / l.odds >= t) { odds /= l.odds; legs = legs.filter((x) => x !== l); }   // toglie le gambe che non servono più
+  if (prev[n * W + Wt] <= NEG / 2) return null;
+  const legs = []; let k = n, w = Wt;
+  for (let i = M - 1; i >= 0 && k > 0; i -= 1) { const idx = k * W + w, c = ch[i][idx]; if (c) { legs.push(cands[i].opts[c - 1]); w = pw[i][idx]; k -= 1; } }
+  return legs;
+}
+
+/** La schedina: `n` gambe (0 = automatico: il numero con più probabilità di uscita, fino a maxLegs). Se la quota obiettivo non è raggiungibile abbassa l'obiettivo e lo dice (`reached` = false). */
+export function buildSchedina(cands, target, n = 0) {
+  const t0 = Math.min(SCHEDINA.maxTarget, Math.max(SCHEDINA.minTarget, Number(target) || 2));
+  if (!cands.length) return null;
+  const ns = n > 0 ? [Math.min(n, SCHEDINA.maxLegs, cands.length)] : Array.from({ length: Math.min(SCHEDINA.autoMax, cands.length) }, (_, i) => i + 1);
+  for (let t = t0, step = 0; step < 80; step += 1, t = Math.max(1.01, t0 / 1.04 ** step)) {
+    let best = null;
+    for (const k of ns) {
+      const legs = solve(cands, k, t); if (!legs) continue;
+      const p = legs.reduce((x, l) => x * l.p, 1);
+      if (!best || p > best.p) best = { legs, p };
+    }
+    if (best) {
+      const legs = best.legs.sort((a, b) => Date.parse(a.m.kickoffAt) - Date.parse(b.m.kickoffAt));
+      const odds = legs.reduce((x, l) => x * l.odds, 1), pLow = legs.reduce((x, l) => x * l.pLow, 1);
+      return { legs, odds, p: best.p, pLow, target: t0, reached: odds >= t0, ev: best.p * odds - 1, est: legs.some((l) => l.est) };
+    }
   }
-  if (!legs.length) return null;
-  legs.sort((a, b) => Date.parse(a.m.kickoffAt) - Date.parse(b.m.kickoffAt));
-  const p = legs.reduce((x, l) => x * l.p, 1), pLow = legs.reduce((x, l) => x * l.pLow, 1);
-  return { legs, odds, p, pLow, target: t, reached: odds >= t, ev: p * odds - 1, est: legs.some((l) => l.est) };
+  return null;
 }
 
 const eurPct = (v) => `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1).replace(".", ",")}%`;
 
 /** Scheda (tendina sopra la lista) con il campo della quota obiettivo. `saved` = già in Giocate. */
-export function schedinaHtml(s, target, { fmt = (iso) => iso, league = (id) => id, saved = false, open = false, n = 0 } = {}) {
+export function schedinaHtml(s, target, { legs: nLegs = 0, combos = true, fmt = (iso) => iso, league = (id) => id, saved = false, open = false, n = 0 } = {}) {
+  const extra = `<label class="wk-f">Gambe <input type="number" inputmode="numeric" min="1" max="${SCHEDINA.maxLegs}" step="1" placeholder="auto" value="${nLegs > 0 ? nLegs : ""}" data-sch-legs></label><label class="wk-f wk-c"><input type="checkbox" data-sch-combo${combos ? " checked" : ""}> Includi combo (quota stimata)</label>`;
   const field = `<label class="wk-f">Quota obiettivo <input type="number" inputmode="decimal" min="${SCHEDINA.minTarget}" max="${SCHEDINA.maxTarget}" step="0.1" value="${esc(String(target).replace(",", "."))}" data-sch-target></label>`;
   const head = s
     ? `<span class="wk-s">${s.legs.length} ${s.legs.length === 1 ? "gamba" : "gambe"} · quota ${s.est ? "~" : ""}${esc(num(s.odds))}${s.reached ? "" : ` (obiettivo ${esc(num(s.target))} non raggiunto)`} · esce nel ${esc(pct(s.p))}</span>`
-    : `<span class="wk-s">nessuna doppia chance sopra il ${esc(pct(SCHEDINA.minP))} con quota reale</span>`;
+    : `<span class="wk-s">nessuna giocata con probabilità di almeno ${esc(pct(SCHEDINA.minOptP))} e quota reale</span>`;
   const rows = s ? s.legs.map(({ m, label, odds, p, est }) => `<li><span class="wk-m"><b>${esc(m.home)} – ${esc(m.away)}</b><small>${esc(league(m.league))} · ${esc(fmt(m.kickoffAt))}</small></span><span class="wk-p"><b>${esc(label)}</b><small>${esc(pct(p))} · quota ${est ? "~" : ""}${esc(num(odds))}${est ? " stimata" : ""}</small></span></li>`).join("") : "";
-  const notes = s ? `<p class="wk-n">Probabilità che escano tutte: <b>${esc(pct(s.p))}</b> (prudente ${esc(pct(s.pLow))}). Valore atteso${s.est ? " (con quote stimate)" : " sulla quota reale"}: <b class="${s.ev < 0 ? "neg" : "pos"}">${esc(eurPct(s.ev))}</b>.${s.reached ? "" : ` Con le partite disponibili si arriva a quota ${esc(num(s.odds))}: per l'obiettivo servono più partite.`}</p>
+  const notes = s ? `<p class="wk-n">Probabilità che escano tutte: <b>${esc(pct(s.p))}</b> (prudente ${esc(pct(s.pLow))}). Valore atteso${s.est ? " (con quote stimate)" : " sulla quota reale"}: <b class="${s.ev < 0 ? "neg" : "pos"}">${esc(eurPct(s.ev))}</b>.${s.reached ? "" : ` Con ${s.legs.length} ${s.legs.length === 1 ? "gamba" : "gambe"} e le partite disponibili si arriva a quota ${esc(num(s.odds))}: per l'obiettivo servono più gambe o più partite.`}</p>
     <p class="wk-n"><button class="btn-s" type="button" data-act="sch-save"${saved ? " disabled" : ""}>${saved ? "Salvata in Giocate" : "Salva in Giocate"}</button></p>` : "";
   return `<details class="wk" data-sch${open ? " open" : ""}><summary><span class="wk-t">Schedina · obiettivo quota ${esc(num(Number(String(target).replace(",", ".")) || 2))}</span>${head}</summary>
-    <p class="wk-n">${field}</p><ol class="wk-l">${rows}</ol>${notes}
-    <p class="wk-n small">Doppie chance con quota reale, dalle più probabili; le gambe con ~ sono combo sicure a quota stimata, usate solo se servono per l'obiettivo. Più alta è la quota obiettivo, più gambe servono e meno spesso esce.</p></details>`;
+    <p class="wk-n wk-fs">${field}${extra}</p><ol class="wk-l">${rows}</ol>${notes}
+    <p class="wk-n small">Doppie chance con quota reale, dalle più probabili; le gambe con ~ sono combo sicure a quota stimata, usate solo se servono per l'obiettivo. </p></details>`;
 }

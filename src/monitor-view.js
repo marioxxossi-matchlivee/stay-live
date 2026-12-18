@@ -86,9 +86,9 @@ function dailyCard(d) {
 
 function familyCard(f, d) {
   const t = f.total;
-  if (!t.n) return `<section class="mn-card mkb-card">${famTitle(f)}<p class="mn-empty">Ancora nessun caso concluso.</p></section>`;
+  if (!t.n) return `<section class="mn-card mkb-card${f.id === "primogol" ? " mkb-feat" : ""}">${famTitle(f)}<p class="mn-empty">Ancora nessun caso concluso.${f.id === "primogol" ? " I pronostici sul primo gol si registrano prima del calcio d'inizio e compaiono qui a fine partita." : ""}</p></section>`;
   const rows = f.keys.filter((k) => k.n).map((k) => ({ label: k.label, claimed: k.claimed, rate: k.rate, n: k.n }));
-  return `<section class="mn-card mkb-card">${famTitle(f)}${topHtml(t)}${mkbList(rows)}
+  return `<section class="mn-card mkb-card${f.id === "primogol" ? " mkb-feat" : ""}">${famTitle(f)}${topHtml(t)}${mkbList(rows)}
     ${t.n < d.minSample ? `<p class="mn-prog">Campione: ${t.n} su ${d.minSample} necessari per un giudizio solido.<span><i style="width:${Math.min(100, (t.n / d.minSample) * 100).toFixed(0)}%"></i></span></p>` : ""}
     ${f.id === "primogol" ? `<p class="mn-note">Il primo gol è calcolato dai gol attesi del modello; la quota non entra nella percentuale.</p>` : f.id === "multigol" ? `<p class="mn-note">Il Multigol è calcolato dai gol attesi del modello (senza quote né API-Football).</p>` : `<p class="mn-note">Le percentuali attese sono quelle mostrate dall'app (modello, API-Football e quote).</p>`}
     ${techHtml([[t.n, "esiti valutati"], [P(t.rate, 1), "usciti"], [P(t.claimed, 1), "dichiarato"], [f3(t.brier), "Brier"], [f3(t.logLoss), "Log loss"]], esc(REF))}</section>`;
@@ -114,7 +114,8 @@ export function modelMonitorHtml(d) {
     ? groupCard("BET · le scelte consigliate (1X2 e doppia chance)", d.picks.bet, { min: d.minSample }) + groupCard("EVITA · le scelte sconsigliate", d.picks.evita, { note: "EVITA non significa che perde: il modello non la ritiene conveniente.", min: d.minSample })
     : "";
   const cal = d.calibration.some((b) => b.n) ? `<section class="mn-card"><h3>Taratura: dichiarato contro reale</h3><p class="mn-note">Tutti gli esiti del modello insieme (1X2, doppia chance, Multigol).</p>${calTable(d.calibration)}</section>` : "";
-  return head + winCard(d) + dailyCard(d) + d.families.map((f) => familyCard(f, d)).join("") + mgPickCard(d) + picks + cal;
+  const fams = [...d.families].sort((a, b) => (b.id === "primogol") - (a.id === "primogol"));      // il Primo gol in cima, in risalto
+  return fams.filter((f) => f.id === "primogol").map((f) => familyCard(f, d)).join("") + head + winCard(d) + dailyCard(d) + fams.filter((f) => f.id !== "primogol").map((f) => familyCard(f, d)).join("") + mgPickCard(d) + picks + cal;
 }
 
 /* ======================= Barre «atteso contro uscito» (stessa grammatica delle statistiche live: valore | etichetta e barra | valore) ======================= */
@@ -147,4 +148,4 @@ const topHtml = (t, unit = "esiti") => {
 };
 const techHtml = (kpis, note) => `<details class="mkb-tech"><summary>Dettagli tecnici</summary><div class="mn-kpis mn-kpis--5">${kpis.map(([v, l]) => `<div><b>${v}</b><span>${esc(l)}</span></div>`).join("")}</div><p class="mn-note">${note}</p></details>`;
 const FAM_ICON = { esito: "soccer-ball", dc: "shield-check", multigol: "target", primogol: "soccer-ball" };
-const famTitle = (f) => `<h3><span class="mkb-hi">${icon(FAM_ICON[f.id] ?? "chart-bar")}</span>${esc(f.label)}</h3>`;
+const famTitle = (f) => `<h3><span class="mkb-hi">${icon(FAM_ICON[f.id] ?? "chart-bar")}</span>${esc(f.label)}${f.id === "primogol" ? `<span class="mkb-tag">In evidenza</span>` : ""}</h3>`;

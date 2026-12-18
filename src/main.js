@@ -318,6 +318,8 @@ function renderSaveDay() {
 /** «Schedina» sopra la lista (vista per giorno, senza ricerca): doppie chance molto probabili fino alla quota obiettivo scelta. */
 const SCH_KEY = "stayLive.schedinaTarget";
 let schTarget = (() => { try { return Number(localStorage.getItem(SCH_KEY)) || 2; } catch { return 2; } })();
+const lsGet = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
+let schLegs = Number(lsGet("stayLive.schedinaLegs", 0)) || 0, schCombos = lsGet("stayLive.schedinaCombos", "1") !== "0";
 let schOpen = false, schLast = null;
 function schedinaPlay(sch) {
   const legs = sch.legs.map((l) => legFromItem(l.m, { key: l.key, label: l.label, p: l.p, pLow: l.pLow, odds: l.est ? null : { median: l.odds } }));
@@ -327,9 +329,9 @@ function weekendBoxHtml() {
   schLast = null;
   if (state.day === "results" || state.q.trim() || state.loading || state.error) return "";
   const pool = state.matches.filter((m) => inScope(m.league) && dayKey(m.kickoffAt) === state.day);
-  const sch = buildSchedina(schedinaCandidates(pool), schTarget);
+  const sch = buildSchedina(schedinaCandidates(pool, Date.now(), { combos: schCombos }), schTarget, schLegs);
   if (sch) schLast = sch;
-  return schedinaHtml(sch, schTarget, { open: schOpen, saved: sch ? isSaved(schedinaPlay(sch)) : false, league: (id) => leagueName(id, true), fmt: (iso) => `${dayParts(dayKey(iso)).dm} ${fmtTime.format(new Date(iso))}` });
+  return schedinaHtml(sch, schTarget, { legs: schLegs, combos: schCombos, open: schOpen, saved: sch ? isSaved(schedinaPlay(sch)) : false, league: (id) => leagueName(id, true), fmt: (iso) => `${dayParts(dayKey(iso)).dm} ${fmtTime.format(new Date(iso))}` });
 }
 function render() {
   renderLeagueNav();
@@ -923,6 +925,11 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("change", (e) => {
   const t = e.target;
+  if (t.matches?.("[data-sch-legs], [data-sch-combo]")) {
+    if (t.matches("[data-sch-legs]")) { schLegs = Math.min(SCHEDINA.maxLegs, Math.max(0, Math.floor(Number(t.value)) || 0)); try { localStorage.setItem("stayLive.schedinaLegs", String(schLegs)); } catch { /* non essenziale */ } }
+    else { schCombos = t.checked; try { localStorage.setItem("stayLive.schedinaCombos", schCombos ? "1" : "0"); } catch { /* non essenziale */ } }
+    schOpen = true; render(); return;
+  }
   if (t.matches?.("[data-sch-target]")) {
     const v = Math.min(SCHEDINA.maxTarget, Math.max(SCHEDINA.minTarget, Number(String(t.value).replace(",", ".")) || 2));
     schTarget = v; schOpen = true; try { localStorage.setItem(SCH_KEY, String(v)); } catch { /* non essenziale */ }
@@ -937,7 +944,7 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("input", (e) => {
   const t = e.target;
-  if (t.matches?.("[data-sch-target]")) return;
+  if (t.matches?.("[data-sch-target], [data-sch-legs]")) return;
   if (t.id === "pl-q") { setPlayQuery(t.value); return; }
 });
 async function openDetailKeep() {
