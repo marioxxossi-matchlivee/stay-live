@@ -6,6 +6,7 @@ import "./design/chrome.css";
 import "./design/matchcard.css";
 import "./design/refine.css";
 import "./design/insights.css";
+import "./design/schedina.css";
 import { dayKey, dayParts, eur, esc, fmtTime, num, pct } from "./format.js";
 import { buildPlaysPdf } from "./report.js";
 import { renderAfDetail } from "./afdetail.js";
@@ -17,7 +18,8 @@ import { dqChipHtml, dqListHtml, saveDayState } from "./dataquality.js";
 import { absorbCorners, absorbResults, addPlay, evaluate, legFromItem, simulatedNet, loadPlays, pendingCornerIds, pendingMatchIds, playFromItem, savePlays, signature, duplicateMatchIds } from "./plays.js";
 import { cornerHtml } from "./corners.js";
 import { actionsHtml, comboHtml, comboListHtml, combosOf, panelHtml, pickBannerHtml, probBarHtml } from "./cardparts.js";
-import { SCHEDINA, buildSchedina, schedinaCandidates, schedinaHtml } from "./weekend.js";
+import { buildSchedina, schedinaCandidates, schedinaHtml, schedinaResultHtml, schedinaSub, schedinaStack, stepTarget, stepLegs, parseTarget, parseLegs, fmtTarget, fmtLegs } from "./weekend.js";
+import { bump, holdRepeat, markSaved, rememberValues, setOpen, swapResults, syncSteppers } from "./schedina-fx.js";
 import { icon, iconFill } from "./icons.js";
 import { absorbClose, clvBadgeHtml, clvDetailHtml, closeItems, playClv } from "./clv.js";
 import { accordionHtml, filterRows, groupByDay, playHeadHtml, searchRows, groupByDayLeague, splitRows } from "./playlist.js";
@@ -325,13 +327,18 @@ function schedinaPlay(sch) {
   const legs = sch.legs.map((l) => legFromItem(l.m, { key: l.key, label: l.label, p: l.p, pLow: l.pLow, odds: l.est ? null : { median: l.odds } }));
   return { kind: "multiple", label: `Schedina · quota ${num(sch.odds)}`, odds: Math.round(sch.odds * 100) / 100, stake: null, oddsSource: sch.est ? "stimata" : "mercato", legs };
 }
+const schBuild = () => {
+  const pool = state.matches.filter((m) => inScope(m.league) && dayKey(m.kickoffAt) === state.day);
+  return buildSchedina(schedinaCandidates(pool, Date.now(), { combos: schCombos }), schTarget, schLegs);
+};
+const schView = (sch) => ({ league: (id) => leagueName(id, true), fmt: (iso) => `${dayParts(dayKey(iso)).dm} ${fmtTime.format(new Date(iso))}`, saved: sch ? isSaved(schedinaPlay(sch)) : false });
 function weekendBoxHtml() {
   schLast = null;
   if (state.day === "results" || state.q.trim() || state.loading || state.error) return "";
-  const pool = state.matches.filter((m) => inScope(m.league) && dayKey(m.kickoffAt) === state.day);
-  const sch = buildSchedina(schedinaCandidates(pool, Date.now(), { combos: schCombos }), schTarget, schLegs);
+  const sch = schBuild();
   if (sch) schLast = sch;
-  return schedinaHtml(sch, schTarget, { legs: schLegs, combos: schCombos, open: schOpen, saved: sch ? isSaved(schedinaPlay(sch)) : false, league: (id) => leagueName(id, true), fmt: (iso) => `${dayParts(dayKey(iso)).dm} ${fmtTime.format(new Date(iso))}` });
+  rememberValues(sch);
+  return schedinaHtml(sch, schTarget, { legs: schLegs, combos: schCombos, open: schOpen, ...schView(sch) });
 }
 function render() {
   renderLeagueNav();
@@ -925,22 +932,54 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("change", (e) => {
   const t = e.target;
-  if (t.matches?.("[data-sch-legs], [data-sch-combo]")) {
-    if (t.matches("[data-sch-legs]")) { schLegs = Math.min(SCHEDINA.maxLegs, Math.max(0, Math.floor(Number(t.value)) || 0)); try { localStorage.setItem("stayLive.schedinaLegs", String(schLegs)); } catch { /* non essenziale */ } }
-    else { schCombos = t.checked; try { localStorage.setItem("stayLive.schedinaCombos", schCombos ? "1" : "0"); } catch { /* non essenziale */ } }
-    schOpen = true; render(); return;
-  }
-  if (t.matches?.("[data-sch-target]")) {
-    const v = Math.min(SCHEDINA.maxTarget, Math.max(SCHEDINA.minTarget, Number(String(t.value).replace(",", ".")) || 2));
-    schTarget = v; schOpen = true; try { localStorage.setItem(SCH_KEY, String(v)); } catch { /* non essenziale */ }
-    render(); return;
-  }
+  if (t.matches?.("[data-sch-target], [data-sch-legs], [data-sch-combo]")) { schCommit(t); return; }
   if (t.matches("[data-plsel]")) { t.checked ? playSel.ids.add(t.dataset.plsel) : playSel.ids.delete(t.dataset.plsel); paintPlaySel(); return; }
 });
-document.addEventListener("toggle", (e) => { if (e.target.matches?.("details[data-sch]")) schOpen = e.target.open; }, true);
+/* ---------- Schedina: apertura, − / + (quota 0,1 · gambe 1), inserimento a mano, salvataggio ---------- */
+const schPersist = () => { try { localStorage.setItem(SCH_KEY, String(schTarget)); localStorage.setItem("stayLive.schedinaLegs", String(schLegs)); localStorage.setItem("stayLive.schedinaCombos", schCombos ? "1" : "0"); } catch { /* non essenziale */ } };
+let schTimer = 0;
+/** Ricalcola la schedina e aggiorna solo la sua scheda (niente ridisegno dell'elenco: i campi restano dove sono e le animazioni scorrono). */
+function schedinaUpdate() {
+  clearTimeout(schTimer);
+  const box = document.querySelector("[data-sch]");
+  if (!box) { render(); return; }
+  const sch = schBuild(); schLast = sch;
+  swapResults(box, { res: schedinaResultHtml(sch, schView(sch)), sub: schedinaSub(sch), stack: schedinaStack(sch) });
+}
+function schStep(kind, dir) {
+  const before = kind === "target" ? schTarget : schLegs;
+  if (kind === "target") schTarget = stepTarget(schTarget, dir); else schLegs = stepLegs(schLegs, dir);
+  if ((kind === "target" ? schTarget : schLegs) === before) return false;
+  schOpen = true; schPersist();
+  const box = document.querySelector("[data-sch]"); if (box) syncSteppers(box, { target: schTarget, legs: schLegs });
+  clearTimeout(schTimer); schTimer = setTimeout(schedinaUpdate, 150);     // il calcolo parte a fine serie di tocchi
+  return true;
+}
+/** Valore scritto a mano (o interruttore combo): si normalizza, si salva e si ricalcola subito. */
+function schCommit(t) {
+  if (t.matches("[data-sch-target]")) { schTarget = parseTarget(t.value); t.value = fmtTarget(schTarget); }
+  else if (t.matches("[data-sch-legs]")) { schLegs = parseLegs(t.value); t.value = fmtLegs(schLegs); }
+  else schCombos = t.checked;
+  if (!t.matches("[data-sch-combo]")) bump(t);
+  const box = t.closest("[data-sch]"); if (box) syncSteppers(box, { target: schTarget, legs: schLegs });
+  schOpen = true; schPersist(); schedinaUpdate();
+}
+document.addEventListener("pointerdown", (e) => {
+  const b = e.target.closest?.("[data-sch-step]");
+  if (!b || b.disabled || (e.pointerType === "mouse" && e.button !== 0)) return;
+  if (document.activeElement?.matches?.(".sch-num")) document.activeElement.blur();   // conferma prima il valore scritto a mano
+  holdRepeat(() => schStep(b.dataset.schStep, Number(b.dataset.dir)), () => b.isConnected && !b.disabled);
+});
+document.addEventListener("contextmenu", (e) => { if (e.target.closest?.(".sch-sb")) e.preventDefault(); });
+document.addEventListener("focusin", (e) => { if (e.target.matches?.(".sch-num")) setTimeout(() => e.target.select?.(), 0); });
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches?.(".sch-num")) { e.preventDefault(); e.target.blur(); } });
 document.addEventListener("click", (e) => {
-  if (!e.target.closest('[data-act="sch-save"]') || !schLast) return;
-  commitPlay(schedinaPlay(schLast)); render();
+  const tg = e.target.closest?.("[data-sch-toggle]");
+  if (tg) { const box = tg.closest("[data-sch]"); schOpen = !box.classList.contains("open"); setOpen(box, schOpen); return; }
+  const st = e.target.closest?.("[data-sch-step]");
+  if (st) { if (e.detail === 0 && !st.disabled) schStep(st.dataset.schStep, Number(st.dataset.dir)); return; }   // da tastiera (il tocco è già gestito da pointerdown)
+  const sv = e.target.closest?.('[data-act="sch-save"]');
+  if (sv && schLast && !sv.disabled) { commitPlay(schedinaPlay(schLast)); markSaved(document.querySelector('[data-act="sch-save"]') ?? sv); }
 });
 document.addEventListener("input", (e) => {
   const t = e.target;
