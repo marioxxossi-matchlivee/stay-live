@@ -1,3 +1,4 @@
+import { comboWon, isComboKey } from "../functions/api/combo.js";
 /**
  * Giocate salvate dal preview, per confrontare le previsioni con i risultati (anche il giorno dopo).
  * Le giocate stanno nel browser (localStorage); i risultati si leggono da /api/results e, una volta definitivi, si copiano nella giocata.
@@ -10,6 +11,7 @@ export const MAX_PLAYS = 5000;
 /** true/false se la selezione (chiave del modello) e' entrata con questo risultato; null se il risultato manca. */
 export function outcomeOf(key, hs, as) {
   if (!Number.isFinite(hs) || !Number.isFinite(as)) return null;
+  if (isComboKey(key)) return comboWon(key, hs, as);
   const t = hs + as;
   const map = {
     home: hs > as, draw: hs === as, away: as > hs, dc1x: hs >= as, dcx2: as >= hs, dc12: hs !== as,

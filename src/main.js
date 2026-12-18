@@ -14,10 +14,10 @@ import { efficiency, efficiencyHtml } from "./efficiency.js";
 import { leagueReliabilityHtml } from "./leaguereliability.js";
 import { budgetHtml } from "./budgetview.js";
 import { dqChipHtml, dqListHtml, saveDayState } from "./dataquality.js";
-import { absorbCorners, absorbResults, addPlay, evaluate, simulatedNet, loadPlays, pendingCornerIds, pendingMatchIds, playFromItem, savePlays, signature, duplicateMatchIds } from "./plays.js";
+import { absorbCorners, absorbResults, addPlay, evaluate, legFromItem, simulatedNet, loadPlays, pendingCornerIds, pendingMatchIds, playFromItem, savePlays, signature, duplicateMatchIds } from "./plays.js";
 import { cornerHtml } from "./corners.js";
 import { actionsHtml, comboHtml, comboListHtml, combosOf, panelHtml, pickBannerHtml, probBarHtml } from "./cardparts.js";
-import { weekendHtml, weekendMultiple } from "./weekend.js";
+import { SCHEDINA, buildSchedina, schedinaCandidates, schedinaHtml } from "./weekend.js";
 import { icon, iconFill } from "./icons.js";
 import { absorbClose, clvBadgeHtml, clvDetailHtml, closeItems, playClv } from "./clv.js";
 import { accordionHtml, filterRows, groupByDay, playHeadHtml, searchRows, groupByDayLeague, splitRows } from "./playlist.js";
@@ -315,11 +315,21 @@ function renderSaveDay() {
   cd.hidden = !todo || state.loading || Boolean(state.error);
   if (!cd.dataset.busy) { cd.disabled = false; cd.textContent = `Completa i dati (${todo} da completare)`; }
 }
-/** «Multipla del weekend» sopra la lista (solo motore «Assenti pesati», vista per giorno, senza ricerca): giocate pubblicate con quota reale, una per campionato. */
+/** «Schedina» sopra la lista (vista per giorno, senza ricerca): doppie chance molto probabili fino alla quota obiettivo scelta. */
+const SCH_KEY = "stayLive.schedinaTarget";
+let schTarget = (() => { try { return Number(localStorage.getItem(SCH_KEY)) || 2; } catch { return 2; } })();
+let schOpen = false, schLast = null;
+function schedinaPlay(sch) {
+  const legs = sch.legs.map((l) => legFromItem(l.m, { key: l.key, label: l.label, p: l.p, pLow: l.pLow, odds: l.est ? null : { median: l.odds } }));
+  return { kind: "multiple", label: `Schedina · quota ${num(sch.odds)}`, odds: Math.round(sch.odds * 100) / 100, stake: null, oddsSource: sch.est ? "stimata" : "mercato", legs };
+}
 function weekendBoxHtml() {
-  if (state.day === "results" || state.q.trim() || state.loading || state.error || state.rules?.star == null) return "";       // solo con il motore «Assenti pesati» (nessuna soglia di pronostico nel classico)
-  const multi = weekendMultiple(state.matches.filter((m) => inScope(m.league)));
-  return weekendHtml(multi, { league: (id) => leagueName(id, true), fmt: (iso) => `${dayParts(dayKey(iso)).dm} ${fmtTime.format(new Date(iso))}` });
+  schLast = null;
+  if (state.day === "results" || state.q.trim() || state.loading || state.error) return "";
+  const pool = state.matches.filter((m) => inScope(m.league) && dayKey(m.kickoffAt) === state.day);
+  const sch = buildSchedina(schedinaCandidates(pool), schTarget);
+  if (sch) schLast = sch;
+  return schedinaHtml(sch, schTarget, { open: schOpen, saved: sch ? isSaved(schedinaPlay(sch)) : false, league: (id) => leagueName(id, true), fmt: (iso) => `${dayParts(dayKey(iso)).dm} ${fmtTime.format(new Date(iso))}` });
 }
 function render() {
   renderLeagueNav();
@@ -913,10 +923,21 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("change", (e) => {
   const t = e.target;
+  if (t.matches?.("[data-sch-target]")) {
+    const v = Math.min(SCHEDINA.maxTarget, Math.max(SCHEDINA.minTarget, Number(String(t.value).replace(",", ".")) || 2));
+    schTarget = v; schOpen = true; try { localStorage.setItem(SCH_KEY, String(v)); } catch { /* non essenziale */ }
+    render(); return;
+  }
   if (t.matches("[data-plsel]")) { t.checked ? playSel.ids.add(t.dataset.plsel) : playSel.ids.delete(t.dataset.plsel); paintPlaySel(); return; }
+});
+document.addEventListener("toggle", (e) => { if (e.target.matches?.("details[data-sch]")) schOpen = e.target.open; }, true);
+document.addEventListener("click", (e) => {
+  if (!e.target.closest('[data-act="sch-save"]') || !schLast) return;
+  commitPlay(schedinaPlay(schLast)); render();
 });
 document.addEventListener("input", (e) => {
   const t = e.target;
+  if (t.matches?.("[data-sch-target]")) return;
   if (t.id === "pl-q") { setPlayQuery(t.value); return; }
 });
 async function openDetailKeep() {

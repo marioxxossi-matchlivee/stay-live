@@ -1,54 +1,63 @@
-// Stay Live — «Multipla del weekend»: le giocate più solide del prossimo weekend, in una sola proposta da 2-4 gambe.
-// Funzione pura sui dati già calcolati (m.pick pubblicato, quindi probabilità >= soglia del pronostico): nessuna probabilità nuova, nessuna quota stimata.
-// Gambe: solo pronostici pubblicati con quota REALE; una gamba per campionato; classifica per valore atteso prudente (pLow × quota − 1), a parità di sicurezza minima.
-// Il risultato dice sempre la probabilità reale che escano tutte e il valore atteso: se è negativo lo scrive.
+// Stay Live — «Schedina»: doppie chance molto probabili combinate fino a una quota obiettivo scelta dall'utente.
+// Funzione pura sui dati già calcolati: solo doppie chance con quota REALE e probabilità >= SCHEDINA.minP, mai quote stimate.
+// Si parte dalle più probabili e si aggiungono gambe finché la quota totale raggiunge l'obiettivo: più è alto l'obiettivo, meno spesso esce.
 import { esc, num, pct } from "./format.js";
+import { combosOf } from "./cardparts.js";
 
-export const WEEKEND = { minLegs: 2, maxLegs: 4, maxPerLeague: 1 };
+export const SCHEDINA = { minP: 0.7, minComboP: 0.5, targets: [1.5, 2, 3, 5, 10], minTarget: 1.1, maxTarget: 50, maxLegs: 15 };
+const DC = { dc1x: "1X", dcx2: "X2", dc12: "12" };
 
-/** Finestra del prossimo weekend: da ora a domenica sera se è già sabato/domenica, altrimenti da sabato 00:00 a domenica 24:00 (ora locale). */
-export function weekendWindow(now = new Date()) {
-  const d = new Date(now), dow = d.getDay();                       // 0 = domenica, 6 = sabato
-  const sat = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (dow === 0 ? -1 : 6 - dow), 0, 0, 0, 0);       // il sabato del weekend in corso o del prossimo
-  const to = new Date(sat.getFullYear(), sat.getMonth(), sat.getDate() + 2, 0, 0, 0, 0).getTime();                  // domenica a mezzanotte
-  return { from: Math.max(sat.getTime(), d.getTime()), to };
-}
-
-const realOdds = (m) => (Number(m?.pick?.odds?.median) > 1 ? Number(m.pick.odds.median) : null);
-
-/** Gambe possibili: partite non iniziate nella finestra, con pronostico pubblicato e quota reale. */
-export function weekendCandidates(matches, now = new Date()) {
-  const { from, to } = weekendWindow(now);
-  return (matches ?? []).filter((m) => {
-    const t = Date.parse(m.kickoffAt), o = realOdds(m);
-    return m.status === "scheduled" && Number.isFinite(t) && t > now.getTime() && t >= from && t < to && m.pick && m.pick.confidence !== "insufficiente" && o != null && Number.isFinite(m.pick.p) && Number.isFinite(m.pick.pLow);
-  }).map((m) => ({ m, odds: realOdds(m), p: m.pick.p, pLow: m.pick.pLow, evLow: m.pick.pLow * realOdds(m) - 1 }));
-}
-
-/** La multipla: le migliori gambe per valore atteso prudente, una per campionato, al massimo WEEKEND.maxLegs. null se ce ne sono meno di WEEKEND.minLegs. */
-export function weekendMultiple(matches, now = new Date()) {
-  const perLeague = new Map(), legs = [];
-  for (const c of weekendCandidates(matches, now).sort((a, b) => b.evLow - a.evLow || b.p - a.p)) {
-    if (legs.length >= WEEKEND.maxLegs) break;
-    const lg = c.m.league ?? c.m.id;
-    if ((perLeague.get(lg) ?? 0) >= WEEKEND.maxPerLeague) continue;
-    perLeague.set(lg, (perLeague.get(lg) ?? 0) + 1); legs.push(c);
+/** Gambe possibili: partite non iniziate con la doppia chance più probabile che abbia quota reale e probabilità >= minP. */
+export function schedinaCandidates(matches, now = Date.now()) {
+  const out = [];
+  for (const m of matches ?? []) {
+    const t = Date.parse(m.kickoffAt);
+    if (m.status !== "scheduled" || !Number.isFinite(t) || t <= now || !m.mk?.x) continue;
+    let best = null;
+    for (const [key, label] of Object.entries(DC)) {
+      const s = m.mk.x[key]; if (!s || !(s.o > 1) || !(s.p >= SCHEDINA.minP)) continue;
+      if (!best || s.p > best.p) best = { m, key, label, p: s.p, pLow: s.l ?? s.p, odds: s.o, est: false };
+    }
+    if (!best) continue;
+    const c = combosOf(m)?.safe;                                  // combo sicura: quota STIMATA (non reale), usata solo se serve per arrivare all'obiettivo
+    if (c && c.p >= SCHEDINA.minComboP && c.odds > best.odds) best.combo = { m, key: c.key, label: c.label, p: c.p, pLow: c.p, odds: c.odds, est: true };
+    out.push(best);
   }
-  if (legs.length < WEEKEND.minLegs) return null;
+  return out.sort((a, b) => b.p - a.p);
+}
+
+/** La schedina: prende le gambe più probabili finché la quota totale arriva a `target`; se non bastano, sostituisce alcune doppie chance con la combo sicura (quota stimata) dove costa meno probabilità. `reached` = false se i dati non bastano. */
+export function buildSchedina(cands, target) {
+  const t = Math.min(SCHEDINA.maxTarget, Math.max(SCHEDINA.minTarget, Number(target) || 2));
+  let legs = [], rest = [...cands], odds = 1;
+  while (odds < t && legs.length < SCHEDINA.maxLegs && rest.length) {
+    // se una sola gamba basta per arrivare all'obiettivo, si prende la più probabile tra quelle che bastano; altrimenti la più probabile in assoluto
+    const i = Math.max(0, rest.findIndex((c) => odds * c.odds >= t));
+    const [c] = rest.splice(i, 1); legs.push(c); odds *= c.odds;
+  }
+  if (odds < t) {
+    const ups = legs.filter((l) => l.combo).map((l) => ({ l, gain: Math.log(l.combo.odds / l.odds) / Math.max(1e-6, Math.log(l.p / l.combo.p)) })).sort((a, b) => b.gain - a.gain);
+    for (const { l } of ups) { if (odds >= t) break; odds = odds / l.odds * l.combo.odds; legs[legs.indexOf(l)] = l.combo; }
+    for (const l of [...legs].sort((a, b) => a.p - b.p)) if (legs.length > 1 && odds / l.odds >= t) { odds /= l.odds; legs = legs.filter((x) => x !== l); }   // toglie le gambe che non servono più
+  }
+  if (!legs.length) return null;
   legs.sort((a, b) => Date.parse(a.m.kickoffAt) - Date.parse(b.m.kickoffAt));
-  const p = legs.reduce((t, l) => t * l.p, 1), pLow = legs.reduce((t, l) => t * l.pLow, 1), odds = legs.reduce((t, l) => t * l.odds, 1);
-  return { legs, p, pLow, odds, ev: p * odds - 1, evLow: pLow * odds - 1 };
+  const p = legs.reduce((x, l) => x * l.p, 1), pLow = legs.reduce((x, l) => x * l.pLow, 1);
+  return { legs, odds, p, pLow, target: t, reached: odds >= t, ev: p * odds - 1, est: legs.some((l) => l.est) };
 }
 
 const eurPct = (v) => `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1).replace(".", ",")}%`;
 
-/** Scheda della multipla (una tendina chiusa sopra la lista). `fmt` = formattatore dell'ora, `league` = nome breve del campionato. */
-export function weekendHtml(multi, { fmt = (iso) => iso, league = (id) => id } = {}) {
-  if (!multi) return "";
-  const rows = multi.legs.map(({ m, odds, p }) => `<li><span class="wk-m"><b>${esc(m.home)} – ${esc(m.away)}</b><small>${esc(league(m.league))} · ${esc(fmt(m.kickoffAt))}</small></span><span class="wk-p"><b>${esc(m.pick.label)}</b><small>${esc(pct(p))} · quota ${esc(num(odds))}</small></span></li>`).join("");
-  const neg = multi.ev < 0;
-  return `<details class="wk"><summary><span class="wk-t">Multipla del weekend</span><span class="wk-s">${multi.legs.length} gambe · quota ${esc(num(multi.odds))} · esce nel ${esc(pct(multi.p))}</span></summary>
-    <ol class="wk-l">${rows}</ol>
-    <p class="wk-n">Probabilità che escano tutte: <b>${esc(pct(multi.p))}</b> (prudente ${esc(pct(multi.pLow))}). Valore atteso sulla quota reale: <b class="${neg ? "neg" : "pos"}">${esc(eurPct(multi.ev))}</b>${neg ? " — il margine del bookmaker supera il vantaggio: è una proposta di sicurezza, non di guadagno." : "."}</p>
-    <p class="wk-n small">Solo pronostici pubblicati con quota reale, una gamba per campionato. Ogni gamba in più abbassa la probabilità che esca tutto.</p></details>`;
+/** Scheda (tendina sopra la lista) con il campo della quota obiettivo. `saved` = già in Giocate. */
+export function schedinaHtml(s, target, { fmt = (iso) => iso, league = (id) => id, saved = false, open = false, n = 0 } = {}) {
+  const field = `<label class="wk-f">Quota obiettivo <input type="number" inputmode="decimal" min="${SCHEDINA.minTarget}" max="${SCHEDINA.maxTarget}" step="0.1" value="${esc(String(target).replace(",", "."))}" data-sch-target></label>`;
+  const head = s
+    ? `<span class="wk-s">${s.legs.length} ${s.legs.length === 1 ? "gamba" : "gambe"} · quota ${s.est ? "~" : ""}${esc(num(s.odds))}${s.reached ? "" : ` (obiettivo ${esc(num(s.target))} non raggiunto)`} · esce nel ${esc(pct(s.p))}</span>`
+    : `<span class="wk-s">nessuna doppia chance sopra il ${esc(pct(SCHEDINA.minP))} con quota reale</span>`;
+  const rows = s ? s.legs.map(({ m, label, odds, p, est }) => `<li><span class="wk-m"><b>${esc(m.home)} – ${esc(m.away)}</b><small>${esc(league(m.league))} · ${esc(fmt(m.kickoffAt))}</small></span><span class="wk-p"><b>${esc(label)}</b><small>${esc(pct(p))} · quota ${est ? "~" : ""}${esc(num(odds))}${est ? " stimata" : ""}</small></span></li>`).join("") : "";
+  const notes = s ? `<p class="wk-n">Probabilità che escano tutte: <b>${esc(pct(s.p))}</b> (prudente ${esc(pct(s.pLow))}). Valore atteso${s.est ? " (con quote stimate)" : " sulla quota reale"}: <b class="${s.ev < 0 ? "neg" : "pos"}">${esc(eurPct(s.ev))}</b>.${s.reached ? "" : ` Con le partite disponibili si arriva a quota ${esc(num(s.odds))}: per l'obiettivo servono più partite.`}</p>
+    <p class="wk-n"><button class="btn-s" type="button" data-act="sch-save"${saved ? " disabled" : ""}>${saved ? "Salvata in Giocate" : "Salva in Giocate"}</button></p>` : "";
+  return `<details class="wk" data-sch${open ? " open" : ""}><summary><span class="wk-t">Schedina · obiettivo quota ${esc(num(Number(String(target).replace(",", ".")) || 2))}</span>${head}</summary>
+    <p class="wk-n">${field}</p><ol class="wk-l">${rows}</ol>${notes}
+    <p class="wk-n small">Doppie chance con quota reale, dalle più probabili; le gambe con ~ sono combo sicure a quota stimata, usate solo se servono per l'obiettivo. Più alta è la quota obiettivo, più gambe servono e meno spesso esce.</p></details>`;
 }
