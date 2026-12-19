@@ -1,0 +1,41 @@
+/* Live · «Statistiche in ombra»: verdetto in grande, misuratore con la fascia del caso, due numeri a confronto */
+.shd-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px}
+.shd-head h3{margin:0}
+.shd-head em{font:700 11px var(--sl-font);font-style:normal;padding:3px 10px;border-radius:99px;background:var(--sl-s4);color:var(--sl-ink-2)}
+.shd-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.shd-chip{display:inline-flex;align-items:center;gap:8px;min-width:0;padding:9px 15px 9px 10px;border-radius:99px;font:800 15px/1.15 var(--sl-font)}
+.shd-chip .ic{flex:none;font-size:22px}
+.shd-chip.even{background:var(--sl-s3);color:var(--sl-ink-2)}
+.shd-chip.good{background:rgba(13,138,95,.14);color:var(--sl-win)}
+.shd-chip.bad{background:var(--sl-warn-tint);color:var(--sl-warn)}
+.shd-chip.few{background:var(--sl-s3);color:var(--sl-mute)}
+.shd-delta{flex:none;text-align:right}
+.shd-delta b{display:block;font:800 24px/1 var(--sl-font);letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:var(--sl-ink)}
+.shd-delta small{font-size:11px;color:var(--sl-mute)}
+.shd-sub{margin:8px 2px 0;font-size:var(--fs-sm);color:var(--sl-mute)}
+.shd-gauge{position:relative;height:12px;margin:22px 8px 8px;border-radius:99px;background:linear-gradient(90deg,rgba(13,138,95,.3),var(--sl-s3) 42% 58%,rgba(255,170,0,.34))}
+.shd-gauge::after{content:"";position:absolute;left:50%;top:-7px;bottom:-7px;width:2px;margin-left:-1px;border-radius:2px;background:var(--sl-ink-2);opacity:.4}
+.shd-noise{position:absolute;top:-4px;bottom:-4px;left:calc(50% - var(--band) / 2);width:var(--band);border:1px dashed var(--sl-line-2);border-radius:99px;background:repeating-linear-gradient(135deg,rgba(18,38,84,.13) 0 4px,transparent 4px 8px)}
+.shd-mark{position:absolute;z-index:1;top:50%;left:var(--pos);width:24px;height:24px;margin:-12px 0 0 -12px;box-sizing:border-box;border:5px solid var(--sl-mute);border-radius:50%;background:#fff;box-shadow:0 3px 10px rgba(18,38,84,.32)}
+.shd-gauge.good .shd-mark{border-color:var(--sl-win)}
+.shd-gauge.bad .shd-mark{border-color:var(--sl-warn)}
+.shd-ends{display:flex;justify-content:space-between;margin:0 2px;font:700 10.5px var(--sl-font);letter-spacing:.04em;text-transform:uppercase;color:var(--sl-mute)}
+.shd-duel{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin:18px 0 10px}
+.shd-t{padding:10px 12px;border:1px solid var(--sl-line);border-radius:14px;background:var(--sl-s2);text-align:center}
+.shd-t small{display:block;font-size:11px;color:var(--sl-mute)}
+.shd-t b{font:800 22px/1.2 var(--sl-font);font-variant-numeric:tabular-nums;color:var(--sl-ink)}
+.shd-t.win{border-color:rgba(13,138,95,.45);background:rgba(13,138,95,.1)}
+.shd-t.win b{color:var(--sl-win)}
+.shd-vs{font:700 11px var(--sl-font);text-transform:uppercase;color:var(--sl-faint)}
+.shd-foot{margin:0;text-align:center;font-size:var(--fs-xs);color:var(--sl-mute)}
+.shd-info{margin-top:8px;font-size:var(--fs-xs);color:var(--sl-mute)}
+.shd-info summary{display:inline-flex;align-items:center;gap:6px;list-style:none;font-weight:700;cursor:pointer}
+.shd-info summary::-webkit-details-marker{display:none}
+.shd-info p{margin:8px 0 0;line-height:1.5}
+/* entrata: solo alla prima apertura del Live (come il resto della schermata) */
+.lv-enter .shd-chip{animation:fcIn .5s var(--ease-spring) .2s both}
+.lv-enter .shd-mark{animation:shdMark .9s var(--ease-spring) .45s backwards}
+.lv-enter .shd-noise{animation:shdNoise .7s var(--ease-out) .3s backwards}
+@keyframes shdMark{from{left:50%}}
+@keyframes shdNoise{from{transform:scaleX(0)}}
+@media (prefers-reduced-motion:reduce){.lv-enter .shd-chip,.lv-enter .shd-mark,.lv-enter .shd-noise{animation:none}}
