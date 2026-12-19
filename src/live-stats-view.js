@@ -2,6 +2,7 @@
 // Funzioni PURE (stringhe HTML). Ogni stato è esplicito: dati assenti, campione insufficiente. Nessun valore stimato o inventato.
 import { esc } from "./format.js";
 import { explainHtml } from "./explain.js";
+import { icon, iconFill } from "./icons.js";
 
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
 const f1 = (x, d = 0) => Number(x).toFixed(d).replace(".", ",");
@@ -40,13 +41,25 @@ export function liveStatsHtml(stats) {
 }
 
 const f3 = (x) => (isNum(x) ? x.toFixed(3).replace(".", ",") : "—");
-/** Scheda del riepilogo: probabilità operative contro «con statistiche» (in ombra) sulle partite concluse. */
+/** Scheda «Statistiche in ombra»: confronto a colpo d'occhio tra le probabilità operative e quelle «con statistiche» (Brier: più basso = meglio). */
 export function shadowHtml(s) {
-  const head = `<h3>Effetto delle statistiche <small class="lv-h3s">in ombra</small></h3>`;
+  const head = `<div class="shd-head"><h3>Statistiche in ombra</h3><em>solo confronto</em></div>`;
   if (s === undefined) return "";
-  if (s === null) return `<section class="sd-card">${head}<p class="lv-empty-s">Non disponibile: la registrazione in ombra non è ancora attiva (migrazione da eseguire).</p></section>`;
-  if (!s.games) return `<section class="sd-card">${head}<p class="lv-empty-s">Nessuna partita conclusa con statistiche registrate: il confronto compare quando le prime partite finiscono.</p></section>`;
-  const warn = s.insufficient ? `<p class="clv-warn" role="status">Campione insufficiente: ${s.games} ${s.games === 1 ? "partita" : "partite"}, ne servono almeno ${s.minGames}. Numeri indicativi.</p>` : "";
-  const verdict = { better: "Le probabilità con le statistiche sono migliori in modo solido.", worse: "Le probabilità con le statistiche sono peggiori.", none: "Nessuna differenza distinguibile dal caso.", few: "" }[s.verdict] ?? "";
-  return `<section class="sd-card">${head}${warn}<div class="mn-kpis"><div><b>${f3(s.brierOp)}</b><span>Brier operativo (più basso = meglio)</span></div><div><b>${f3(s.brierSh)}</b><span>Brier con statistiche</span></div><div><b>${isNum(s.diff) ? `${s.diff > 0 ? "+" : s.diff < 0 ? "−" : ""}${Math.abs(s.diff).toFixed(4).replace(".", ",")}` : "—"}</b><span>differenza (negativa = meglio con statistiche)</span></div><div><b>${s.games}</b><span>partite · ${s.samples} rilevazioni</span></div></div>${verdict ? `<p class="mn-verdict">${esc(verdict)}</p>` : ""}<p class="sd-note">Il modello operativo NON cambia: le probabilità con statistiche si registrano soltanto e si confrontano a fine partita sulle stesse rilevazioni (1X2, differenza a coppie per partita).</p></section>`;
+  if (s === null) return `<section class="sd-card shd">${head}<p class="lv-empty-s">Non disponibile: la registrazione in ombra non è ancora attiva (migrazione da eseguire).</p></section>`;
+  if (!s.games) return `<section class="sd-card shd">${head}<p class="lv-empty-s">Il confronto compare quando finiscono le prime partite con statistiche.</p></section>`;
+  const V = { better: ["good", "check-circle", "Meglio con le statistiche", "Differenza solida"], worse: ["bad", "warning", "Peggio con le statistiche", "Differenza solida in negativo"], none: ["even", "scales", "Pari", "Nessuna differenza dal caso"], few: ["few", "info", "Pochi dati", `Servono almeno ${s.minGames} partite`] };
+  const [tone, ic, label, sub] = V[s.verdict] ?? V.none;
+  const d = isNum(s.diff) ? s.diff : 0, se = isNum(s.se) ? s.se : null;
+  const R = Math.max(0.004, 3 * (se ?? 0), Math.abs(d) * 1.3);                       // scala del misuratore: ±R attorno allo zero
+  const pos = Math.min(96, Math.max(4, 50 + (d / R) * 50)), band = se != null ? Math.min(100, ((2 * se) / R) * 100) : 0;     // fascia grigia = ±2 errori standard: dentro, indistinguibile dal caso
+  const lower = isNum(s.brierOp) && isNum(s.brierSh) ? (s.brierSh < s.brierOp ? "sh" : s.brierSh > s.brierOp ? "op" : "") : "";
+  const delta = isNum(s.diff) ? `${s.diff > 0 ? "+" : s.diff < 0 ? "−" : ""}${Math.abs(s.diff).toFixed(4).replace(".", ",")}` : "—";
+  return `<section class="sd-card shd">${head}
+    <div class="shd-top"><span class="shd-chip ${tone}">${iconFill(ic)}${esc(label)}</span><span class="shd-delta"><b>${delta}</b><small>differenza</small></span></div>
+    <p class="shd-sub">${esc(sub)}</p>
+    <div class="shd-gauge ${tone}" style="--pos:${pos.toFixed(1)}%;--band:${band.toFixed(1)}%" role="img" aria-label="${esc(label)}"><i class="shd-noise"></i><i class="shd-mark"></i></div>
+    <div class="shd-ends"><span>Meglio con statistiche</span><span>Peggio</span></div>
+    <div class="shd-duel"><div class="shd-t${lower === "op" ? " win" : ""}"><small>Motore</small><b>${f3(s.brierOp)}</b></div><span class="shd-vs">vs</span><div class="shd-t${lower === "sh" ? " win" : ""}"><small>Con statistiche</small><b>${f3(s.brierSh)}</b></div></div>
+    <p class="shd-foot">${s.games} ${s.games === 1 ? "partita" : "partite"} · ${s.samples} rilevazioni</p>
+    <details class="shd-info"><summary>${icon("info")}Come si legge</summary><p>Il Brier è l’errore medio delle probabilità: più basso è meglio. La fascia grigia è la zona in cui la differenza non si distingue dal caso. Il modello operativo non cambia: le probabilità con statistiche si registrano soltanto e si confrontano a fine partita.</p></details></section>`;
 }

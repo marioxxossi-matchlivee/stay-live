@@ -232,7 +232,7 @@ function summaryHtml(data) {
     return `<li><span class="lvk-n"><b>${esc(x.label)}</b><small>${esc(x.n)} ${x.n === 1 ? "occasione" : "occasioni"}${few ? " · pochi dati" : ""}</small>${verdict}</span><span class="lvk-v"><small>Attesa</small><b>${esc(pct(x.pAdj))}</b></span><span class="lvk-v"><small>Reale</small><b>${esc(pct(x.hit))}</b></span><span class="lvk-v"><small>Rendimento</small><b class="${isNum(x.roi) && x.roi >= 0 ? "pos" : "neg"}">${esc(sign(x.roi))}</b></span></li>`;
   };
   const calib = calRows.length
-    ? `<section class="sd-card"><h3>Attesa e reale <small class="lv-h3s">per minuto di gioco</small></h3><ul class="lvk-list">${[cal.total, ...calRows].filter((x) => x && x.n > 0).map(calRow).join("")}</ul><p class="sd-note">«Attesa» è la probabilità che il motore dava alle giocate (già tarata sul minuto), «Reale» la percentuale centrata davvero. Se Reale resta sotto Attesa di 5 punti o più con almeno 100 giocate per fascia, il modello è troppo ottimista in quella fase e conviene ritoccare la taratura; se sta sopra è prudente.</p></section>`
+    ? `<section class="sd-card"><h3>Attesa e reale <small class="lv-h3s">per minuto di gioco</small></h3><ul class="lvk-list">${[cal.total, ...calRows].filter((x) => x && x.n > 0).map(calRow).join("")}</ul><p class="sd-note">«Attesa» è la probabilità che il motore dava alle occasioni (già tarata sul minuto), «Reale» la percentuale centrata davvero. Se Reale resta sotto Attesa di 5 punti o più con almeno 100 occasioni per fascia, il modello è troppo ottimista in quella fase e conviene ritoccare la taratura; se sta sopra è prudente.</p></section>`
     : "";
   const fam = rows.length
     ? `<section class="sd-card"><h3>Per famiglia di mercato</h3><ul class="sd-list">${rows.map((s) => {

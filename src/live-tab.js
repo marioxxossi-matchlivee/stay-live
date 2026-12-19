@@ -1,6 +1,7 @@
 // Stay Live — modalità LIVE (calcio): collegamento alla schermata. Non tocca index.html: crea da sé il pulsante tondo «Live» e il cassetto che si apre in modo radiale,
 // gli stessi del pulsante Statistiche (statsdrawer.js). Legge SOLO /api/live (nessun credito API-Football, nessun calcolo nel browser).
 import "./design/live.css";
+import "./design/shadow.css";
 import { iconFill } from "./icons.js";
 import { setupStatsFab } from "./statsdrawer.js";
 import { ageText, clockText, liveHtml, visibleBoard } from "./live-view.js";
