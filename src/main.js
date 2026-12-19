@@ -25,7 +25,7 @@ import { buildSchedina, schedinaCandidates, schedinaHtml, schedinaResultHtml, sc
 import { bump, holdRepeat, markSaved, rememberValues, setOpen, swapResults, syncSteppers } from "./schedina-fx.js";
 import { icon, iconFill } from "./icons.js";
 import { absorbClose, clvBadgeHtml, clvDetailHtml, closeItems, playClv } from "./clv.js";
-import { accordionHtml, filterRows, groupByDay, playHeadHtml, searchRows, groupByDayLeague, splitRows } from "./playlist.js";
+import { accordionHtml, dayLabel, filterRows, groupByDay, playHeadHtml, searchRows, groupByDayLeague, splitRows } from "./playlist.js";
 import { showToast } from "./toast.js";
 import { changedPicks, detectNew, dismissNew, freshCount, isFreshPick, loadNewPicks, saveNewPicks } from "./newpicks.js";
 import { enableSheet } from "./sheet.js";
@@ -744,7 +744,7 @@ function renderPlays(note = "") {
   const seg = plays.length ? `<div class="seg" id="pl-seg" role="group" aria-label="Filtro giocate" style="--segn:3;--i:${PL_FILTERS.findIndex(([k]) => k === playUi.filter)}">${PL_FILTERS.map(([k, l]) => `<button type="button" data-plf="${k}" aria-pressed="${playUi.filter === k}">${l}</button>`).join("")}</div>` : "";
   $("#plays-body").innerHTML = `<h2 class="d-title">Le mie giocate</h2>${strip}${plays.length ? playKindHtml(playCounts(ev)) : ""}${seg}
     ${plays.length ? `<div class="pl-search">${icon("search", "sb-ic")}<input id="pl-q" type="search" placeholder="Cerca squadra o campionato…" value="${esc(playUi.q)}" autocomplete="off" enterkeyhint="search" aria-label="Cerca nelle giocate salvate"></div>` : ""}
-    <div class="pl-meta"><span class="pl-status" id="plays-status" aria-live="polite">${esc(note)}</span>${plays.length ? `<button class="btn-s pl-pdf${playSel.on ? " on" : ""}" type="button" data-pl-pdf-mode aria-pressed="${playSel.on}">${icon("file-pdf")}PDF</button>` : ""}<button class="btn-s" type="button" data-collapse-all${anyPlayOpen() ? "" : " hidden"}>${icon("caret-up")}Comprimi tutte</button></div>
+    <div class="pl-meta"><span class="pl-status${playsProgress ? " busy" : ""}" id="plays-status" aria-live="polite">${esc(note || playsProgress || lastUpdateNote())}</span>${plays.length ? `<button class="btn-s pl-pdf${playSel.on ? " on" : ""}" type="button" data-pl-pdf-mode aria-pressed="${playSel.on}">${icon("file-pdf")}PDF</button>` : ""}<button class="btn-s" type="button" data-collapse-all${anyPlayOpen() ? "" : " hidden"}>${icon("caret-up")}Comprimi tutte</button></div>
     <div class="pl-list${ev.rows.length > 40 ? " long" : ""}" id="pl-list">${playPanesHtml(ev)}</div>
     <p class="foot">Le giocate restano salvate in questo dispositivo (non su Supabase). Tira verso il basso per aggiornare i risultati: se una partita finita risulta ancora “in attesa”, riprova tra qualche minuto.</p>`;
   window.scrollTo({ top: y });
@@ -839,31 +839,83 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest("#stats-drawer [data-lr-market]"); if (b) { lrState.market = b.dataset.lrMarket; lrState.more = false; renderLeagueOnly(); }
   if (e.target.closest("#stats-drawer [data-lr-more]")) { lrState.more = !lrState.more; renderLeagueOnly(); }
 });
+/* ---------- Aggiornamento dei risultati delle giocate: continua da qualunque sezione e riprende da dove si era fermato ---------- */
+const PSYNC_KEY = "stayLive.playSync", PDONE_KEY = "stayLive.playsRefreshedAt";
+const lsJson = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+let playSyncAt = lsJson(PSYNC_KEY, {});                      // campionato -> ultimo aggiornamento riuscito (ms): sopravvive alla chiusura dell'app
+let playsRefreshedAt = Number(lsGet(PDONE_KEY, 0)) || 0;     // ultimo giro completo, senza campionati falliti
+let playsProgress = "";                                      // avanzamento del giro in corso, visibile da qualunque sezione
+const lsPut = (k, v) => { try { localStorage.setItem(k, v); } catch { /* non essenziale */ } };
+function playStatus(m) { playsProgress = m; const el = $("#plays-status"); if (el) { el.textContent = m || lastUpdateNote(); el.classList.toggle("busy", Boolean(m)); } }
+function lastUpdateNote() {
+  if (!playsRefreshedAt) return "";
+  const iso = new Date(playsRefreshedAt).toISOString(), day = dayLabel(dayKey(iso), dayKey(new Date().toISOString()));
+  return `Ultimo aggiornamento: ${day.charAt(0).toLowerCase()}${day.slice(1)} alle ${fmtTime.format(new Date(playsRefreshedAt))}`;
+}
+const SYNC_REUSE_MS = 15 * 60e3;                             // come il server: entro 15 minuti non richiama il provider
+let playSyncP = null;
+/**
+ * Aggiorna dal provider i campionati con giocate senza risultato. Un solo giro alla volta (chi lo chiede mentre è in corso riceve lo stesso):
+ * cambiare sezione non lo interrompe. Dopo ogni campionato i risultati vengono letti e salvati subito, e il campionato è segnato come fatto,
+ * così se l'app si chiude il giro riparte da quelli rimasti e non da capo. Restituisce quanti campionati non sono stati raggiunti.
+ */
+function syncPlayLeagues({ force = false } = {}) {
+  return (playSyncP ??= (async () => {
+    const now = Date.now();
+    // Le rinviate, spostate o annullate NON si interrogano: il provider ha già risposto (stato e nuova data), richiamarlo sprecherebbe crediti.
+    const inert = (l) => ["postponed", "superseded", "canceled"].includes(playResults[l.matchId]?.status) || (Date.parse(playResults[l.matchId]?.kickoffAt) > now);
+    const byLeague = new Map();
+    for (const l of plays.flatMap((p) => p.legs)) {
+      if (l.res || inert(l) || !(Date.parse(l.kickoffAt) < now - 100 * 60e3)) continue;
+      if (!byLeague.has(l.league)) byLeague.set(l.league, []);
+      byLeague.get(l.league).push(l);
+    }
+    // Serve un nuovo giro solo se: mai fatto, una partita è finita dopo l'ultimo giro, oppure l'ultimo è più vecchio di 15 minuti (risultato in ritardo)
+    const todo = [...byLeague].filter(([lg, ls]) => { const at = playSyncAt[lg] ?? 0; return force || !at || now - at > SYNC_REUSE_MS || ls.some((l) => Date.parse(l.kickoffAt) + 100 * 60e3 > at); });
+    let failed = 0;
+    for (const [i, [lg, ls]] of todo.entries()) {
+      playStatus(`Aggiorno i campionati… ${i + 1}/${todo.length}`);
+      const url = `/api/sync?league=${encodeURIComponent(lg)}&pending=1`;
+      let ok = false;
+      for (const wait of [0, 8000, 20000]) {                     // limite al minuto del provider: si aspetta e si riprova
+        if (wait) await sleep(wait);
+        try { await getJson(url); ok = true; break; } catch (e) { if (!RATE_RE.test(e.message)) break; }
+      }
+      if (!ok) { failed += 1; continue; }
+      playSyncAt[lg] = Date.now(); lsPut(PSYNC_KEY, JSON.stringify(playSyncAt));
+      try {                                                     // risultati di questo campionato letti e salvati subito
+        const ids = [...new Set(ls.map((l) => l.matchId))];
+        for (let k = 0; k < ids.length; k += 50) Object.assign(playResults, (await getJson(`/api/results?ids=${ids.slice(k, k + 50).map(encodeURIComponent).join(",")}`)).matches);
+        if (absorbResults(plays, playResults)) {
+          savePlays(plays);
+          if (document.body.dataset.view === "plays" && !playSel.on && document.activeElement?.id !== "pl-q") renderPlays();
+        }
+      } catch (e) { console.error("Risultati del campionato:", lg, e); }
+      await sleep(350);                                          // un passo ogni tanto: niente raffica di richieste ravvicinate
+    }
+    if (!failed) { playsRefreshedAt = Date.now(); lsPut(PDONE_KEY, String(playsRefreshedAt)); }
+    return { failed, total: todo.length };
+  })().finally(() => { playSyncP = null; if (!playsBusy) playStatus(""); }));
+}
+/** All'apertura (e quando si torna all'app dopo un po') il giro parte da solo in sottofondo: quando si apre Giocate è già fatto o quasi. */
+let warmAt = 0;
+function warmPlays() {
+  if (document.visibilityState !== "visible" || !plays.length || !hasOpenLegs() || Date.now() - warmAt < 10 * 60e3) return;
+  warmAt = Date.now();
+  void syncPlayLeagues().then(() => { if (document.body.dataset.view === "plays" && !playSel.on && document.activeElement?.id !== "pl-q") renderPlays(); }).catch((e) => console.error("Aggiornamento in sottofondo:", e));
+}
+setTimeout(warmPlays, 3500);
+document.addEventListener("visibilitychange", warmPlays);
 let playsBusy = false;
 async function refreshPlays() {
   if (playsBusy) return;
   playsBusy = true; $("#refresh").classList.add("spin");
-  const set = (m) => { const el = $("#plays-status"); if (el) el.textContent = m; };
+  const set = playStatus;
   try {
     if (plays.length) { set("Aggiorno i pronostici…"); await refreshBoardQuiet(); void ensureTodayFresh(); }   // prima l'elenco più recente (pronostici attuali), poi i risultati
+    const sync = await syncPlayLeagues();
     const ids = pendingMatchIds(plays);
-    if (ids.length) {
-      const now = Date.now();
-      // Campionati con partite iniziate da più di 100 minuti e ancora senza risultato. Le rinviate, spostate o annullate NON si interrogano:
-      // il provider ha già risposto (stato e nuova data), richiamarlo ogni volta sprecherebbe crediti.
-      const inert = (l) => ["postponed", "superseded", "canceled"].includes(playResults[l.matchId]?.status) || (Date.parse(playResults[l.matchId]?.kickoffAt) > now);
-      const stale = [...new Set(plays.flatMap((p) => p.legs).filter((l) => !l.res && !inert(l) && Date.parse(l.kickoffAt) < now - 100 * 60e3).map((l) => l.league))];
-      for (const [i, lg] of stale.entries()) {                    // aggiorna i campionati con partite già finite
-        set(`Aggiorno i campionati… ${i + 1}/${stale.length}`);
-        const url = `/api/sync?league=${encodeURIComponent(lg)}&pending=1`;
-        let ok = false;
-        for (const wait of [0, 8000, 20000]) {                     // limite al minuto del provider: si aspetta e si riprova
-          if (wait) await sleep(wait);
-          try { await getJson(url); ok = true; break; } catch (e) { if (!RATE_RE.test(e.message)) break; }
-        }
-        if (!ok) continue;
-        await sleep(350);                                          // un passo ogni tanto: niente raffica di richieste ravvicinate
-      }
+    if (ids.length) {                                           // risultati già pronti sul server, anche per partite non toccate dal giro sopra
       set("Leggo i risultati…");
       for (let i = 0; i < ids.length; i += 50) Object.assign(playResults, (await getJson(`/api/results?ids=${ids.slice(i, i + 50).map(encodeURIComponent).join(",")}`)).matches);
       if (absorbResults(plays, playResults)) savePlays(plays);
@@ -882,9 +934,10 @@ async function refreshPlays() {
       }
       if (absorbCorners(plays, Object.fromEntries(actualCache))) savePlays(plays);
     }
-    renderPlays(ids.length ? `Risultati aggiornati alle ${fmtTime.format(new Date())}.` : "");
+    playStatus("");
+    renderPlays(sync.failed ? `Aggiornamento parziale: ${sync.failed} ${sync.failed === 1 ? "campionato non raggiunto" : "campionati non raggiunti"}. Riprova tra poco.` : "");
     void loadPlayClv();
-  } catch (e) { renderPlays(`Risultati non disponibili: ${e.message}`); } finally { playsBusy = false; $("#refresh").classList.toggle("spin", state.loading || Boolean(state.syncing)); if (!state.board) autoCorners(); }
+  } catch (e) { renderPlays(`Risultati non disponibili: ${e.message}`); } finally { playsBusy = false; playStatus(""); $("#refresh").classList.toggle("spin", state.loading || Boolean(state.syncing)); if (!state.board) autoCorners(); }
 }
 
 

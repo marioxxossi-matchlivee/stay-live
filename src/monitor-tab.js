@@ -1,10 +1,12 @@
+import "./design/relload.css";
 // Collega la scheda «Affidabilità» alla barra del calcio senza toccare main.js: main.js nasconde le sue viste, qui si mostra/nasconde la nostra.
 const tabbar = document.querySelector(".tabbar");
 const view = document.querySelector("#view-reliability");
-let ctl = null, lrCtl = null, cbCtl = null, kpiCtl = null, clvCtl = null, xgCtl = null, loading = false;
+let totCtl = null, ctl = null, lrCtl = null, cbCtl = null, kpiCtl = null, clvCtl = null, xgCtl = null, loading = false;
 
 /** Schede di Affidabilità, nell'ordine in cui si leggono meglio: titolo, icona e una riga che spiega cosa c'è dentro. Tutte partono CHIUSE e se ne apre una alla volta. */
 const FOLDS = [
+  ["tot-root", "Centrate sul totale", "check-circle", "win", "Su tutto lo storico: quante giocate azzeccate, mercato per mercato"],
   ["rel-root", "Affidabilità dei pronostici", "shield-check", "accent", "1X2, doppia chance, Multigol e primo gol: promesso contro uscito"],
   ["lr-root", "Campionati e mercati", "trophy", "warn", "In quali campionati l'app azzecca di più"],
   ["kpi-root", "Misure oneste", "scales", "accent", "Il modello batte il mercato o solo la media?"],
@@ -44,15 +46,38 @@ function foldAll({ icon }, mv) {
   }
 }
 
+/** Scheletro di caricamento: titolo e sei schede finte che pulsano; poi le schede vere compaiono tutte chiuse, una dopo l'altra. */
+function showSkeleton() {
+  const el = document.createElement("div");
+  el.className = "rel-skel"; el.setAttribute("role", "status"); el.setAttribute("aria-busy", "true"); el.setAttribute("aria-label", "Caricamento di Affidabilità");
+  el.innerHTML = `<div class="sk-hero"><i class="sk"></i><i class="sk"></i><i class="sk"></i></div>${Array.from({ length: 6 }, (_, i) => `<div class="sk-fold" style="--i:${i}"><i class="sk sq"></i><span><i class="sk"></i><i class="sk"></i></span><i class="sk dot"></i></div>`).join("")}`;
+  view.prepend(el); view.classList.add("rel-loading");
+  return el;
+}
+function hideSkeleton(el) {
+  el?.remove(); view.classList.remove("rel-loading");
+  [...view.children].filter((c) => c.matches(".rel-hero,.rel-fold")).forEach((c, i) => c.style.setProperty("--i", String(i)));
+  view.classList.add("rel-ready");
+  setTimeout(() => view.classList.remove("rel-ready"), 1400);
+}
+
 async function open() {
   if (!view) return;
   view.hidden = false;
-  if (ctl) { void kpiCtl?.reload(); void clvCtl?.reload(); void xgCtl?.reload(); void lrCtl?.reload(); void cbCtl?.reload(); return void ctl.reload(); }
+  if (ctl) { void totCtl?.reload(); void kpiCtl?.reload(); void clvCtl?.reload(); void xgCtl?.reload(); void lrCtl?.reload(); void cbCtl?.reload(); return void ctl.reload(); }
   if (loading) return;
   loading = true;
+  const skel = showSkeleton();                              // finché le schede non sono pronte si vede solo lo scheletro
   try {
     const mod = await import("./monitor.js");
     ctl = mod.mountMonitor(view.querySelector("#rel-root"));
+    // Centrate sul totale: per ogni mercato, su tutto lo storico, quante volte l'esito più probabile è uscito.
+    try {
+      const [th, fmt] = await Promise.all([import("./totalhits.js"), import("./format.js")]);
+      let totHost = view.querySelector("#tot-root");
+      if (!totHost) { totHost = document.createElement("div"); totHost.id = "tot-root"; view.querySelector("#rel-root").before(totHost); }
+      totCtl = th.mountTotalHits(totHost, { esc: fmt.esc, pct: fmt.pct });
+    } catch (e) { console.error("Centrate sul totale non caricata:", e); }
     // Misure oneste (scarto dal mercato, abilità per mercato, centro per fascia): in cima, prima del Brier assoluto.
     try {
       const [kp, fmt] = await Promise.all([import("./kpireliability.js"), import("./format.js")]);
@@ -94,7 +119,7 @@ async function open() {
   } catch (e) {
     console.error("Affidabilità non caricata:", e);
     view.querySelector("#rel-root").innerHTML = `<p style="padding:24px;text-align:center;color:var(--mute)">Impossibile caricare la sezione. Riprova più tardi: il resto dell'app funziona.</p>`;
-  } finally { loading = false; }
+  } finally { loading = false; hideSkeleton(skel); }
 }
 
 tabbar?.addEventListener("click", (e) => {
