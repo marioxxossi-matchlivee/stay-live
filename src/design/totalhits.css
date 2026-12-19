@@ -24,3 +24,5 @@
 @keyframes totFill{from{width:0}}
 .tot-skel{display:grid;gap:12px}.tot-skel i{display:block;height:44px;border-radius:14px;background:var(--sl-s3)}
 @media (prefers-reduced-motion:reduce){.rel-fold[open] .tot-bar i,.rel-fold[open] .tot-row{animation:none}}
+
+.tot-seg{grid-template-columns:repeat(2,1fr);margin:0 0 14px}
