@@ -8,6 +8,7 @@ import "./design/refine.css";
 import "./design/insights.css";
 import "./design/schedina.css";
 import "./design/nav.css";
+import "./navslide.js";
 import "./design/giocate.css";
 import { dayKey, dayParts, eur, esc, fmtTime, num, pct } from "./format.js";
 import { buildPlaysPdf } from "./report.js";
