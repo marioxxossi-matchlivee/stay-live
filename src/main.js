@@ -7,6 +7,8 @@ import "./design/matchcard.css";
 import "./design/refine.css";
 import "./design/insights.css";
 import "./design/schedina.css";
+import "./design/nav.css";
+import "./design/giocate.css";
 import { dayKey, dayParts, eur, esc, fmtTime, num, pct } from "./format.js";
 import { buildPlaysPdf } from "./report.js";
 import { renderAfDetail } from "./afdetail.js";
@@ -648,7 +650,7 @@ const playItemHtml = (r) => {
   const note = ch ? `<div class="np-note"><span>Ora il pronostico è <b>${esc(ch.label)}</b> (hai salvato <b>${esc(r.legs[0].label)}</b>).</span><button class="btn-s accent" type="button" data-np-switch="${esc(r.legs[0].matchId)}">${icon("swap")}Passa al nuovo esito</button></div>` : "";
   return accordionHtml({ id: `p:${r.play.id}`, open: openAcc.has(`p:${r.play.id}`), cls: `pl st-${r.status}${ch ? " np-changed" : ""}`, headCls: "pl-head", head: playHeadHtml(r).replace('<span class="pl-end">', `<span class="pl-end">${clvBadgeHtml(cv, { short: true })}${chip}`), body: `<div class="pl-pane">${note}${clvDetailHtml(cv, r.legs)}${playBody(r)}</div>` });
 };
-const playUi = { filter: "all", q: "" };
+const playUi = { filter: "all", q: "", kind: "single" };
 const PL_FILTERS = [["all", "Tutte"], ["pending", "In attesa"], ["done", "Concluse"]];
 /** Modalità «crea PDF»: ogni giocata ha il suo cerchio di selezione a sinistra. */
 const playSel = { on: false, ids: new Set() };
@@ -658,14 +660,19 @@ function visiblePlayRows() {
   const textOf = (r) => r.legs.map((l) => `${l.home} ${l.away} ${leagueName(l.league)} ${l.label}`).join(" ");
   return searchRows(filterRows(evaluate(plays, playResults).rows, playUi.filter), playUi.q, textOf);
 }
-function playListHtml(ev) {
-  if (!plays.length) return `<div class="empty"><p>Nessuna giocata salvata. Salvale dal segnalibro nella lista delle partite: il giorno dopo le troverai qui, confrontate con i risultati.</p><button class="primary btn-l" type="button" data-goto="matches">${icon("soccer-ball")}Vai alle partite</button></div>`;
-  const byState = filterRows(ev.rows, playUi.filter);
-  const textOf = (r) => r.legs.map((l) => `${l.home} ${l.away} ${leagueName(l.league)} ${l.label}`).join(" ");
-  const rows = searchRows(byState, playUi.q, textOf);
-  if (!rows.length) return `<p class="empty">${playUi.q.trim() ? `Nessuna giocata trovata per «${esc(playUi.q.trim())}».` : playUi.filter === "pending" ? "Nessuna giocata in attesa." : "Nessuna giocata conclusa."}</p>`;
+/** Una giocata è «schedina» se è multipla (o ha più di una gamba), altrimenti «singola». */
+const playKind = (r) => (r.play.kind === "multiple" || r.legs.length !== 1 ? "multi" : "single");
+const playTextOf = (r) => r.legs.map((l) => `${l.home} ${l.away} ${leagueName(l.league)} ${l.label}`).join(" ");
+/** Giocate dopo filtro per stato e ricerca (singole e schedine insieme). */
+const playRowsOf = (ev) => searchRows(filterRows(ev.rows, playUi.filter), playUi.q, playTextOf);
+function playPaneHtml(rows, kind) {
+  if (!rows.length) {
+    const n = kind === "multi" ? "schedina" : "singola";
+    const msg = playUi.q.trim() ? `Nessuna ${n} trovata per «${esc(playUi.q.trim())}».` : playUi.filter === "pending" ? `Nessuna ${n} in attesa.` : playUi.filter === "done" ? `Nessuna ${n} conclusa.` : `Nessuna ${n} salvata.${kind === "multi" ? " Creala dalla Schedina in cima alla lista delle partite." : " Salvala dal segnalibro nella lista delle partite."}`;
+    return `<p class="empty">${msg}</p>`;
+  }
   const dups = duplicateMatchIds(plays);
-  const leagueOf = (r) => (r.play.kind === "single" && r.legs[0] ? { key: r.legs[0].league, label: leagueName(r.legs[0].league) } : { key: "multi", label: "Multiple" });
+  const leagueOf = (r) => (r.play.kind === "single" && r.legs[0] ? { key: r.legs[0].league, label: leagueName(r.legs[0].league) } : { key: "multi", label: "Schedine" });
   const item = (r) => { const html = withSel(playItemHtml(r), r); return r.play.kind === "single" && dups.has(r.legs[0]?.matchId) ? html.replace('<span class="pl-end">', '<span class="pl-end"><span class="pl-dup" title="Hai salvato questa partita con due esiti diversi">esito doppio</span>') : html; };
   const day = (g) => `<section class="pl-day"><h3 class="grp">${esc(g.label)}</h3>${g.leagues.map((l) => `<h4 class="pl-lg">${esc(l.label)}<small>${l.rows.length}</small></h4>${l.rows.map(item).join("")}`).join("")}</section>`;
   const { soon, late, done } = splitRows(rows);
@@ -676,6 +683,41 @@ function playListHtml(ev) {
   if (done.length) { if (soon.length || late.length) out.push(sec("Concluse", done.length)); out.push(...groupByDayLeague(done, leagueOf).map(day)); }
   return out.join("");
 }
+/** Elenco a due pannelli affiancati (Singole | Schedine): il selettore in alto li fa scorrere di lato. */
+function playPanesHtml(ev) {
+  if (!plays.length) return `<div class="empty"><p>Nessuna giocata salvata. Salvale dal segnalibro nella lista delle partite: il giorno dopo le troverai qui, confrontate con i risultati.</p><button class="primary btn-l" type="button" data-goto="matches">${icon("soccer-ball")}Vai alle partite</button></div>`;
+  const rows = playRowsOf(ev);
+  const pane = (k) => `<div class="pl-pane${playUi.kind === k ? " on" : ""}" data-plp="${k}"${playUi.kind === k ? "" : " inert"}>${playPaneHtml(rows.filter((r) => playKind(r) === k), k)}</div>`;
+  return `<div class="pl-track${playUi.kind === "multi" ? " k-multi" : ""}">${pane("single")}${pane("multi")}</div>`;
+}
+const playCounts = (ev) => { const rows = playRowsOf(ev); return { single: rows.filter((r) => playKind(r) === "single").length, multi: rows.filter((r) => playKind(r) === "multi").length }; };
+const playKindHtml = (c) => `<div class="seg pl-kind" id="pl-kind" role="group" aria-label="Tipo di giocata" style="--segn:2;--i:${playUi.kind === "multi" ? 1 : 0}"><button type="button" data-plk="single" aria-pressed="${playUi.kind === "single"}">${icon("target")}Singole<small data-plk-n="single">${c.single}</small></button><button type="button" data-plk="multi" aria-pressed="${playUi.kind === "multi"}">${icon("receipt")}Schedine<small data-plk-n="multi">${c.multi}</small></button></div>`;
+/** Ridisegna i due pannelli e i contatori del selettore (dopo un cambio di filtro o di ricerca). */
+function refreshPlayList() {
+  const ev = evaluate(plays, playResults), list = $("#pl-list");
+  if (list) list.innerHTML = playPanesHtml(ev);
+  const c = playCounts(ev);
+  for (const k of ["single", "multi"]) { const n = $(`[data-plk-n="${k}"]`); if (n && n.textContent !== String(c[k])) { n.textContent = String(c[k]); n.animate?.([{ transform: "scale(1.35)" }, { transform: "scale(1)" }], { duration: 320, easing: "cubic-bezier(.34,1.45,.5,1)" }); } }
+  syncCollapseBtn();
+}
+/** Passa da Singole a Schedine (o viceversa): il selettore e i pannelli scorrono, le righe del pannello che arriva entrano a cascata. */
+function setPlayKind(k) {
+  if (playUi.kind === k) return;
+  playUi.kind = k;
+  const seg = $("#pl-kind");
+  seg?.style.setProperty("--i", k === "multi" ? "1" : "0");
+  for (const b of seg?.querySelectorAll("[data-plk]") ?? []) b.setAttribute("aria-pressed", String(b.dataset.plk === k));
+  $(".pl-track")?.classList.toggle("k-multi", k === "multi");
+  for (const p of document.querySelectorAll("#pl-list .pl-pane")) {
+    const on = p.dataset.plp === k;
+    p.classList.toggle("on", on); p.toggleAttribute("inert", !on);
+    if (on) {
+      [...p.querySelectorAll(".acc.pl")].slice(0, 10).forEach((el, i) => el.style.setProperty("--i", String(i)));
+      p.classList.remove("pl-in"); void p.offsetWidth; p.classList.add("pl-in");
+      clearTimeout(p._in); p._in = setTimeout(() => p.classList.remove("pl-in"), 1000);
+    }
+  }
+}
 const anyPlayOpen = () => [...openAcc].some((k) => k.startsWith("p:"));
 function renderPlays(note = "") {
   pickChanges = changedPicks(plays, state.matches);
@@ -684,10 +726,10 @@ function renderPlays(note = "") {
   const netVal = net.n ? `${net.profit >= 0 ? "+" : "−"}${eur(Math.abs(net.profit))}` : "—";
   const strip = plays.length ? `<div class="pl-sum pl-strip">${tile("Centrate", t.won + t.lost ? `${t.won} su ${t.won + t.lost}${t.rate != null ? ` · ${pct(t.rate)}` : ""}` : "—", t.won + t.lost && t.rate >= 0.5 ? "good" : "")}${tile("In attesa", String(t.pending))}${tile("Netto", netVal, net.n ? (net.profit >= 0 ? "good" : "bad") : "", net.n ? `1 € a giocata · ${net.n} con quota` : "serve la quota salvata")}</div>` : "";
   const seg = plays.length ? `<div class="seg" id="pl-seg" role="group" aria-label="Filtro giocate" style="--segn:3;--i:${PL_FILTERS.findIndex(([k]) => k === playUi.filter)}">${PL_FILTERS.map(([k, l]) => `<button type="button" data-plf="${k}" aria-pressed="${playUi.filter === k}">${l}</button>`).join("")}</div>` : "";
-  $("#plays-body").innerHTML = `<h2 class="d-title">Le mie giocate</h2>${strip}${seg}
+  $("#plays-body").innerHTML = `<h2 class="d-title">Le mie giocate</h2>${strip}${plays.length ? playKindHtml(playCounts(ev)) : ""}${seg}
     ${plays.length ? `<div class="pl-search">${icon("search", "sb-ic")}<input id="pl-q" type="search" placeholder="Cerca squadra o campionato…" value="${esc(playUi.q)}" autocomplete="off" enterkeyhint="search" aria-label="Cerca nelle giocate salvate"></div>` : ""}
     <div class="pl-meta"><span class="pl-status" id="plays-status" aria-live="polite">${esc(note)}</span>${plays.length ? `<button class="btn-s pl-pdf${playSel.on ? " on" : ""}" type="button" data-pl-pdf-mode aria-pressed="${playSel.on}">${icon("file-pdf")}PDF</button>` : ""}<button class="btn-s" type="button" data-collapse-all${anyPlayOpen() ? "" : " hidden"}>${icon("caret-up")}Comprimi tutte</button></div>
-    <div class="pl-list${ev.rows.length > 40 ? " long" : ""}" id="pl-list">${playListHtml(ev)}</div>
+    <div class="pl-list${ev.rows.length > 40 ? " long" : ""}" id="pl-list">${playPanesHtml(ev)}</div>
     <p class="foot">Le giocate restano salvate in questo dispositivo (non su Supabase). Tira verso il basso per aggiornare i risultati: se una partita finita risulta ancora “in attesa”, riprova tra qualche minuto.</p>`;
   window.scrollTo({ top: y });
   syncStatsFab(); paintPlaySel();
@@ -723,14 +765,12 @@ function setPlayFilter(f) {
   const seg = $("#pl-seg");
   seg?.style.setProperty("--i", String(PL_FILTERS.findIndex(([k]) => k === f)));
   for (const b of seg?.querySelectorAll("[data-plf]") ?? []) b.setAttribute("aria-pressed", String(b.dataset.plf === f));
-  const list = $("#pl-list"); if (list) list.innerHTML = playListHtml(evaluate(plays, playResults));
-  syncCollapseBtn();
+  refreshPlayList();
 }
 /** Ricerca rapida nelle giocate salvate: aggiorna solo l'elenco (la casella non viene ricreata, la tastiera resta aperta). */
 function setPlayQuery(q) {
   playUi.q = q;
-  const list = $("#pl-list"); if (list) list.innerHTML = playListHtml(evaluate(plays, playResults));
-  syncCollapseBtn();
+  refreshPlayList();
 }
 function syncCollapseBtn() { const b = $("[data-collapse-all]"); if (b) b.hidden = !anyPlayOpen(); }
 /** Apre/chiude una fisarmonica: classe (animazione in CSS), aria-expanded e inert; lo stato resta in openAcc. */
@@ -921,6 +961,7 @@ document.addEventListener("click", (e) => {
   if (del) deletePlay(del.dataset.delPlay);
   const acch = t.closest(".acc-head"); if (acch) toggleAcc(acch.closest(".acc"));
   const plf = t.closest("[data-plf]"); if (plf) setPlayFilter(plf.dataset.plf);
+  const plk = t.closest("[data-plk]"); if (plk) setPlayKind(plk.dataset.plk);
   if (t.closest("[data-collapse-all]")) { for (const a of document.querySelectorAll("#pl-list .acc.open")) toggleAcc(a, false); }
   const go = t.closest("[data-goto]"); if (go) showView(go.dataset.goto);
   // PDF di riepilogo dalle giocate salvate: modalità selezione, barra in basso, creazione del file
@@ -1115,17 +1156,33 @@ async function manualRefresh() {
   if (state.board && f) showToast(state.board.builtAt === before ? `Già aggiornato: ultimo giro ${f.label}${f.tail}` : `Dati aggiornati: ${f.label}${f.tail}`);
 }
 
+const VIEW_ORDER = ["matches", "plays", "reliability", "settings"];
+let curView = "matches";
+/** Sezione che esce: resta sovrapposta e scivola via mentre la nuova entra dal lato opposto. */
+function slideOut(el, dir) {
+  if (!el || reduceMotion()) return;
+  el.hidden = false; el.style.setProperty("--dx", String(-dir)); el.classList.add("leaving");
+  clearTimeout(el._lv);
+  el._lv = setTimeout(() => { el.classList.remove("leaving"); if (el.id !== `view-${curView}`) el.hidden = true; }, 440);
+}
 function showView(name) {
+  for (const el of document.querySelectorAll(".view.leaving")) { clearTimeout(el._lv); el.classList.remove("leaving"); el.hidden = true; }   // un cambio rapido chiude subito l'uscita precedente
+  const prev = curView, dir = VIEW_ORDER.indexOf(name) >= VIEW_ORDER.indexOf(prev) ? 1 : -1;
+  curView = name;
   for (const v of VIEWS) {
     const el = $(`#view-${v}`), on = v === name;
+    el.style.setProperty("--dx", String(dir));
     if (on && el.hidden) { el.hidden = false; el.classList.remove("enter"); void el.offsetWidth; el.classList.add("enter"); }
     else if (!on) el.hidden = true;
   }
+  const rel = $("#view-reliability");
+  if (rel) { rel.style.setProperty("--dx", String(dir)); rel.classList.add("enter"); }     // la mostra monitor-tab.js: l'ingresso parte quando diventa visibile
   for (const b of document.querySelectorAll(".tab-item")) { if (b.dataset.view === name) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
   document.body.dataset.view = name;
   if (name !== "plays") { setPdfMode(false); closeStatsDrawer(); }
   syncStatsFab();
   window.scrollTo({ top: 0 });
+  if (prev !== name) requestAnimationFrame(() => slideOut($(`#view-${prev}`), dir));      // dopo che main e monitor-tab hanno nascosto la vecchia: la si rimostra per farla uscire
   if (name === "plays") { renderPlays(); void loadLeagueReliability(); refreshPlays(); }
   if (name === "matches") { animateNext = true; render(); }
   if (name === "settings") { loadUsage(); loadEngineUi(); }
