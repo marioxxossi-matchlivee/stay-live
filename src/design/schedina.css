@@ -12,6 +12,9 @@
 /* La colonna della lista non si allarga mai oltre lo schermo, qualunque cosa contenga */
 .list{grid-template-columns:minmax(0,1fr)}
 
+/* «fx» è anche una classe globale (.fx{display:grid} dei punteggi): sulla schedina va neutralizzata, altrimenti per qualche secondo la scheda si allarga */
+.sch.fx{display:block;gap:0;grid-template-columns:none}
+
 /* Intestazione */
 .sch-head{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .sch-ico{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:13px;background:var(--sl-accent-tint);color:var(--sl-accent);font-size:21px;transition:transform .45s var(--ease-spring),background-color .3s var(--ease-out),color .3s var(--ease-out)}
@@ -30,7 +33,7 @@
 .sch.open .sch-caret{transform:rotate(180deg);color:var(--sl-accent)}
 
 /* Apertura e chiusura: l'altezza scorre da 0 al contenuto, che sfuma e si sposta leggermente */
-.sch-body{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .45s var(--ease-out),visibility 0s linear .45s}
+.sch-body{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .45s var(--ease-out),visibility 0s linear .45s}
 .sch.open .sch-body{grid-template-rows:1fr;visibility:visible;transition:grid-template-rows .45s var(--ease-out),visibility 0s}
 .sch-bi{min-height:0;min-width:0;max-width:100%;overflow:hidden;padding:0 14px;opacity:0;transform:translateY(-8px);transition:opacity .2s var(--ease-out),transform .4s var(--ease-out)}
 .sch.open .sch-bi{opacity:1;transform:none;transition:opacity .35s var(--ease-out) .08s,transform .45s var(--ease-out) .05s}
