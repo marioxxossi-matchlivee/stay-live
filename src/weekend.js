@@ -9,6 +9,12 @@ import { icon } from "./icons.js";
 export const SCHEDINA = { minOptP: 0.5, autoMax: 8, targets: [1.5, 2, 3, 5, 10], minTarget: 1.1, maxTarget: 50, maxLegs: 15 };
 const DC = { dc1x: "1X", dcx2: "X2", dc12: "12" };
 
+/** Gruppi di mercato selezionabili come «preferiti» (priorità per il motore). */
+export const SCH_MARKETS = [["1x2", "1X2"], ["dc", "Doppia chance"], ["ou15", "Over/Under 1,5"], ["ou25", "Over/Under 2,5"], ["ou35", "Over/Under 3,5"], ["gg", "Gol/NoGol"], ["combo", "Combo"]];
+const GRP = { home: "1x2", draw: "1x2", away: "1x2", dc1x: "dc", dcx2: "dc", dc12: "dc", over15: "ou15", under15: "ou15", over25: "ou25", under25: "ou25", over35: "ou35", under35: "ou35", btts: "gg", nobtts: "gg" };
+const PREF_BONUS = 25;     // peso di una gamba nei mercati preferiti: molto più grande di qualunque differenza di probabilità → i preferiti vengono prima, poi si completa con gli altri
+export const cleanMarkets = (arr) => [...new Set((Array.isArray(arr) ? arr : []).filter((k) => SCH_MARKETS.some((m) => m[0] === k)))];
+
 const LABEL = { home: "1", draw: "X", away: "2", dc1x: "1X", dcx2: "X2", dc12: "12", over15: "Over 1,5", under15: "Under 1,5", over25: "Over 2,5", under25: "Under 2,5", over35: "Over 3,5", under35: "Under 3,5", btts: "Gol", nobtts: "No Gol" };
 
 /** Per ogni partita non iniziata le opzioni possibili: esiti con quota REALE e probabilità >= minOptP, più (se `combos`) le combo con quota STIMATA. */
@@ -18,22 +24,23 @@ export function schedinaCandidates(matches, now = Date.now(), { combos = true } 
     const t = Date.parse(m.kickoffAt);
     if (m.status !== "scheduled" || !Number.isFinite(t) || t <= now || !m.mk?.x) continue;
     const opts = [];
-    for (const [key, label] of Object.entries(LABEL)) { const x = m.mk.x[key]; if (x && x.o > 1 && x.p >= SCHEDINA.minOptP) opts.push({ m, key, label, p: x.p, pLow: x.l ?? x.p, odds: x.o, est: false }); }
-    if (combos) for (const c of combosOf(m)?.all ?? []) if (c.p >= SCHEDINA.minOptP && c.odds > 1) opts.push({ m, key: c.key, label: c.label, p: c.p, pLow: c.p, odds: c.odds, est: true });
+    for (const [key, label] of Object.entries(LABEL)) { const x = m.mk.x[key]; if (x && x.o > 1 && x.p >= SCHEDINA.minOptP) opts.push({ m, key, label, grp: GRP[key], p: x.p, pLow: x.l ?? x.p, odds: x.o, est: false }); }
+    if (combos) for (const c of combosOf(m)?.all ?? []) if (c.p >= SCHEDINA.minOptP && c.odds > 1) opts.push({ m, key: c.key, label: c.label, grp: "combo", p: c.p, pLow: c.p, odds: c.odds, est: true });
     if (opts.length) out.push({ m, opts });
   }
   return out;
 }
 
 /** Sceglie esattamente `n` partite (una opzione ciascuna) con la massima probabilità che escano tutte e quota totale >= `t` (programmazione dinamica). null se impossibile. */
-function solve(cands, n, t) {
+function solve(cands, n, t, prefer = []) {
+  const pset = new Set(prefer);
   const STEP = 0.005, Wt = Math.ceil(Math.log(t) / STEP), K = n + 1, W = Wt + 1, M = cands.length, NEG = -1e9;
   let prev = new Float64Array(K * W).fill(NEG); prev[0] = 0;
   const ch = [], pw = [];
   for (let i = 0; i < M; i += 1) {
     const cur = Float64Array.from(prev), c = new Uint8Array(K * W), q = new Int16Array(K * W);
     cands[i].opts.forEach((o, oi) => {
-      const lo = Math.floor(Math.log(o.odds) / STEP), lp = Math.log(o.p);
+      const lo = Math.floor(Math.log(o.odds) / STEP), lp = Math.log(o.p) + (pset.has(o.grp) ? PREF_BONUS : 0);
       for (let k = 1; k < K; k += 1) for (let w0 = 0; w0 < W; w0 += 1) {
         const v = prev[(k - 1) * W + w0]; if (v <= NEG / 2) continue;
         const w = Math.min(Wt, w0 + lo), idx = k * W + w;
@@ -49,21 +56,28 @@ function solve(cands, n, t) {
 }
 
 /** La schedina: `n` gambe (0 = automatico: il numero con più probabilità di uscita, fino a maxLegs). Se la quota obiettivo non è raggiungibile abbassa l'obiettivo e lo dice (`reached` = false). */
-export function buildSchedina(cands, target, n = 0) {
+export function buildSchedina(cands, target, n = 0, prefer = []) {
+  const pref = cleanMarkets(prefer);
   const t0 = Math.min(SCHEDINA.maxTarget, Math.max(SCHEDINA.minTarget, Number(target) || 2));
   if (!cands.length) return null;
   const ns = n > 0 ? [Math.min(n, SCHEDINA.maxLegs, cands.length)] : Array.from({ length: Math.min(SCHEDINA.autoMax, cands.length) }, (_, i) => i + 1);
   for (let t = t0, step = 0; step < 80; step += 1, t = Math.max(1.01, t0 / 1.04 ** step)) {
     let best = null;
     for (const k of ns) {
-      const legs = solve(cands, k, t); if (!legs) continue;
+      const legs = solve(cands, k, t, pref); if (!legs) continue;
       const p = legs.reduce((x, l) => x * l.p, 1);
       if (!best || p > best.p) best = { legs, p };
     }
     if (best) {
       const legs = best.legs.sort((a, b) => Date.parse(a.m.kickoffAt) - Date.parse(b.m.kickoffAt));
       const odds = legs.reduce((x, l) => x * l.odds, 1), pLow = legs.reduce((x, l) => x * l.pLow, 1);
-      return { legs, odds, p: best.p, pLow, target: t0, reached: odds >= t0, ev: best.p * odds - 1, est: legs.some((l) => l.est) };
+      const res = { legs, odds, p: best.p, pLow, target: t0, reached: odds >= t0, ev: best.p * odds - 1, est: legs.some((l) => l.est) };
+      if (pref.length) {                  // confronto con la schedina 100% automatica (stessa quota obiettivo e stesse gambe, nessuna priorità)
+        const base = buildSchedina(cands, target, n);
+        res.prefer = pref; res.prefN = legs.filter((l) => pref.includes(l.grp)).length;
+        res.base = base ? { p: base.p, odds: base.odds, legs: base.legs.length } : null;
+      }
+      return res;
     }
   }
   return null;
@@ -93,7 +107,8 @@ export function fmtCount(kind, v, est = false) {
 export function schedinaSub(s) {
   if (!s) return "nessuna giocata disponibile";
   const n = s.legs.length;
-  return `${n} ${n === 1 ? "gamba" : "gambe"} · quota ${s.est ? "~" : ""}${num(s.odds)} · esce nel ${pct(s.p)}${s.reached ? "" : " · obiettivo non raggiunto"}`;
+  const loss = s.base ? Math.max(0, s.base.p - s.p) : 0;
+  return `${n} ${n === 1 ? "gamba" : "gambe"} · quota ${s.est ? "~" : ""}${num(s.odds)} · esce nel ${pct(s.p)}${loss >= 0.005 ? ` · −${(loss * 100).toFixed(1).replace(".", ",")} pt` : ""}${s.reached ? "" : " · obiettivo non raggiunto"}`;
 }
 
 /** Scudetti sovrapposti mostrati nell'intestazione a scheda chiusa. */
@@ -109,6 +124,19 @@ const stepper = ({ kind, label, value, mode, attr, min, max }) => `<div class="s
     <button class="sch-sb" type="button" data-sch-step="${kind}" data-dir="1" aria-label="Aumenta: ${label}"${value >= max ? " disabled" : ""}>${icon("plus")}</button>
   </div></div>`;
 
+const fmtPts = (v) => (v * 100).toFixed(1).replace(".", ",");
+/** Avviso: quanta probabilità si perde dando priorità ai mercati scelti rispetto alla schedina 100% automatica. */
+function costHtml(s) {
+  if (!s.base) return "";
+  const loss = Math.max(0, s.base.p - s.p), rel = s.base.p ? loss / s.base.p : 0;
+  const tone = loss < 0.005 ? "ok" : loss < 0.05 ? "mid" : "high";
+  const title = tone === "ok" ? "Nessuna perdita di probabilità" : `Perdi ${fmtPts(loss)} punti di probabilità`;
+  const n = s.legs.length;
+  return `<div class="sch-cost ${tone}" role="status"><span class="sch-cost-ic">${icon(tone === "ok" ? "check" : "warning")}</span>
+    <span class="sch-cost-tx"><b>${esc(title)}</b><small>Automatica al 100%: ${esc(pct(s.base.p))} · quota ${esc(num(s.base.odds))}</small><small>La tua: ${esc(pct(s.p))} · quota ${esc(num(s.odds))}</small><small>${s.prefN} ${s.prefN === 1 ? "gamba" : "gambe"} su ${n} nei mercati scelti</small></span>
+    <span class="sch-cost-n">${tone === "ok" ? "0%" : `−${Math.round(rel * 100)}%`}</span></div>`;
+}
+
 /** Parte che cambia quando cambiano quota, gambe o combo: la schedina vera e propria (biglietto, totali, avvisi, salvataggio). */
 export function schedinaResultHtml(s, { fmt = (iso) => iso, league = (id) => id, saved = false } = {}) {
   if (!s) return `<div class="sch-empty">${icon("receipt")}<b>Nessuna schedina possibile</b><span>Servono giocate con probabilità di almeno ${esc(pct(SCHEDINA.minOptP))} e quota reale.</span></div>`;
@@ -123,13 +151,14 @@ export function schedinaResultHtml(s, { fmt = (iso) => iso, league = (id) => id,
       <div class="sch-tile ${s.ev < 0 ? "neg" : "pos"}"><small>Valore atteso</small><b data-count="${s.ev}" data-kind="ev">${esc(fmtCount("ev", s.ev))}</b></div>
     </div>
     <div class="sch-pbar" aria-hidden="true"><i style="--w:${Math.max(0, Math.min(1, s.p)).toFixed(3)}"></i></div></div>
+  ${costHtml(s)}
   <p class="sch-note">Probabilità prudente <b>${esc(pct(s.pLow))}</b> · valore atteso ${s.est ? "calcolato con quote stimate" : "sulla quota reale"}.</p>
   ${s.reached ? "" : `<p class="sch-warn">${icon("warning")}<span>Obiettivo ${esc(num(s.target, 1))} non raggiunto: con ${n} ${word} e le partite disponibili si arriva a quota ${esc(num(s.odds))}. Servono più gambe o più partite.</span></p>`}
   <button class="sch-save${saved ? " is-saved" : ""}" type="button" data-act="sch-save"${saved ? " disabled" : ""}><span class="sch-svic">${icon("bookmark")}${icon("check")}</span><span data-sch-svt>${saved ? "Salvata in Giocate" : "Salva in Giocate"}</span></button>`;
 }
 
 /** Scheda a fisarmonica sopra la lista: intestazione con riepilogo, comandi (− / + e inserimento manuale) e risultato. `saved` = già in Giocate. */
-export function schedinaHtml(s, target, { legs: nLegs = 0, combos = true, fmt = (iso) => iso, league = (id) => id, saved = false, open = false } = {}) {
+export function schedinaHtml(s, target, { legs: nLegs = 0, combos = true, markets = [], fmt = (iso) => iso, league = (id) => id, saved = false, open = false } = {}) {
   const t = clampTarget(Number(String(target).replace(",", ".")));
   return `<section class="sch${open ? " open" : ""}" data-sch>
   <button class="sch-head" type="button" data-sch-toggle aria-expanded="${open ? "true" : "false"}" aria-controls="sch-body">
@@ -142,6 +171,9 @@ export function schedinaHtml(s, target, { legs: nLegs = 0, combos = true, fmt = 
     <div class="sch-ctrl">
       ${stepper({ kind: "target", label: "Quota obiettivo", value: t, mode: "decimal", attr: "data-sch-target", min: SCHEDINA.minTarget, max: SCHEDINA.maxTarget })}
       ${stepper({ kind: "legs", label: "Gambe", value: clampLegs(nLegs), mode: "numeric", attr: "data-sch-legs", min: 0, max: SCHEDINA.maxLegs })}
+      <div class="sch-mk" role="group" aria-label="Mercati preferiti"><span class="sch-fl">Mercati preferiti</span>
+        <div class="sch-chips"><button type="button" class="sch-chip" data-sch-mk="" aria-pressed="${cleanMarkets(markets).length === 0}">${icon("lightning")}<span>Auto</span></button>${SCH_MARKETS.map(([k, l]) => `<button type="button" class="sch-chip" data-sch-mk="${k}" aria-pressed="${cleanMarkets(markets).includes(k)}">${icon("check")}<span>${l}</span></button>`).join("")}</div>
+        <small class="sch-mkh">Il motore usa prima i mercati scelti e completa con gli altri solo se serve.</small></div>
       <label class="sch-sw"><input type="checkbox" data-sch-combo${combos ? " checked" : ""}><i class="sch-knob"></i><span>Includi combo <small>(quota stimata)</small></span></label>
     </div>
     <div class="sch-res" data-sch-res>${schedinaResultHtml(s, { fmt, league, saved })}</div>

@@ -21,8 +21,8 @@ import { dqChipHtml, dqListHtml, saveDayState } from "./dataquality.js";
 import { absorbCorners, absorbResults, addPlay, evaluate, legFromItem, simulatedNet, loadPlays, pendingCornerIds, pendingMatchIds, playFromItem, savePlays, signature, duplicateMatchIds } from "./plays.js";
 import { cornerHtml } from "./corners.js";
 import { actionsHtml, comboHtml, comboListHtml, combosOf, panelHtml, pickBannerHtml, probBarHtml } from "./cardparts.js";
-import { buildSchedina, schedinaCandidates, schedinaHtml, schedinaResultHtml, schedinaSub, schedinaStack, stepTarget, stepLegs, parseTarget, parseLegs, fmtTarget, fmtLegs } from "./weekend.js";
-import { bump, holdRepeat, markSaved, rememberValues, setOpen, swapResults, syncSteppers } from "./schedina-fx.js";
+import { cleanMarkets, buildSchedina, schedinaCandidates, schedinaHtml, schedinaResultHtml, schedinaSub, schedinaStack, stepTarget, stepLegs, parseTarget, parseLegs, fmtTarget, fmtLegs } from "./weekend.js";
+import { bump, holdRepeat, markSaved, rememberValues, setOpen, swapResults, syncChips, syncSteppers } from "./schedina-fx.js";
 import { icon, iconFill } from "./icons.js";
 import { absorbClose, clvBadgeHtml, clvDetailHtml, closeItems, playClv } from "./clv.js";
 import { accordionHtml, dayLabel, filterRows, groupByDay, playHeadHtml, searchRows, groupByDayLeague, splitRows } from "./playlist.js";
@@ -324,6 +324,7 @@ function renderSaveDay() {
 const SCH_KEY = "stayLive.schedinaTarget";
 let schTarget = (() => { try { return Number(localStorage.getItem(SCH_KEY)) || 2; } catch { return 2; } })();
 const lsGet = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
+let schMarkets = (() => { try { return cleanMarkets(JSON.parse(lsGet("stayLive.schedinaMarkets", "[]"))); } catch { return []; } })();
 let schLegs = Number(lsGet("stayLive.schedinaLegs", 0)) || 0, schCombos = lsGet("stayLive.schedinaCombos", "1") !== "0";
 let schOpen = false, schLast = null;
 function schedinaPlay(sch) {
@@ -332,7 +333,7 @@ function schedinaPlay(sch) {
 }
 const schBuild = () => {
   const pool = state.matches.filter((m) => inScope(m.league) && dayKey(m.kickoffAt) === state.day);
-  return buildSchedina(schedinaCandidates(pool, Date.now(), { combos: schCombos }), schTarget, schLegs);
+  return buildSchedina(schedinaCandidates(pool, Date.now(), { combos: schCombos }), schTarget, schLegs, schMarkets);
 };
 const schView = (sch) => ({ league: (id) => leagueName(id, true), fmt: (iso) => `${dayParts(dayKey(iso)).dm} ${fmtTime.format(new Date(iso))}`, saved: sch ? isSaved(schedinaPlay(sch)) : false });
 function weekendBoxHtml() {
@@ -341,7 +342,7 @@ function weekendBoxHtml() {
   const sch = schBuild();
   if (sch) schLast = sch;
   rememberValues(sch);
-  return schedinaHtml(sch, schTarget, { legs: schLegs, combos: schCombos, open: schOpen, ...schView(sch) });
+  return schedinaHtml(sch, schTarget, { legs: schLegs, combos: schCombos, markets: schMarkets, open: schOpen, ...schView(sch) });
 }
 function render() {
   renderLeagueNav();
@@ -1046,7 +1047,7 @@ document.addEventListener("change", (e) => {
   if (t.matches("[data-plsel]")) { t.checked ? playSel.ids.add(t.dataset.plsel) : playSel.ids.delete(t.dataset.plsel); paintPlaySel(); return; }
 });
 /* ---------- Schedina: apertura, − / + (quota 0,1 · gambe 1), inserimento a mano, salvataggio ---------- */
-const schPersist = () => { try { localStorage.setItem(SCH_KEY, String(schTarget)); localStorage.setItem("stayLive.schedinaLegs", String(schLegs)); localStorage.setItem("stayLive.schedinaCombos", schCombos ? "1" : "0"); } catch { /* non essenziale */ } };
+const schPersist = () => { try { localStorage.setItem(SCH_KEY, String(schTarget)); localStorage.setItem("stayLive.schedinaLegs", String(schLegs)); localStorage.setItem("stayLive.schedinaCombos", schCombos ? "1" : "0"); localStorage.setItem("stayLive.schedinaMarkets", JSON.stringify(schMarkets)); } catch { /* non essenziale */ } };
 let schTimer = 0;
 /** Ricalcola la schedina e aggiorna solo la sua scheda (niente ridisegno dell'elenco: i campi restano dove sono e le animazioni scorrono). */
 function schedinaUpdate() {
@@ -1069,10 +1070,19 @@ function schStep(kind, dir) {
 function schCommit(t) {
   if (t.matches("[data-sch-target]")) { schTarget = parseTarget(t.value); t.value = fmtTarget(schTarget); }
   else if (t.matches("[data-sch-legs]")) { schLegs = parseLegs(t.value); t.value = fmtLegs(schLegs); }
-  else schCombos = t.checked;
+  else { schCombos = t.checked; if (!schCombos) schMarkets = schMarkets.filter((k) => k !== "combo"); }       // senza combo il mercato «Combo» non esiste
   if (!t.matches("[data-sch-combo]")) bump(t);
-  const box = t.closest("[data-sch]"); if (box) syncSteppers(box, { target: schTarget, legs: schLegs });
+  const box = t.closest("[data-sch]"); if (box) { syncSteppers(box, { target: schTarget, legs: schLegs }); syncChips(box, schMarkets); }
   schOpen = true; schPersist(); schedinaUpdate();
+}
+/** Mercati preferiti: scelta multipla; «Auto» li azzera. Scegliere «Combo» accende anche le combo. */
+function schToggleMarket(k) {
+  schMarkets = k === "" ? [] : schMarkets.includes(k) ? schMarkets.filter((x) => x !== k) : [...schMarkets, k];
+  const box = document.querySelector("[data-sch]");
+  if (k === "combo" && schMarkets.includes("combo") && !schCombos) { schCombos = true; const cb = box?.querySelector("[data-sch-combo]"); if (cb) cb.checked = true; }
+  schOpen = true; schPersist();
+  if (box) syncChips(box, schMarkets);
+  schedinaUpdate();
 }
 document.addEventListener("pointerdown", (e) => {
   const b = e.target.closest?.("[data-sch-step]");
@@ -1086,6 +1096,8 @@ document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.
 document.addEventListener("click", (e) => {
   const tg = e.target.closest?.("[data-sch-toggle]");
   if (tg) { const box = tg.closest("[data-sch]"); schOpen = !box.classList.contains("open"); setOpen(box, schOpen); return; }
+  const mk = e.target.closest?.("[data-sch-mk]");
+  if (mk) { schToggleMarket(mk.dataset.schMk); return; }
   const st = e.target.closest?.("[data-sch-step]");
   if (st) { if (e.detail === 0 && !st.disabled) schStep(st.dataset.schStep, Number(st.dataset.dir)); return; }   // da tastiera (il tocco è già gestito da pointerdown)
   const sv = e.target.closest?.('[data-act="sch-save"]');

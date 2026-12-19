@@ -81,6 +81,11 @@ export function syncSteppers(box, { target, legs }) {
   set("[data-sch-legs]", fmtLegs(legs), legs, 0, SCHEDINA.maxLegs);
 }
 
+/** Evidenzia i mercati preferiti scelti («Auto» = nessuno). */
+export function syncChips(box, markets) {
+  for (const b of box.querySelectorAll("[data-sch-mk]")) { const k = b.dataset.schMk; b.setAttribute("aria-pressed", String(k === "" ? markets.length === 0 : markets.includes(k))); }
+}
+
 /** Tenendo premuto − / + il valore continua a cambiare: `fn` restituisce false quando non può andare oltre. */
 export function holdRepeat(fn, isAlive) {
   let wait = 0, iv = 0;
