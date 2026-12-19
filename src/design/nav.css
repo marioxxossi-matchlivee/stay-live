@@ -1,0 +1,23 @@
+/* =====================================================================
+   Barra inferiore a capsula (Calcio e Tennis) + transizione a scorrimento tra le sezioni.
+   La scheda attiva si allarga in una capsula colorata con icona ed etichetta; le altre restano solo icona.
+   Lo stato arriva dai soliti attributi (aria-current / aria-pressed): nessun JS per la barra.
+   ===================================================================== */
+nav.sl-nav{display:flex;gap:2px}
+nav.sl-nav .sl-nav-ind{display:none}
+nav.sl-nav .tab-item,nav.sl-nav>button{position:relative;flex:1 1 0;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:0;min-width:0;padding:0 2px;border-radius:22px;transition:flex-grow .5s var(--ease-spring),background-color .35s var(--ease-out),color .3s var(--ease-out),box-shadow .35s var(--ease-out),transform var(--t-fast) var(--ease-out)}
+nav.sl-nav .tab-lb{flex:none;display:block;width:auto;max-width:0;margin-left:0;opacity:0;overflow:hidden;text-overflow:clip;white-space:nowrap;font:700 13px/1.1 var(--sl-font);letter-spacing:0;transition:max-width .5s var(--ease-spring),opacity .25s var(--ease-out),margin .4s var(--ease-out)}
+nav.sl-nav .tab-item[aria-current=page],nav.sl-nav>button[aria-pressed=true]{flex-grow:2.5;background:var(--sl-accent);color:#fff;box-shadow:0 8px 20px -10px rgba(28,95,224,.85)}
+nav.sl-nav.tn>button[aria-pressed=true]{background:var(--sl-lime);box-shadow:0 8px 20px -10px rgba(10,122,158,.85)}
+nav.sl-nav .tab-item[aria-current=page] .tab-lb,nav.sl-nav>button[aria-pressed=true] .tab-lb{max-width:108px;margin-left:8px;opacity:1}
+nav.sl-nav .tab-item[aria-current=page] .ic-f,nav.sl-nav>button[aria-pressed=true] .ic-f,nav.sl-nav.tn>button[aria-pressed=true] .ic-f{color:#fff}
+nav.sl-nav .tab-item[aria-current=page] .badge,nav.sl-nav>button[aria-pressed=true] .badge{background:#fff;color:var(--sl-accent)}
+nav.sl-nav.tn>button[aria-pressed=true] .badge{color:var(--sl-lime)}
+
+/* Transizione tra sezioni: la nuova entra di lato, la vecchia esce dal lato opposto (--dx = verso: 1 avanti, -1 indietro) */
+main{position:relative;overflow-x:clip}
+.view.enter{animation:slViewIn .42s var(--ease-out)}
+.view.leaving{position:absolute;top:20px;left:16px;right:16px;max-height:100vh;overflow:hidden;pointer-events:none;animation:slViewOut .42s var(--ease-out) forwards}
+@keyframes slViewIn{from{opacity:0;transform:translateX(calc(var(--dx,1) * 26%))}to{opacity:1;transform:none}}
+@keyframes slViewOut{to{opacity:0;transform:translateX(calc(var(--dx,-1) * 26%))}}
+@media (prefers-reduced-motion:reduce){.view.leaving{display:none}}

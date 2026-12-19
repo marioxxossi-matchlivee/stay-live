@@ -1,0 +1,17 @@
+/* =====================================================================
+   Giocate: selettore «Singole | Schedine» e due pannelli affiancati che scorrono di lato.
+   Il pannello non visibile resta fuori vista, senza altezza e senza focus (inert).
+   ===================================================================== */
+.pl-kind{grid-template-columns:repeat(2,1fr)}
+.pl-kind button{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.pl-kind button .ic{font-size:18px;transition:transform .4s var(--ease-spring),color .3s var(--ease-out)}
+.pl-kind button[aria-pressed=true] .ic{color:var(--sl-accent);transform:scale(1.12)}
+.pl-kind small{display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 7px;border-radius:99px;background:var(--sl-s4);color:var(--sl-ink-2);font:800 11px var(--sl-font);font-variant-numeric:tabular-nums;transition:background-color .3s var(--ease-out),color .3s var(--ease-out)}
+.pl-kind button[aria-pressed=true] small{background:var(--sl-accent);color:#fff}
+#pl-list{display:block;overflow-x:clip;margin:0 -6px;padding:0 6px}
+.pl-track{display:flex;align-items:flex-start;width:200%;transition:transform .5s var(--ease-out)}
+.pl-track.k-multi{transform:translateX(-50%)}
+.pl-pane{flex:none;width:50%;min-width:0;display:grid;gap:8px;align-content:start;max-height:0;overflow:hidden;visibility:hidden;transition:max-height 0s linear .5s,visibility 0s linear .5s}
+.pl-pane.on{max-height:200000px;overflow:visible;visibility:visible;transition-delay:0s}
+.pl-pane.pl-in .acc.pl{animation:slrise .5s var(--ease-out) backwards;animation-delay:calc(var(--i,0) * 40ms + .12s)}
+@media (prefers-reduced-motion:reduce){.pl-track{transition:none}.pl-pane.pl-in .acc.pl{animation:none}}
