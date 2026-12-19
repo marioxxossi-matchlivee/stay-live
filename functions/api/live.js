@@ -18,10 +18,25 @@ const adjOf = (s) => (isNum(s.p_coh) && isNum(s.p_mkt) ? s.p_mkt + shrinkK(s.min
 const HIT = new Set(["win", "half_win"]), MISS = new Set(["lose", "half_loss"]), COUNTED = new Set(["win", "half_win", "lose", "half_loss", "push"]);
 const BUCKETS = [["0–29’", 0, 30], ["30–59’", 30, 60], ["Dal 60’", 60, 1e3]];
 
+/** Statistiche per famiglia di mercato delle sole occasioni ad alta fiducia (le righe sono quelle già chiuse + le aperte delle ultime 24 ore). */
+function highStats(settledRows, open) {
+  const by = new Map(), get = (f) => by.get(f) ?? by.set(f, { family: f, settled_n: 0, open_n: 0, wins: 0, pSum: 0, pN: 0, pay: 0, ev: 0, evN: 0 }).get(f);
+  for (const s of Array.isArray(settledRows) ? settledRows : []) {
+    if (!s || tierOf(s) !== "alta" || !COUNTED.has(s.result)) continue;
+    const t = get(s.family ?? "altro"), p = adjOf(s);
+    t.settled_n += 1; t.pay += isNum(s.payoff) ? s.payoff : 0;
+    if (HIT.has(s.result)) t.wins += 1;
+    if (isNum(p)) { t.pSum += p; t.pN += 1; }
+    if (isNum(s.ev)) { t.ev += s.ev; t.evN += 1; }
+  }
+  for (const s of open) get(s.family ?? "altro").open_n += 1;
+  return [...by.values()].map((t) => ({ family: t.family, settled_n: t.settled_n, open_n: t.open_n, wins: t.wins, avg_p: t.pN ? t.pSum / t.pN : null, roi: t.settled_n ? t.pay / t.settled_n : null, avg_ev: t.evN ? t.ev / t.evN : null })).sort((a, b) => b.settled_n - a.settled_n);
+}
+
 /** «Attesa e reale»: per fase di partita, probabilità prevista (grezza e tarata) contro percentuale realmente centrata e rendimento su 1 € puntato. */
 function calibOf(rows) {
   const mk = (label) => ({ label, n: 0, decided: 0, hits: 0, pRaw: 0, pAdj: 0, pay: 0 });
-  const total = mk("Tutte"), buckets = BUCKETS.map(([l]) => mk(l)), tiers = { alta: mk("Alta fiducia"), valore: mk("Valore") };
+  const total = mk("Alta fiducia"), buckets = BUCKETS.map(([l]) => mk(l)), tiers = { alta: mk("Alta fiducia"), valore: mk("Valore") };
   for (const s of Array.isArray(rows) ? rows : []) {
     if (!s || !COUNTED.has(s.result)) continue;
     const bi = BUCKETS.findIndex(([, lo, hi]) => isNum(s.minute) && s.minute >= lo && s.minute < hi);
@@ -46,18 +61,18 @@ export async function onRequest({ request, env }) {
       supabaseGet(env, "live_signals", { select: "signal_key,fixture_id,league,home,away,taken_at,minute,score_h,score_a,family,market,kind,period,who,sel,line,odds,p_coh,p_mkt,ev,alert,settled,result,payoff,final_h,final_a", taken_at: `gte.${new Date(now - 24 * 3600e3).toISOString()}`, order: "taken_at.desc", limit: "60" }).catch(() => []),
       supabaseGet(env, "live_signal_stats", { select: "family,settled_n,open_n,wins,avg_p,roi,avg_ev", order: "settled_n.desc", limit: "40" }).catch(() => []),
       supabaseGet(env, "live_runs", { select: "ran_at,credits,fixtures,odds_fixtures,markets,signals,skipped,error", order: "ran_at.desc", limit: "1" }).catch(() => []),
-      supabaseGet(env, "live_signals", { select: "minute,p_coh,p_mkt,result,payoff", settled: "eq.true", order: "taken_at.desc", limit: "1500" }).catch(() => []),
+      supabaseGet(env, "live_signals", { select: "minute,p_coh,p_mkt,result,payoff,family,ev", settled: "eq.true", order: "taken_at.desc", limit: "1500" }).catch(() => []),
     ]);
     // cronologia delle giocate per le partite a schermo (oltre alle ultime 24 ore del riepilogo)
     const ids = [...new Set((Array.isArray(board) ? board : []).map((b) => b?.fixture_id).filter((x) => Number.isInteger(x)))];
     const perFixture = ids.length ? await supabaseGet(env, "live_signals", { select: SIG_COLS, fixture_id: `in.(${ids.join(",")})`, order: "taken_at.desc", limit: "300" }).catch(() => []) : [];
     const byKey = new Map();
     for (const s of [...(Array.isArray(recent) ? recent : []), ...(Array.isArray(perFixture) ? perFixture : [])]) if (s && !byKey.has(s.signal_key)) byKey.set(s.signal_key, { ...s, p_adj: adjOf(s), tier: tierOf(s) });
-    const signals = [...byKey.values()].sort((a, b) => String(b.taken_at).localeCompare(String(a.taken_at)));
+    const signals = [...byKey.values()].filter((s) => s.tier === "alta").sort((a, b) => String(b.taken_at).localeCompare(String(a.taken_at)));
     // Effetto delle statistiche in ombra (vista live_shadow_games): null se la migrazione non c'è ancora.
     const shadowRows = await supabaseGet(env, "live_shadow_games", { select: "fixture_id,samples,brier_op,brier_sh,ll_op,ll_sh", limit: "1000" }).catch(() => null);
     const cfg = cfgRows?.[0] ?? null;
-    return json({ enabled: cfg?.enabled === true, alerts: cfg?.alerts_enabled === true, configured: cfg != null, updatedAt: new Date(now).toISOString(), lastRun: runs?.[0] ?? null, board, signals, stats, shadow: Array.isArray(shadowRows) ? summarizeShadow(shadowRows) : null, calib: calibOf(settledRows) }, 200, { "cache-control": "private, max-age=15" });
+    return json({ enabled: cfg?.enabled === true, alerts: cfg?.alerts_enabled === true, configured: cfg != null, updatedAt: new Date(now).toISOString(), lastRun: runs?.[0] ?? null, board, signals, stats: highStats(settledRows, signals.filter((x) => !x.settled)), shadow: Array.isArray(shadowRows) ? summarizeShadow(shadowRows) : null, calib: calibOf((Array.isArray(settledRows) ? settledRows : []).filter((x) => tierOf(x) === "alta")) }, 200, { "cache-control": "private, max-age=15" });
   } catch (error) {
     return json({ error: errorMessage(error) }, 502);
   }

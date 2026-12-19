@@ -13,7 +13,8 @@ export const SIG = Object.freeze({
   fitMax: 0.03,         // scarto massimo del fit sugli ancoraggi: sopra, le quote non sono coerenti con due Poisson e i prezzi derivati non valgono
   minuteMin: 3, minuteMax: 85,
   goalCooldownSec: 150, // dopo un gol le quote si assestano: niente segnali
-  perFixture: 6,
+  perFixture: 3,        // al massimo tre occasioni per partita (solo alta fiducia)
+  onlyHigh: true,       // si registrano SOLO le occasioni ad alta fiducia (probabilità tarata ≥ high.p): niente più «valore» con probabilità bassa
   alertEv: 0.10, alertP: 0.60,
   minAnchors: 2,        // 1X2 + Over/Under principale: senza entrambi non si prezza nulla di derivato
   // Taratura sul minuto. Il modello (due Poisson adattate alle quote) è troppo ottimista man mano che la partita avanza: sul 12/12/2026 (646 segnali chiusi)
@@ -214,7 +215,7 @@ export function analyzeLive({ fx, odds, prior = null, now = Date.now(), lastGoal
   const highOk = (r) => r.pAdj >= P.high.p && r.evAdj >= P.high.ev && r.odds >= P.high.oddsMin;
   // Il Risultato finale è un ancoraggio del modello (quasi nessun vantaggio per costruzione): entra solo se molto probabile, e dopo tutte le altre giocate.
   const anchorOk = (r) => r.pAdj >= P.high.p && r.odds >= P.high.oddsMin && r.evAdj >= P.high.anchorEv;
-  const cand = gates.length ? [] : rows.filter((r) => PLAYED.has(r.kind) && !r.suspect && r.pMkt != null && r.evAdj <= P.evMax && r.odds <= P.oddsMax && (r.anchor ? r.kind === "1x2" && anchorOk(r) : valueOk(r) || highOk(r)))
+  const cand = gates.length ? [] : rows.filter((r) => PLAYED.has(r.kind) && !r.suspect && r.pMkt != null && r.evAdj <= P.evMax && r.odds <= P.oddsMax && (r.anchor ? r.kind === "1x2" && anchorOk(r) : P.onlyHigh ? highOk(r) : valueOk(r) || highOk(r)))
     .map((r) => ({ ...r, tier: r.anchor || highOk(r) ? "alta" : "valore" }))
     .sort((a, b) => (a.anchor !== b.anchor ? (a.anchor ? 1 : -1) : a.tier === b.tier ? b.evAdj - a.evAdj : a.tier === "alta" ? -1 : 1)).slice(0, P.perFixture)         // la prima è «la giocata del momento»: se c'è un'alta fiducia viene prima, poi il valore
     .map((r) => ({ ...r, alert: r.evAdj >= P.alertEv && r.pAdj >= P.alertP && (r.pMod == null || r.pMod >= r.pCoh - 0.15) }));

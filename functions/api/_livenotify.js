@@ -29,7 +29,7 @@ export function signalLabel(s) {
 /** Testo e destinazione della notifica. Il tocco apre la partita nel Live (`fixture`). */
 export function payloadFor(s) {
   const mins = Number.isFinite(s.minute) ? `${s.minute}’ ` : "";
-  return { title: `Segnale live · ${signalLabel(s)}`, body: `${mins}${s.home} ${s.score_h}–${s.score_a} ${s.away} · quota ${num(s.odds)}${Number.isFinite(s.ev) ? ` · valore +${Math.round(s.ev * 100)}%` : ""}. In osservazione, non è un consiglio.`,
+  return { title: `Occasione live · ${signalLabel(s)}`, body: `${mins}${s.home} ${s.score_h}–${s.score_a} ${s.away} · quota ${num(s.odds)}${Number.isFinite(s.ev) ? ` · valore +${Math.round(s.ev * 100)}%` : ""}. In osservazione, non è un consiglio.`,
     tag: `live:${s.fixture_id}`, url: `/?live=${s.fixture_id}`, fixture: s.fixture_id };
 }
 
