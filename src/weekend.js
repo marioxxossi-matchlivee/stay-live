@@ -4,28 +4,41 @@
 import { esc, num, pct } from "./format.js";
 import { combosOf } from "./cardparts.js";
 import { crest } from "./ui.js";
+import { estimateOdds, firstGoalOf, multigolOf } from "../functions/api/model.js";
+import { FG_NAME, fgComboOptions } from "./combofg.js";
 import { icon } from "./icons.js";
 
-export const SCHEDINA = { minOptP: 0.5, autoMax: 8, targets: [1.5, 2, 3, 5, 10], minTarget: 1.1, maxTarget: 50, maxLegs: 15 };
+export const SCHEDINA = { minOptP: 0.5, minFgP: 0.3, autoMax: 8, targets: [1.5, 2, 3, 5, 10], minTarget: 1.1, maxTarget: 50, maxLegs: 15 };
 const DC = { dc1x: "1X", dcx2: "X2", dc12: "12" };
 
 /** Gruppi di mercato selezionabili come «preferiti» (priorità per il motore). */
-export const SCH_MARKETS = [["1x2", "1X2"], ["dc", "Doppia chance"], ["ou15", "Over/Under 1,5"], ["ou25", "Over/Under 2,5"], ["ou35", "Over/Under 3,5"], ["gg", "Gol/NoGol"], ["combo", "Combo"]];
+export const SCH_MARKETS = [["1x2", "1X2"], ["dc", "Doppia chance"], ["ou15", "Over/Under 1,5"], ["ou25", "Over/Under 2,5"], ["ou35", "Over/Under 3,5"], ["gg", "Gol/NoGol"], ["combo", "Combo"], ["mg", "Multigol"], ["fg", "Primo gol"]];
+/** Multigol e Primo gol si possono usare come giocata principale (gamba a sé) o dentro una combo con il pronostico. */
+export const SPECIAL = ["mg", "fg"];
+const ALL_GROUPS = new Set([...SCH_MARKETS.map((m) => m[0]), "mgc", "fgc"]);     // «mgc» e «fgc» = Multigol / Primo gol in combo
 const GRP = { home: "1x2", draw: "1x2", away: "1x2", dc1x: "dc", dcx2: "dc", dc12: "dc", over15: "ou15", under15: "ou15", over25: "ou25", under25: "ou25", over35: "ou35", under35: "ou35", btts: "gg", nobtts: "gg" };
 const PREF_BONUS = 25;     // peso di una gamba nei mercati preferiti: molto più grande di qualunque differenza di probabilità → i preferiti vengono prima, poi si completa con gli altri
+export const cleanModes = (o) => ({ mg: o?.mg === "combo" ? "combo" : "main", fg: o?.fg === "combo" ? "combo" : "main" });
+/** Scelte dell'utente → gruppi che il motore deve preferire (Multigol / Primo gol cambiano gruppo in base a «principale» o «in combo»). */
+export const preferOf = (markets, modes) => cleanMarkets(markets).map((k) => (SPECIAL.includes(k) && cleanModes(modes)[k] === "combo" ? `${k}c` : k));
 export const cleanMarkets = (arr) => [...new Set((Array.isArray(arr) ? arr : []).filter((k) => SCH_MARKETS.some((m) => m[0] === k)))];
 
 const LABEL = { home: "1", draw: "X", away: "2", dc1x: "1X", dcx2: "X2", dc12: "12", over15: "Over 1,5", under15: "Under 1,5", over25: "Over 2,5", under25: "Under 2,5", over35: "Over 3,5", under35: "Under 3,5", btts: "Gol", nobtts: "No Gol" };
 
 /** Per ogni partita non iniziata le opzioni possibili: esiti con quota REALE e probabilità >= minOptP, più (se `combos`) le combo con quota STIMATA. */
-export function schedinaCandidates(matches, now = Date.now(), { combos = true } = {}) {
+export function schedinaCandidates(matches, now = Date.now(), { combos = true, mg = null, fg = null } = {}) {
   const out = [];
   for (const m of matches ?? []) {
     const t = Date.parse(m.kickoffAt);
     if (m.status !== "scheduled" || !Number.isFinite(t) || t <= now || !m.mk?.x) continue;
     const opts = [];
     for (const [key, label] of Object.entries(LABEL)) { const x = m.mk.x[key]; if (x && x.o > 1 && x.p >= SCHEDINA.minOptP) opts.push({ m, key, label, grp: GRP[key], p: x.p, pLow: x.l ?? x.p, odds: x.o, est: false }); }
-    if (combos) for (const c of combosOf(m)?.all ?? []) if (c.p >= SCHEDINA.minOptP && c.odds > 1) opts.push({ m, key: c.key, label: c.label, grp: "combo", p: c.p, pLow: c.p, odds: c.odds, est: true });
+    if (combos) for (const c of combosOf(m)?.all ?? []) if (c.p >= SCHEDINA.minOptP && c.odds > 1) opts.push({ m, key: c.key, label: c.label, grp: String(c.b).startsWith("mg") ? "mgc" : "combo", p: c.p, pLow: c.p, odds: c.odds, est: true });
+    // Mercati scelti dall'utente (extra: restano fuori dal confronto con la schedina 100% automatica).
+    const { lh, la } = m.mk.st ?? {};
+    if (mg === "main") for (const b of multigolOf(lh, la)?.bands ?? []) if (b.p >= SCHEDINA.minOptP) opts.push({ m, key: b.key, label: `Multigol ${b.lo}-${b.hi}`, grp: "mg", p: b.p, pLow: b.p, odds: estimateOdds(b.p), est: true, extra: true });
+    if (fg === "main") for (const o of firstGoalOf(lh, la) ?? []) if (o.key !== "fg0" && o.p >= SCHEDINA.minFgP) { const real = Number(m.mk.fg?.[o.key]); opts.push({ m, key: o.key, label: FG_NAME[o.key], grp: "fg", p: o.p, pLow: o.p, odds: real > 1 ? real : estimateOdds(o.p), est: !(real > 1), extra: true }); }
+    if (fg === "combo" && m.pick && m.pick.confidence !== "insufficiente") for (const c of fgComboOptions({ anchor: m.pick.key, p: m.mk.x?.[m.pick.key]?.p ?? m.pick.p, lh, la })) if (c.p >= SCHEDINA.minFgP && c.odds > 1) opts.push({ m, key: c.key, label: c.label, grp: "fgc", p: c.p, pLow: c.p, odds: c.odds, est: true, extra: true });
     if (opts.length) out.push({ m, opts });
   }
   return out;
@@ -57,7 +70,7 @@ function solve(cands, n, t, prefer = []) {
 
 /** La schedina: `n` gambe (0 = automatico: il numero con più probabilità di uscita, fino a maxLegs). Se la quota obiettivo non è raggiungibile abbassa l'obiettivo e lo dice (`reached` = false). */
 export function buildSchedina(cands, target, n = 0, prefer = []) {
-  const pref = cleanMarkets(prefer);
+  const pref = [...new Set((Array.isArray(prefer) ? prefer : []).filter((k) => ALL_GROUPS.has(k)))];
   const t0 = Math.min(SCHEDINA.maxTarget, Math.max(SCHEDINA.minTarget, Number(target) || 2));
   if (!cands.length) return null;
   const ns = n > 0 ? [Math.min(n, SCHEDINA.maxLegs, cands.length)] : Array.from({ length: Math.min(SCHEDINA.autoMax, cands.length) }, (_, i) => i + 1);
@@ -73,7 +86,8 @@ export function buildSchedina(cands, target, n = 0, prefer = []) {
       const odds = legs.reduce((x, l) => x * l.odds, 1), pLow = legs.reduce((x, l) => x * l.pLow, 1);
       const res = { legs, odds, p: best.p, pLow, target: t0, reached: odds >= t0, ev: best.p * odds - 1, est: legs.some((l) => l.est) };
       if (pref.length) {                  // confronto con la schedina 100% automatica (stessa quota obiettivo e stesse gambe, nessuna priorità)
-        const base = buildSchedina(cands, target, n);
+        const plain = cands.map((c) => ({ ...c, opts: c.opts.filter((o) => !o.extra) })).filter((c) => c.opts.length);     // senza i mercati aggiunti a mano
+        const base = buildSchedina(plain, target, n);
         res.prefer = pref; res.prefN = legs.filter((l) => pref.includes(l.grp)).length;
         res.base = base ? { p: base.p, odds: base.odds, legs: base.legs.length } : null;
       }
@@ -158,7 +172,7 @@ export function schedinaResultHtml(s, { fmt = (iso) => iso, league = (id) => id,
 }
 
 /** Scheda a fisarmonica sopra la lista: intestazione con riepilogo, comandi (− / + e inserimento manuale) e risultato. `saved` = già in Giocate. */
-export function schedinaHtml(s, target, { legs: nLegs = 0, combos = true, markets = [], fmt = (iso) => iso, league = (id) => id, saved = false, open = false } = {}) {
+export function schedinaHtml(s, target, { legs: nLegs = 0, combos = true, markets = [], modes = {}, fmt = (iso) => iso, league = (id) => id, saved = false, open = false } = {}) {
   const t = clampTarget(Number(String(target).replace(",", ".")));
   return `<section class="sch${open ? " open" : ""}" data-sch>
   <button class="sch-head" type="button" data-sch-toggle aria-expanded="${open ? "true" : "false"}" aria-controls="sch-body">
@@ -173,6 +187,7 @@ export function schedinaHtml(s, target, { legs: nLegs = 0, combos = true, market
       ${stepper({ kind: "legs", label: "Gambe", value: clampLegs(nLegs), mode: "numeric", attr: "data-sch-legs", min: 0, max: SCHEDINA.maxLegs })}
       <div class="sch-mk" role="group" aria-label="Mercati preferiti"><span class="sch-fl">Mercati preferiti</span>
         <div class="sch-chips"><button type="button" class="sch-chip" data-sch-mk="" aria-pressed="${cleanMarkets(markets).length === 0}">${icon("lightning")}<span>Auto</span></button>${SCH_MARKETS.map(([k, l]) => `<button type="button" class="sch-chip" data-sch-mk="${k}" aria-pressed="${cleanMarkets(markets).includes(k)}">${icon("check")}<span>${l}</span></button>`).join("")}</div>
+        ${SPECIAL.map((k) => { const on = cleanMarkets(markets).includes(k), md = cleanModes(modes)[k], nm = k === "mg" ? "Multigol" : "Primo gol"; return `<div class="sch-mode" data-for="${k}"${on ? "" : " hidden"}><span>${nm}</span><div class="seg sch-seg2" role="group" aria-label="${nm}: come usarlo" style="--segn:2;--i:${md === "combo" ? 1 : 0}"><button type="button" data-sch-mode="${k}:main" aria-pressed="${md === "main"}">Giocata principale</button><button type="button" data-sch-mode="${k}:combo" aria-pressed="${md === "combo"}">In combo</button></div></div>`; }).join("")}
         <small class="sch-mkh">Il motore usa prima i mercati scelti e completa con gli altri solo se serve.</small></div>
       <label class="sch-sw"><input type="checkbox" data-sch-combo${combos ? " checked" : ""}><i class="sch-knob"></i><span>Includi combo <small>(quota stimata)</small></span></label>
     </div>

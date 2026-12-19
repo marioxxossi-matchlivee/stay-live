@@ -9,9 +9,20 @@ export const PLAYS_KEY = "stayLive.plays";
 export const MAX_PLAYS = 5000;
 
 /** true/false se la selezione (chiave del modello) e' entrata con questo risultato; null se il risultato manca. */
-export function outcomeOf(key, hs, as) {
+/** Chi ha segnato per primo (fg1 casa, fg2 ospite, fg0 nessuno): dal punteggio se è sicuro, altrimenti da `fg` ("home"/"away") quando è noto; null se non si può dire. */
+const firstScorerKey = (hs, as, fg) => (hs + as === 0 ? "fg0" : as === 0 ? "fg1" : hs === 0 ? "fg2" : fg === "home" ? "fg1" : fg === "away" ? "fg2" : null);
+export function outcomeOf(key, hs, as, fg = null) {
   if (!Number.isFinite(hs) || !Number.isFinite(as)) return null;
   if (isComboKey(key)) return comboWon(key, hs, as);
+  if (typeof key === "string" && key.startsWith("cf:")) {          // pronostico + Primo gol: se il pronostico è già perso, la combo è persa anche senza sapere chi ha segnato per primo
+    const [a, f] = key.slice(3).split("+"), base = outcomeOf(a, hs, as);
+    if (base === false) return false;
+    const first = firstScorerKey(hs, as, fg);
+    return base == null || first == null ? null : first === f;
+  }
+  const mg = /^mg(\d)(\d)$/.exec(String(key));                      // Multigol: gol totali nella fascia (estremi inclusi)
+  if (mg) return hs + as >= Number(mg[1]) && hs + as <= Number(mg[2]);
+  if (key === "fg0" || key === "fg1" || key === "fg2") { const first = firstScorerKey(hs, as, fg); return first == null ? null : first === key; }
   const t = hs + as;
   const map = {
     home: hs > as, draw: hs === as, away: as > hs, dc1x: hs >= as, dcx2: as >= hs, dc12: hs !== as,
@@ -26,7 +37,7 @@ export function legStatus(leg, live) {
   if (live?.status === "canceled") return "void";
   const final = live?.status === "final" && Number.isFinite(live.homeScore) && Number.isFinite(live.awayScore);
   const [hs, as] = final ? [live.homeScore, live.awayScore] : leg.res ?? [];
-  const o = outcomeOf(leg.key, hs, as);
+  const o = outcomeOf(leg.key, hs, as, leg.fg ?? live?.firstGoal ?? null);
   return o == null ? "pending" : o ? "won" : "lost";
 }
 

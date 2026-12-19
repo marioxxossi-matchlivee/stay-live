@@ -82,8 +82,14 @@ export function syncSteppers(box, { target, legs }) {
 }
 
 /** Evidenzia i mercati preferiti scelti («Auto» = nessuno). */
-export function syncChips(box, markets) {
+export function syncChips(box, markets, modes = {}) {
   for (const b of box.querySelectorAll("[data-sch-mk]")) { const k = b.dataset.schMk; b.setAttribute("aria-pressed", String(k === "" ? markets.length === 0 : markets.includes(k))); }
+  for (const row of box.querySelectorAll(".sch-mode")) {            // Multigol / Primo gol: «giocata principale» o «in combo», visibile solo se il mercato è scelto
+    const k = row.dataset.for, md = modes[k] === "combo" ? "combo" : "main";
+    row.hidden = !markets.includes(k);
+    row.querySelector(".seg")?.style.setProperty("--i", md === "combo" ? "1" : "0");
+    for (const b of row.querySelectorAll("[data-sch-mode]")) b.setAttribute("aria-pressed", String(b.dataset.schMode === `${k}:${md}`));
+  }
 }
 
 /** Tenendo premuto − / + il valore continua a cambiare: `fn` restituisce false quando non può andare oltre. */
