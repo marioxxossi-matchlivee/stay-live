@@ -84,7 +84,7 @@ function paint() {
 function applyFocus() {
   if (focusFx == null || !last || last.error) return;
   const b = visibleBoard(last).find((x) => String(x.fixture_id) === focusFx);
-  if (!b) { if (++focusTries > 2) { focusFx = null; bodyEl.insertAdjacentHTML("afterbegin", `<p class="lv-note" role="status">La partita del segnale non è più in corso.</p>`); } return; }
+  if (!b) { if (++focusTries > 2) { focusFx = null; bodyEl.insertAdjacentHTML("afterbegin", `<p class="lv-note" role="status">La partita dell’occasione non è più in corso.</p>`); } return; }
   const lg = String(b.league ?? "?");
   if (shut.has(lg)) { for (const x of bodyEl.querySelectorAll("[data-lv-g]")) shut.add(x.dataset.lvG); shut.add(lg); shut.delete(lg); justOpened = ""; focusTries += 1; if (focusTries <= 3) return void paint(); }
   const card = bodyEl.querySelector(`.lvc[data-fx="${CSS.escape(focusFx)}"]`);

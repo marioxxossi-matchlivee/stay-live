@@ -93,7 +93,7 @@ function initLiveNotifyUi(paintMain, paintNight) {
     const s = liveSettings(), on = s.on && enabled();
     sw.checked = on; sw.disabled = !supported();
     if (box) box.hidden = !on;
-    if (st) st.textContent = msg || (!supported() ? "Il browser non supporta le notifiche (su iPhone installa l'app dalla schermata Home)." : on ? `Attive: ti avviso quando nasce un segnale sopra la soglia di alert${s.leagues.length ? ` (${s.leagues.length} ${s.leagues.length === 1 ? "campionato" : "campionati"})` : " (tutti i campionati)"}. Di notte solo con «Notifiche notturne».` : "Spente: nessun avviso sui segnali live.");
+    if (st) st.textContent = msg || (!supported() ? "Il browser non supporta le notifiche (su iPhone installa l'app dalla schermata Home)." : on ? `Attive: ti avviso quando nasce un’occasione ad alta fiducia${s.leagues.length ? ` (${s.leagues.length} ${s.leagues.length === 1 ? "campionato" : "campionati"})` : " (tutti i campionati)"}. Di notte solo con «Notifiche notturne».` : "Spente: nessun avviso sui segnali live.");
   };
   sw.addEventListener("change", async () => {
     sw.disabled = true;
