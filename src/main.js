@@ -614,6 +614,21 @@ function resultStripHtml(l, r, status) {
   const verdict = status === "won" ? `<em class="ok">✓ centrato</em>` : status === "lost" ? `<em class="ko">✗ mancato</em>` : status === "void" ? `<em>annullata</em>` : "";
   return `<div class="rs-box ${esc(status)}"><span class="rs-k">Risultato finale</span><b class="rs-sc">${esc(r[0])} – ${esc(r[1])}</b><span class="rs-pk">Pronostico <b>${esc(l.label)}</b>${verdict}</span></div>`;
 }
+/** Riepilogo delle partite di una schedina: per ognuna squadre, pronostico, risultato (finale o in corso) ed esito. */
+function legsSummaryHtml(legs) {
+  const IC = { won: "check", lost: "close", pending: "clock", void: "minus" };
+  const row = (l) => {
+    const fin = l.res ?? (l.live?.status === "final" && Number.isFinite(l.live.homeScore) ? [l.live.homeScore, l.live.awayScore] : null);
+    const run = !fin && l.live?.status === "in_progress" && Number.isFinite(l.live.homeScore) ? [l.live.homeScore, l.live.awayScore] : null;
+    const score = fin ? `<b class="lg2-sc">${esc(fin[0])} – ${esc(fin[1])}</b><small>finale</small>` : run ? `<b class="lg2-sc run">${esc(run[0])} – ${esc(run[1])}</b><small>in corso</small>` : `<b class="lg2-sc idle">– –</b><small>${l.live?.status === "in_progress" ? "in corso" : `da giocare · ${esc(dayShort(l.kickoffAt))}`}</small>`;
+    const verdict = l.status === "won" ? `<em class="ok">✓ centrato</em>` : l.status === "lost" ? `<em class="ko">✗ mancato</em>` : l.status === "void" ? `<em>annullata</em>` : `<em>in attesa</em>`;
+    return `<li class="lg2 ${esc(l.status)}"><span class="lg2-st">${icon(IC[l.status] ?? "clock")}</span>
+      <button class="lg2-t" type="button" data-open="${esc(l.matchId)}" title="Apri la scheda della partita">${crest(l.home, l.homeLogo, "crest sm")}${crest(l.away, l.awayLogo, "crest sm")}<span><b>${esc(l.home)} – ${esc(l.away)}</b><small>${esc(leagueName(l.league, true))} · ${esc(dayShort(l.kickoffAt))}</small></span></button>
+      <span class="lg2-rs">${score}</span>
+      <span class="lg2-pk">Pronostico <b>${esc(l.label)}</b>${verdict}</span></li>`;
+  };
+  return `<div class="lg2-k">Le partite della schedina<small>${legs.length}</small></div><ul class="lg2-list">${legs.map(row).join("")}</ul>`;
+}
 function playBody({ play, legs, status, profit }) {
   const foot = `<p class="pl-foot">Salvata ${esc(dayShort(play.savedAt))}${play.stake ? ` · puntata ${eur(play.stake)}` : ""}${profit != null ? ` · esito <b class="${profit >= 0 ? "pl-gain" : "pl-loss"}">${profit >= 0 ? "+" : ""}${eur(profit)}</b>` : ""}</p>`;
   const del = `<button class="btn-s danger" type="button" data-del-play="${esc(play.id)}">${icon("trash")}Elimina</button>`;
@@ -637,7 +652,7 @@ function playBody({ play, legs, status, profit }) {
     const m = play.snap;
     const legExtra = (leg) => { const l = legs.find((x) => x.matchId === leg.item.id); const r = l && sc(l); return l ? `<span class="lg-st ${l.status}">${r ? `${r[0]}–${r[1]} · ` : ""}${PLAY_IT[l.status]}</span>` : ""; };
     const legsOpen = `<span class="pv-btns"><span class="pl-open-legs">${m.legs.map((l) => `<button class="btn-s" type="button" data-open="${esc(l.item.id)}">${esc(l.item.home)}</button>`).join("")}</span>${del}</span>${foot}`;
-    return multiCardHtml(m, { head: false, legExtra, stake: multiLine(m), actions: legsOpen });
+    return legsSummaryHtml(legs) + multiCardHtml(m, { head: false, legExtra, stake: multiLine(m), actions: legsOpen });
   }
   return `<div class="pl-legacy"><ul>${legs.map(legHtml).join("")}</ul><p class="pl-foot">Salvata ${esc(dayShort(play.savedAt))}${play.odds ? ` · quota ${num(play.odds)}${play.oddsSource ? ` (${esc(play.oddsSource)})` : ""}` : ""}${play.stake ? ` · puntata ${eur(play.stake)}` : ""}${profit != null ? ` · <b class="${profit >= 0 ? "pl-gain" : "pl-loss"}">${profit >= 0 ? "+" : ""}${eur(profit)}</b>` : ""}</p><span class="pv-btns">${del}</span></div>`;
 }
@@ -688,7 +703,7 @@ function playPaneHtml(rows, kind) {
 function playPanesHtml(ev) {
   if (!plays.length) return `<div class="empty"><p>Nessuna giocata salvata. Salvale dal segnalibro nella lista delle partite: il giorno dopo le troverai qui, confrontate con i risultati.</p><button class="primary btn-l" type="button" data-goto="matches">${icon("soccer-ball")}Vai alle partite</button></div>`;
   const rows = playRowsOf(ev);
-  const pane = (k) => `<div class="pl-pane${playUi.kind === k ? " on" : ""}" data-plp="${k}"${playUi.kind === k ? "" : " inert"}>${playPaneHtml(rows.filter((r) => playKind(r) === k), k)}</div>`;
+  const pane = (k) => `<div class="pl-kp${playUi.kind === k ? " on" : ""}" data-plp="${k}"${playUi.kind === k ? "" : " inert"}>${playPaneHtml(rows.filter((r) => playKind(r) === k), k)}</div>`;
   return `<div class="pl-track${playUi.kind === "multi" ? " k-multi" : ""}">${pane("single")}${pane("multi")}</div>`;
 }
 const playCounts = (ev) => { const rows = playRowsOf(ev); return { single: rows.filter((r) => playKind(r) === "single").length, multi: rows.filter((r) => playKind(r) === "multi").length }; };
@@ -709,7 +724,7 @@ function setPlayKind(k) {
   seg?.style.setProperty("--i", k === "multi" ? "1" : "0");
   for (const b of seg?.querySelectorAll("[data-plk]") ?? []) b.setAttribute("aria-pressed", String(b.dataset.plk === k));
   $(".pl-track")?.classList.toggle("k-multi", k === "multi");
-  for (const p of document.querySelectorAll("#pl-list .pl-pane")) {
+  for (const p of document.querySelectorAll("#pl-list .pl-kp")) {
     const on = p.dataset.plp === k;
     p.classList.toggle("on", on); p.toggleAttribute("inert", !on);
     if (on) {
