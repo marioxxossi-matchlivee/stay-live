@@ -1,0 +1,15 @@
+/* Affidabilità: scheletro di caricamento mostrato finché le schede non sono pronte (poi compaiono tutte chiuse, in ordine) */
+#view-reliability.rel-loading>:not(.rel-skel){display:none!important}
+.rel-skel{display:grid;gap:12px;padding-top:var(--sp-2,8px)}
+.rel-skel .sk{display:block;border-radius:9px;background:linear-gradient(90deg,var(--sl-s3) 0%,var(--sl-s4) 45%,var(--sl-s3) 90%);background-size:220% 100%;animation:skShim 1.3s linear infinite}
+.sk-hero{display:grid;gap:9px;margin:4px 0 8px}
+.sk-hero .sk:nth-child(1){height:30px;width:58%}.sk-hero .sk:nth-child(2){height:12px;width:92%}.sk-hero .sk:nth-child(3){height:12px;width:70%}
+.sk-fold{display:flex;align-items:center;gap:12px;padding:14px;border:1px solid var(--sl-line);border-radius:var(--rad-md,16px);background:var(--sl-s1)}
+.sk-fold .sq{flex:none;width:40px;height:40px;border-radius:13px}
+.sk-fold>span{flex:1;min-width:0;display:grid;gap:8px}
+.sk-fold>span .sk:nth-child(1){height:14px;width:55%}.sk-fold>span .sk:nth-child(2){height:10px;width:88%}
+.sk-fold .dot{flex:none;width:18px;height:18px;border-radius:50%}
+.rel-skel .sk-fold{animation:slrise .4s var(--ease-out) backwards;animation-delay:calc(var(--i,0) * 60ms)}
+@keyframes skShim{to{background-position:-220% 0}}
+#view-reliability.rel-ready>.rel-hero,#view-reliability.rel-ready>.rel-fold{animation:slrise .45s var(--ease-out) backwards;animation-delay:calc(var(--i,0) * 55ms)}
+@media (prefers-reduced-motion:reduce){.rel-skel .sk{animation:none}.rel-skel .sk-fold,#view-reliability.rel-ready>.rel-hero,#view-reliability.rel-ready>.rel-fold{animation:none}}

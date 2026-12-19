@@ -203,3 +203,8 @@ button,a,select,summary,[role=button]{touch-action:manipulation}
 .tn-filters>*,.tn-fpanel>*{min-width:0;max-width:100%}
 /* Controlli segmentati (Tutti · Uomini · Donne): i pulsanti dividono la larghezza e vanno a capo invece di uscire dal pannello */
 .tn-seg button,.tn-seg2 button{min-width:0;padding-inline:8px;white-space:normal;line-height:1.15;overflow-wrap:break-word}
+
+/* Il testo dell'app non si seleziona con il tocco prolungato (né il menu di copia/immagine); i campi di scrittura restano normali */
+html{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea,[contenteditable=""],[contenteditable="true"]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+img{-webkit-user-drag:none}
