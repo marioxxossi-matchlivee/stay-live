@@ -1,18 +1,31 @@
 /* =====================================================================
    Barra inferiore a capsula (Calcio e Tennis) + transizione a scorrimento tra le sezioni.
-   La scheda attiva si allarga in una capsula colorata con icona ed etichetta; le altre restano solo icona.
-   Lo stato arriva dai soliti attributi (aria-current / aria-pressed): nessun JS per la barra.
+   La capsula colorata (.sl-nav-ind) è un unico elemento che scivola sotto la scheda attiva: la posiziona src/navslide.js.
+   La scheda attiva si allarga e mostra icona + etichetta; le altre restano solo icona. Stato dagli attributi aria-current / aria-pressed.
    ===================================================================== */
-nav.sl-nav{display:flex;gap:2px}
-nav.sl-nav .sl-nav-ind{display:none}
-nav.sl-nav .tab-item,nav.sl-nav>button{position:relative;flex:1 1 0;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:0;min-width:0;padding:0 2px;border-radius:22px;transition:flex-grow .5s var(--ease-spring),background-color .35s var(--ease-out),color .3s var(--ease-out),box-shadow .35s var(--ease-out),transform var(--t-fast) var(--ease-out)}
+nav.sl-nav{--grow:2.5;display:flex;gap:2px}
+nav.sl-nav .sl-nav-ind{display:block;position:absolute;z-index:0;top:6px;bottom:6px;left:0;width:0;transform:none;border:0;border-radius:22px;background:var(--sl-accent);box-shadow:0 8px 20px -10px rgba(28,95,224,.85);pointer-events:none;transition:left .5s var(--ease-spring),width .5s var(--ease-spring),background-color .35s var(--ease-out)}
+nav.sl-nav .sl-nav-ind::before{display:none}
+nav.sl-nav.tn .sl-nav-ind{background:var(--sl-lime);box-shadow:0 8px 20px -10px rgba(10,122,158,.85)}
+nav.sl-nav .tab-item,nav.sl-nav>button{position:relative;z-index:1;flex:1 1 0;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:0;min-width:0;padding:0;border:0;border-radius:22px;transition:flex-grow .5s var(--ease-spring),color .3s var(--ease-out),transform var(--t-fast) var(--ease-out)}
+nav.sl-nav .tab-item[aria-current=page],nav.sl-nav>button[aria-pressed=true]{flex-grow:var(--grow);background:none;color:#fff;box-shadow:none}
+/* senza JS (o prima che parta) la scheda attiva si colora da sola */
+nav.sl-nav:not([data-slide]) .tab-item[aria-current=page],nav.sl-nav:not([data-slide])>button[aria-pressed=true]{background:var(--sl-accent)}
+nav.sl-nav.tn:not([data-slide])>button[aria-pressed=true]{background:var(--sl-lime)}
+nav.sl-nav .tab-ic{position:static}
+nav.sl-nav .ic-pair{position:relative;left:auto;top:auto}
 nav.sl-nav .tab-lb{flex:none;display:block;width:auto;max-width:0;margin-left:0;opacity:0;overflow:hidden;text-overflow:clip;white-space:nowrap;font:700 13px/1.1 var(--sl-font);letter-spacing:0;transition:max-width .5s var(--ease-spring),opacity .25s var(--ease-out),margin .4s var(--ease-out)}
-nav.sl-nav .tab-item[aria-current=page],nav.sl-nav>button[aria-pressed=true]{flex-grow:2.5;background:var(--sl-accent);color:#fff;box-shadow:0 8px 20px -10px rgba(28,95,224,.85)}
-nav.sl-nav.tn>button[aria-pressed=true]{background:var(--sl-lime);box-shadow:0 8px 20px -10px rgba(10,122,158,.85)}
-nav.sl-nav .tab-item[aria-current=page] .tab-lb,nav.sl-nav>button[aria-pressed=true] .tab-lb{max-width:108px;margin-left:8px;opacity:1}
+nav.sl-nav .tab-item[aria-current=page] .tab-lb,nav.sl-nav>button[aria-pressed=true] .tab-lb{max-width:108px;margin-left:7px;opacity:1}
 nav.sl-nav .tab-item[aria-current=page] .ic-f,nav.sl-nav>button[aria-pressed=true] .ic-f,nav.sl-nav.tn>button[aria-pressed=true] .ic-f{color:#fff}
-nav.sl-nav .tab-item[aria-current=page] .badge,nav.sl-nav>button[aria-pressed=true] .badge{background:#fff;color:var(--sl-accent)}
+
+/* Contatore: sull'icona quando la scheda è chiusa; a destra dentro la capsula quando è aperta (la scritta lascia lo spazio) */
+nav.sl-nav .badge{position:absolute;z-index:2;top:5px;left:calc(50% + 7px);right:auto;transform:none;display:grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border:0;border-radius:9px;background:var(--sl-accent);color:#fff;font:800 10.5px/1 var(--sl-font);font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px #fff;transition:left .5s var(--ease-spring),top .5s var(--ease-spring),transform .5s var(--ease-spring),background-color .3s var(--ease-out),color .3s var(--ease-out),box-shadow .3s var(--ease-out)}
+nav.sl-nav .badge[hidden]{display:none}
+nav.sl-nav.tn .badge{background:var(--sl-lime)}
+nav.sl-nav .tab-item[aria-current=page] .badge,nav.sl-nav>button[aria-pressed=true] .badge{top:50%;left:calc(100% - 9px);transform:translate(-100%,-50%);background:#fff;color:var(--sl-accent);box-shadow:none}
 nav.sl-nav.tn>button[aria-pressed=true] .badge{color:var(--sl-lime)}
+nav.sl-nav .tab-item[aria-current=page]:has(.badge:not([hidden])) .tab-lb,nav.sl-nav>button[aria-pressed=true]:has(.badge:not([hidden])) .tab-lb{margin-right:26px}
+@media (max-width:360px){nav.sl-nav .tab-lb{font-size:12px}}
 
 /* Transizione tra sezioni: la nuova entra di lato, la vecchia esce dal lato opposto (--dx = verso: 1 avanti, -1 indietro) */
 main{position:relative;overflow-x:clip}
