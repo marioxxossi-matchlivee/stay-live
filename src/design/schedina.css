@@ -157,3 +157,12 @@
 .sch-cost.high .sch-cost-ic{background:rgba(207,51,71,.14)}
 .sch.open.fx .sch-cost{animation:schLeg .5s var(--ease-out) both;animation-delay:calc(var(--n,1) * 60ms + .25s)}
 @media (prefers-reduced-motion:reduce){.sch.open.fx .sch-cost{animation:none}}
+
+/* Multigol e Primo gol: «giocata principale» oppure «in combo» (compare solo se il mercato è scelto) */
+.sch-mode{display:flex;align-items:center;gap:10px}
+.sch-mode[hidden]{display:none}
+.sch-mode:not([hidden]){animation:schLeg .35s var(--ease-out) both}
+.sch-mode>span{flex:none;min-width:64px;font:800 12.5px var(--sl-font);color:var(--sl-ink-2)}
+.sch-seg2{flex:1;margin:0}
+.sch-seg2 button{padding:8px 6px;font-size:12.5px}
+@media (prefers-reduced-motion:reduce){.sch-mode:not([hidden]){animation:none}}
