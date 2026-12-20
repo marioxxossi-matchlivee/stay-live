@@ -68,18 +68,20 @@ function solve(cands, n, t, prefer = []) {
   return legs;
 }
 
-/** La schedina: `n` gambe (0 = automatico: il numero con più probabilità di uscita, fino a maxLegs). Se la quota obiettivo non è raggiungibile abbassa l'obiettivo e lo dice (`reached` = false). */
+/** La schedina: per ogni partita vale l'esito PIÙ PROBABILE (mai uno meno probabile solo per fare più quota) e si cerca la massima probabilità che esca tutta.
+ *  `n` gambe (0 = automatico: le gambe minime con cui la quota obiettivo si raggiunge, fino a autoMax). La quota obiettivo è un traguardo, non un vincolo:
+ *  la si insegue aggiungendo gambe; se non basta, la schedina resta la più probabile e `reached` = false. */
 export function buildSchedina(cands, target, n = 0, prefer = []) {
   const pref = [...new Set((Array.isArray(prefer) ? prefer : []).filter((k) => ALL_GROUPS.has(k)))];
   const t0 = Math.min(SCHEDINA.maxTarget, Math.max(SCHEDINA.minTarget, Number(target) || 2));
   if (!cands.length) return null;
   const ns = n > 0 ? [Math.min(n, SCHEDINA.maxLegs, cands.length)] : Array.from({ length: Math.min(SCHEDINA.autoMax, cands.length) }, (_, i) => i + 1);
-  for (let t = t0, step = 0; step < 80; step += 1, t = Math.max(1.01, t0 / 1.04 ** step)) {
+  {
     let best = null;
-    for (const k of ns) {
-      const legs = solve(cands, k, t, pref); if (!legs) continue;
-      const p = legs.reduce((x, l) => x * l.p, 1);
-      if (!best || p > best.p) best = { legs, p };
+    for (const k of ns) {                 // k gambe: la combinazione più probabile (nessun vincolo di quota)
+      const legs = solve(cands, k, 1, pref); if (!legs) continue;
+      best = { legs, p: legs.reduce((x, l) => x * l.p, 1) };
+      if (legs.reduce((x, l) => x * l.odds, 1) >= t0) break;     // quota raggiunta con il minimo di gambe
     }
     if (best) {
       const legs = best.legs.sort((a, b) => Date.parse(a.m.kickoffAt) - Date.parse(b.m.kickoffAt));
