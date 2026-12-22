@@ -5,9 +5,8 @@ name: Registra quote di chiusura (CLV)
 # Consumo stimato: 1-4 richieste per partita, una sola volta per partita (nessuna se è già stata rilevata negli ultimi 35 minuti) → circa 100-400 richieste al giorno,
 # al massimo 40 partite per giro. Rispetta il Budget Manager (priorità "today") e il limite di 5 richieste/s. Per fermarlo: togli il blocco `schedule`.
 # Secrets: API_FOOTBALL_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY. Richiede la migrazione 202612140001_clv.sql.
+# SOSPESO (21/12/2026): la rilevazione di chiusura ora la fa la Edge Function «pre-kickoff-check» su Supabase (pg_cron ogni minuto, controlli a ~30' e ~10' dal via). Resta solo l'avvio manuale.
 on:
-  schedule:
-    - cron: "*/15 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:

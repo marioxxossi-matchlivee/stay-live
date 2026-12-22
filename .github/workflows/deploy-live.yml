@@ -6,6 +6,7 @@ on:
     paths:
       - "functions/api/_live*.js"
       - "supabase/functions/live-tick/**"
+      - "supabase/functions/pre-kickoff-check/**"
       - ".github/workflows/deploy-live.yml"
 jobs:
   deploy:
@@ -21,3 +22,7 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: supabase functions deploy live-tick --project-ref unyslooizzzhaeegzlkn --no-verify-jwt --use-api --yes
+      - name: Deploy controllo pre-partita
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: supabase functions deploy pre-kickoff-check --project-ref unyslooizzzhaeegzlkn --no-verify-jwt --use-api --yes
