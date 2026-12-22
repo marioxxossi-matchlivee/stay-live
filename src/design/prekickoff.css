@@ -1,0 +1,7 @@
+/* Controllo pre-partita: chip accanto al campionato nella scheda partita (stesso schema di .np-tag). */
+.row.mc .mc-league .pk-chip{display:inline-flex;align-items:center;gap:3px;margin-left:7px;padding:0 6px 0 4px;height:16px;border-radius:999px;font:800 9.5px var(--sl-font);font-style:normal;letter-spacing:.07em;text-transform:uppercase;vertical-align:middle}
+.row.mc .mc-league .pk-chip .ic{width:10px;height:10px;font-size:10px}
+.row.mc .mc-league .pk-chip.ok{color:#0b5d2e;background:#d8f3e3}
+.row.mc .mc-league .pk-chip.pend{color:#1d4ed8;background:#e0e9ff}
+.row.mc .mc-league .pk-chip.bad{color:#8a4b00;background:#ffe9c7;padding-left:6px}
+.row.mc .mc-league .pk-chip.veto{color:#9b1c1c;background:#fde2e2;padding-left:6px}
