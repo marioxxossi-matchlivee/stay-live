@@ -10,6 +10,7 @@ import "./design/schedina.css";
 import "./design/nav.css";
 import "./navslide.js";
 import "./design/giocate.css";
+import "./design/prekickoff.css";
 import { dayKey, dayParts, eur, esc, fmtTime, num, pct } from "./format.js";
 import { buildPlaysPdf } from "./report.js";
 import { renderAfDetail } from "./afdetail.js";
@@ -32,6 +33,7 @@ import { enableSheet } from "./sheet.js";
 import { marketsHtml } from "./markets.js";
 import { SHOW_CORNERS, VISIBLE_GROUPS } from "./modelview.js";
 import { restoreBoardPayload } from "./snapshot.js";
+import { prekoChipHtml, prekoFilter, prekoUsable, startPreko } from "./prekickoff.js";
 import { initNotifyUi, startAutoSync } from "./notify.js";
 
 /* Tocco su una notifica dei segnali live: apre il Live sulla partita (app già aperta: messaggio dal service worker; app chiusa: ?live=<partita>). */
@@ -253,7 +255,7 @@ function rowHtml(m, k = 0) {
   const markets = open ? marketsHtml({ ...m, corner: m.corner ?? cornerCache.get(m.id) ?? null }, { visible: VISIBLE_GROUPS, mode: "all", plain: true, compact: true, rules: state.rules ?? undefined }) + comboListHtml(m) : "";
   const body = open ? `<div class="mc-body">${pickBannerHtml(m)}${probBarHtml(m)}${comboHtml(m)}${actionsHtml(m, kind)}${panelHtml("mk", kind, markets)}${panelHtml("dq", kind, dqListHtml(m.dq, { esc, updatedAt: state.updatedAt ?? null, time: (v) => fmtTime.format(new Date(v)) }))}</div>` : "";
   return `<div class="row mc" style="--i:${Math.min(k, 9)}">
-    <span class="mc-league">${esc(leagueName(m.league, true))}${open && isFreshPick(np, m.id) ? `<i class="np-tag" title="Nuovo pronostico: generato dopo la tua ultima visita" aria-label="Nuovo pronostico">${iconFill("lightning")}Nuova</i>` : ""}${open ? dqChipHtml(m.dq, esc) : ""}</span>${rowSaveHtml(m)}
+    <span class="mc-league">${esc(leagueName(m.league, true))}${prekoChipHtml(m)}${open && isFreshPick(np, m.id) ? `<i class="np-tag" title="Nuovo pronostico: generato dopo la tua ultima visita" aria-label="Nuovo pronostico">${iconFill("lightning")}Nuova</i>` : ""}${open ? dqChipHtml(m.dq, esc) : ""}</span>${rowSaveHtml(m)}
     <button class="mc-vs" type="button" data-open="${esc(m.id)}" aria-label="Apri la scheda ${esc(m.home)} – ${esc(m.away)}">${versusHtml(m)}</button>${body}</div>`;
 }
 /** Pulsanti «Mercati» / «Dati partita»: aprono il pannello sotto (uno solo alla volta) senza ridisegnare la lista. */
@@ -335,7 +337,7 @@ function schedinaPlay(sch) {
 const schBuild = () => {
   const pool = state.matches.filter((m) => inScope(m.league) && dayKey(m.kickoffAt) === state.day);
   const use = (k) => (schMarkets.includes(k) ? schModes[k] : null);       // Multigol / Primo gol: null = non scelti, altrimenti «main» o «combo»
-  return buildSchedina(schedinaCandidates(pool, Date.now(), { combos: schCombos, mg: use("mg"), fg: use("fg") }), schTarget, schLegs, preferOf(schMarkets, schModes));
+  return buildSchedina(prekoFilter(schedinaCandidates(pool, Date.now(), { combos: schCombos, mg: use("mg"), fg: use("fg") })), schTarget, schLegs, preferOf(schMarkets, schModes));
 };
 const schView = (sch) => ({ league: (id) => leagueName(id, true), fmt: (iso) => `${dayParts(dayKey(iso)).dm} ${fmtTime.format(new Date(iso))}`, saved: sch ? isSaved(schedinaPlay(sch)) : false });
 function weekendBoxHtml() {
@@ -1354,6 +1356,18 @@ async function autoCorners({ force = false } = {}) {
 }
 $("#refresh").addEventListener("click", () => { if (document.body.dataset.view === "plays") refreshPlays(); else manualRefresh(); });
 setInterval(() => { if (document.visibilityState === "visible" && !state.error) { state.syncTried = false; load(); } }, 5 * 60e3);
+/** Controllo pre-partita: ogni minuto aggiorna i chip in place; se una gamba della schedina mostrata non è più utilizzabile, ridisegna. */
+function refreshPrekoChips() {
+  const byId = new Map(state.matches.map((m) => [m.id, m]));
+  for (const b of document.querySelectorAll(".row.mc [data-open]")) {
+    const lg = b.closest(".row.mc")?.querySelector(".mc-league"), m = byId.get(b.dataset.open);
+    if (!lg || !m) continue;
+    lg.querySelector(".pk-chip")?.remove();
+    const html = prekoChipHtml(m); if (html) lg.insertAdjacentHTML("beforeend", html);
+  }
+  if (schLast?.legs.some((l) => !prekoUsable(l.m.id, l.m.kickoffAt, l.key))) render();
+}
+startPreko(() => { if (document.body.dataset.view !== "plays") refreshPrekoChips(); });
 
 /* ---------- Partite di oggi sempre aggiornate ---------- */
 /** Rilegge l'ultimo giro pronto senza mostrare il caricamento (al massimo ogni 2 minuti). Serve alle Giocate per confrontare i pronostici attuali. */
