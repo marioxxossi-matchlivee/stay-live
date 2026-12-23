@@ -642,10 +642,11 @@ function playBody({ play, legs, status, profit }) {
     // Stessa vista della lista Partite (tutti i mercati e le percentuali al momento del salvataggio); a partita finita, il resoconto pronosticato/uscito.
     const l = legs[0], r = sc(l), act = actualOf(l.matchId);
     const final = r ? { h: r[0], a: r[1], fg: l.fg ?? playResults[l.matchId]?.firstGoal ?? null, corners: l.cres?.total ?? act?.total ?? null } : null;
-    const item = { id: l.matchId, ...play.snap, status: r ? "final" : play.snap.status, corner: play.snap.corner ?? (r ? null : cornerCache.get(l.matchId) ?? null) };
+    const cm = r ? mkWithClose(play.snap.mk, closeGrid.get(l.matchId)) : { mk: play.snap.mk, used: false };
+    const item = { id: l.matchId, ...play.snap, mk: cm.mk, status: r ? "final" : play.snap.status, corner: play.snap.corner ?? (r ? null : cornerCache.get(l.matchId) ?? null) };
     const markets = marketsHtml(item, { visible: VISIBLE_GROUPS, mode: "all", plain: true, compact: true, rules: state.rules ?? undefined, result: final, idPrefix: "pk" });
     const cb = play.snap.combo?.safe ? `<div class="cb-box pl-cb">${[["safe", play.snap.combo.safe], ["rich", play.snap.combo.rich]].filter(([, o]) => o).map(([k, o]) => `<div class="cb-line ${k}"><span class="cb-k">${k === "safe" ? "Combo sicura" : "Più ricca"}</span><b class="cb-l">${esc(o.label)}</b><span class="cb-p">${esc(pct(o.p))}</span><span class="cb-q" title="Quota stimata">~${esc(num(o.odds))}</span></div>`).join("")}</div>` : "";
-    return `${resultStripHtml(l, r, status)}<div class="pl-mk">${markets}</div>${cb}<span class="pv-btns"><button class="btn-s" type="button" data-open="${esc(l.matchId)}">${icon("soccer-ball")}Scheda partita</button>${del}</span>${foot}`;
+    return `${resultStripHtml(l, r, status)}<div class="pl-mk">${markets}</div>${cm.used ? `<p class="pl-note">Dove la scheda era senza quota di mercato, la quota mostrata è quella di chiusura (ultima rilevazione prima del via).</p>` : ""}${cb}<span class="pv-btns"><button class="btn-s" type="button" data-open="${esc(l.matchId)}">${icon("soccer-ball")}Scheda partita</button>${del}</span>${foot}`;
   }
   if (play.snap && play.kind === "single") {
     const l = legs[0], r = sc(l);
@@ -942,6 +943,7 @@ async function refreshPlays() {
     playStatus("");
     renderPlays(sync.failed ? `Aggiornamento parziale: ${sync.failed} ${sync.failed === 1 ? "campionato non raggiunto" : "campionati non raggiunti"}. Riprova tra poco.` : "");
     void loadPlayClv();
+    void loadCloseGrids();
   } catch (e) { renderPlays(`Risultati non disponibili: ${e.message}`); } finally { playsBusy = false; playStatus(""); $("#refresh").classList.toggle("spin", state.loading || Boolean(state.syncing)); if (!state.board) autoCorners(); }
 }
 
@@ -961,6 +963,41 @@ async function loadPlayClv() {
     }
     if (changed && document.body.dataset.view === "plays") renderPlays();
   } catch (e) { console.error("CLV giocate:", e); } finally { clvBusy = false; }
+}
+
+/* ---------- Quote di chiusura nelle schede delle giocate concluse: al posto di «equa» (1/probabilità) dove l'istantanea non aveva la quota di mercato ---------- */
+const closeGrid = new Map();            // matchId → { selezione: quota di chiusura }
+const closeGridTried = new Map();       // matchId → ultimo tentativo (ms), per non insistere
+let closeGridBusy = false;
+async function loadCloseGrids() {
+  if (closeGridBusy) return;
+  const now = Date.now(), want = [];
+  for (const p of plays) {
+    if (p.kind !== "single" || !p.snap?.mk?.x) continue;
+    const l = p.legs?.[0]; if (!l || closeGrid.has(l.matchId) || !(Date.parse(l.kickoffAt) < now - 5 * 60e3)) continue;
+    if (now - (closeGridTried.get(l.matchId) ?? 0) < 30 * 60e3) continue;
+    if (Object.values(p.snap.mk.x).every((v) => v.o > 1)) continue;          // già con le quote reali
+    want.push([l.matchId, Object.keys(p.snap.mk.x)]);
+  }
+  if (!want.length) return;
+  closeGridBusy = true;
+  try {
+    let changed = false;
+    for (let i = 0; i < want.length; i += 4) {
+      const part = want.slice(i, i + 4), items = part.flatMap(([id, keys]) => keys.map((k) => `${id}:${k}`));
+      for (const [id] of part) closeGridTried.set(id, now);
+      const r = await getJson(`/api/clv?items=${items.slice(0, 60).map(encodeURIComponent).join(",")}`);
+      for (const [key, v] of Object.entries(r.close ?? {})) { const j = key.lastIndexOf(":"), id = key.slice(0, j); if (v?.odds > 1) { (closeGrid.get(id) ?? closeGrid.set(id, {}).get(id))[key.slice(j + 1)] = v.odds; changed = true; } }
+    }
+    if (changed && document.body.dataset.view === "plays") renderPlays();
+  } catch (e) { console.error("Quote di chiusura delle schede:", e); } finally { closeGridBusy = false; }
+}
+/** mk dell'istantanea con le quote di chiusura dove manca la quota di mercato. */
+function mkWithClose(mk, grid) {
+  if (!grid) return { mk, used: false };
+  let used = false;
+  const x = Object.fromEntries(Object.entries(mk.x).map(([k, v]) => { if (v.o > 1 || !(grid[k] > 1)) return [k, v]; used = true; return [k, { ...v, o: grid[k] }]; }));
+  return { mk: used ? { ...mk, x } : mk, used };
 }
 
 /* ---------- Risultati sempre aggiornati (con le giocate aperte) ---------- */
