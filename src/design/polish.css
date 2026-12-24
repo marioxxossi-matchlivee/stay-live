@@ -1,0 +1,39 @@
+/* Ritocchi estetici (23/12/2026): nomi e pronostici sempre leggibili per intero, combo con icone, icone dei chip di stato ben visibili. */
+
+/* ---- Nomi, pronostici e testi brevi: vanno a capo invece di finire in «…» ---- */
+.pl-team>span:last-child,.pl-t b,.sch-tr b,.sch-mt small,.sch-ht small,.lg2-t b,.lg2-t small,.tcell span:last-child,.side b,.pk-label,.cb-l,.meta .tn-tourn,.row.mc .mc-league{
+  overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere;hyphens:auto}
+.pk-label{max-width:none}
+.row.mc .mc-league{max-width:100%}
+.sch-tr b,.pl-team>span:last-child,.lg2-t b{line-height:1.2}
+
+/* ---- Giocate salvate: testata a due righe. Riga 1: squadre per intero + risultato + freccia. Riga 2: CLV e stato. ---- */
+.pl-head{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"t s c" "e e e";align-items:center;column-gap:8px;row-gap:8px;min-height:76px;padding:12px 12px 12px 18px}
+.pl-head .pl-teams,.pl-head .pl-multi{grid-area:t;min-width:0;gap:8px}
+.pl-head .pl-team{align-items:flex-start;font-size:15.5px}
+.pl-head .pl-team .crest{margin-top:1px}
+.pl-head .pl-sc{grid-area:s;margin:0}
+.pl-head .pl-end{grid-area:e;justify-content:flex-start;flex-wrap:wrap;gap:6px;min-width:0}
+.pl-head .pl-end .clv-b{margin-right:0}
+.pl-head .acc-chev{grid-area:c;align-self:center}
+
+/* ---- Combo: icona al posto dell'etichetta, il pronostico occupa tutto lo spazio ---- */
+.cb-line{grid-template-columns:auto minmax(0,1fr) auto auto;gap:10px;padding:10px 12px;align-items:center}
+.cb-k{display:grid;place-items:center;width:28px;height:28px;min-width:0;border-radius:9px;background:var(--sl-s2);color:var(--sl-mute)}
+.cb-k .ic{width:17px;height:17px;fill:currentColor;stroke:none}
+.cb-line.safe .cb-k{background:var(--sl-accent-tint);color:var(--sl-accent)}
+.cb-line.rich .cb-k{background:var(--sl-warn-tint);color:var(--sl-warn)}
+.cb-l{line-height:1.2}
+.cb-all li span{min-width:0;overflow-wrap:anywhere}
+.cb-all .cb-ic{width:15px;height:15px;margin:0 7px -2px 0;fill:currentColor;stroke:none}
+.cb-all li.safe .cb-ic{color:var(--sl-accent)}
+.cb-all li.rich .cb-ic{color:var(--sl-warn)}
+
+/* ---- Chip di stato (IN ATTESA, VINTA, PERSA…): le icone sono piene, non a tratto sottile (prima il fill:none le rendeva quasi invisibili) ---- */
+.st-pill{gap:6px;padding:7px 11px}
+.st-pill svg,.st-pill .ic{width:14px;height:14px;flex:none;fill:currentColor;stroke:none;opacity:1}
+.st-pill.st-pending{color:#7a3f00}
+.st-pill.st-pending.ph-late{color:#7a3f00}
+.st-pill.st-won{color:#0a5a38}
+.st-pill.st-lost{color:#a31d28}
+.clv-b .ic{fill:currentColor;stroke:none;opacity:1}
