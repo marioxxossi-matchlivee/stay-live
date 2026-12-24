@@ -11,6 +11,7 @@ import "./design/nav.css";
 import "./navslide.js";
 import "./design/giocate.css";
 import "./design/prekickoff.css";
+import "./design/polish.css";
 import { dayKey, dayParts, eur, esc, fmtTime, num, pct } from "./format.js";
 import { buildPlaysPdf } from "./report.js";
 import { renderAfDetail } from "./afdetail.js";
@@ -21,7 +22,7 @@ import { budgetHtml } from "./budgetview.js";
 import { dqChipHtml, dqListHtml, saveDayState } from "./dataquality.js";
 import { absorbCorners, absorbResults, addPlay, evaluate, legFromItem, simulatedNet, loadPlays, pendingCornerIds, pendingMatchIds, playFromItem, savePlays, signature, duplicateMatchIds } from "./plays.js";
 import { cornerHtml } from "./corners.js";
-import { actionsHtml, comboHtml, comboListHtml, combosOf, panelHtml, pickBannerHtml, probBarHtml } from "./cardparts.js";
+import { actionsHtml, comboHtml, comboListHtml, comboTag, combosOf, panelHtml, pickBannerHtml, probBarHtml } from "./cardparts.js";
 import { cleanMarkets, cleanModes, preferOf, buildSchedina, schedinaCandidates, schedinaHtml, schedinaResultHtml, schedinaSub, schedinaStack, stepTarget, stepLegs, parseTarget, parseLegs, fmtTarget, fmtLegs } from "./weekend.js";
 import { bump, holdRepeat, markSaved, rememberValues, setOpen, swapResults, syncChips, syncSteppers } from "./schedina-fx.js";
 import { icon, iconFill } from "./icons.js";
@@ -645,7 +646,7 @@ function playBody({ play, legs, status, profit }) {
     const cm = r ? mkWithClose(play.snap.mk, closeGrid.get(l.matchId)) : { mk: play.snap.mk, used: false };
     const item = { id: l.matchId, ...play.snap, mk: cm.mk, status: r ? "final" : play.snap.status, corner: play.snap.corner ?? (r ? null : cornerCache.get(l.matchId) ?? null) };
     const markets = marketsHtml(item, { visible: VISIBLE_GROUPS, mode: "all", plain: true, compact: true, rules: state.rules ?? undefined, result: final, idPrefix: "pk" });
-    const cb = play.snap.combo?.safe ? `<div class="cb-box pl-cb">${[["safe", play.snap.combo.safe], ["rich", play.snap.combo.rich]].filter(([, o]) => o).map(([k, o]) => `<div class="cb-line ${k}"><span class="cb-k">${k === "safe" ? "Combo sicura" : "Più ricca"}</span><b class="cb-l">${esc(o.label)}</b><span class="cb-p">${esc(pct(o.p))}</span><span class="cb-q" title="Quota stimata">~${esc(num(o.odds))}</span></div>`).join("")}</div>` : "";
+    const cb = play.snap.combo?.safe ? `<div class="cb-box pl-cb">${[["safe", play.snap.combo.safe], ["rich", play.snap.combo.rich]].filter(([, o]) => o).map(([k, o]) => `<div class="cb-line ${k}">${comboTag(k)}<b class="cb-l">${esc(o.label)}</b><span class="cb-p">${esc(pct(o.p))}</span><span class="cb-q" title="Quota stimata">~${esc(num(o.odds))}</span></div>`).join("")}</div>` : "";
     return `${resultStripHtml(l, r, status)}<div class="pl-mk">${markets}</div>${cm.used ? `<p class="pl-note">Dove la scheda era senza quota di mercato, la quota mostrata è quella di chiusura (ultima rilevazione prima del via).</p>` : ""}${cb}<span class="pv-btns"><button class="btn-s" type="button" data-open="${esc(l.matchId)}">${icon("soccer-ball")}Scheda partita</button>${del}</span>${foot}`;
   }
   if (play.snap && play.kind === "single") {
