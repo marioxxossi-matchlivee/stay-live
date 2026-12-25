@@ -37,3 +37,29 @@
 .st-pill.st-won{color:#0a5a38}
 .st-pill.st-lost{color:#a31d28}
 .clv-b .ic{fill:currentColor;stroke:none;opacity:1}
+
+/* Riga laterale delle schede: una sola forma per tutta l'app, a tutta altezza, che segue la curva degli angoli */
+:root body :is(.row,.tn-card,.acc.pl,.verdict,.rec,.af-advice,.pv-multi-card:not(.pl *)){position:relative;--rail:var(--sl-line-2);border-left-width:1px;border-left-color:var(--rail)}
+:root body :is(.row,.tn-card,.acc.pl,.verdict,.rec,.af-advice,.pv-multi-card:not(.pl *))::before{content:"";position:absolute;inset:0;width:auto;height:auto;box-sizing:border-box;border:0 solid var(--rail);border-left-width:5px;border-radius:inherit;background:none;box-shadow:none;pointer-events:none}
+:root body .row.is-bet{--rail:var(--sl-bet-g)}
+:root body .tn-card.s-hard{--rail:var(--s-hard)}
+:root body .tn-card.s-clay{--rail:var(--s-clay)}
+:root body .tn-card.s-grass{--rail:var(--s-grass)}
+:root body .acc.pl{--rail:var(--stripe);box-shadow:var(--sh-1)}
+:root body .verdict{--rail:var(--sl-avoid);box-shadow:none}
+:root body .rec{box-shadow:none}
+:root body :is(.verdict.bet,.rec:not(.none),.af-advice){--rail:var(--sl-accent)}
+:root body .rec.none{--rail:var(--sl-avoid)}
+:root body .pv-multi-card:not(.pl *){--rail:var(--sl-blue)}
+
+/* Schedina: pulsante pieno, così si stacca dallo sfondo e dalle schede bianche */
+.sch,.sch.open{background:var(--sl-s1);border-color:var(--sl-accent)}
+.sch::before{display:none}
+.sch .sch-head{background:linear-gradient(135deg,var(--sl-accent),var(--sl-accent-deep));color:#fff}
+.sch .sch-head :is(.sch-ht b,.sch-ht small,.sch-caret),.sch.open .sch-head .sch-caret{color:#fff}
+.sch .sch-head .sch-ico,.sch.open .sch-head .sch-ico{background:#fff;color:var(--sl-accent)}
+.sch .sch-head .sch-stack .crest.sm{box-shadow:0 0 0 2px #fff}
+.sch .sch-head .sch-more{background:#fff;color:var(--sl-accent);box-shadow:0 0 0 2px var(--sl-accent)}
+.sch .sch-head:focus-visible{outline:3px solid #fff;outline-offset:-5px}
+.sch.open .sch-bi{padding-top:12px}
+.sch .sch-tot::before,.sch .sch-tot::after{background:var(--sl-s1)}
