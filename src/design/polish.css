@@ -60,3 +60,9 @@
 .sch .sch-caret{color:var(--sl-accent)}
 .sch.open .sch-bi{padding-top:4px}
 .sch .sch-tot::before,.sch .sch-tot::after{background:var(--sl-s1)}
+
+/* Salva giocate, campionati e Schedina: stessi margini della ricerca e stesso spazio tra loro */
+.daybar{margin:0 0 10px}
+.listbar{grid-template-columns:minmax(0,1fr)!important;margin:0 0 10px}
+.listbar .chip-btn.lg-toggle{width:100%;justify-content:center;text-align:center;padding-inline:36px}
+.list .sch{margin:0 0 10px}
