@@ -286,13 +286,24 @@ function scopeLabel() {
   const l = state.leagues.find((x) => x.id === state.league);
   return l ? `${l.nation} · ${l.name}` : "Tutti i campionati";
 }
+let navTimer = 0;
 function renderLeagueNav() {
   const toggle = $("#nav-toggle");
-  toggle.textContent = scopeLabel();
+  toggle.innerHTML = `<span class="lgf-ic">${icon("funnel")}</span><span class="lgf-t"><small>Filtra per campionato</small><b>${esc(scopeLabel())}</b></span>`;
+  toggle.classList.toggle("filtered", state.league !== "all");
   toggle.setAttribute("aria-expanded", String(state.navOpen));
   const nav = $("#league-nav");
-  nav.hidden = !state.navOpen;
-  if (!state.navOpen) return;
+  // Cassetto: scende dal pulsante all'apertura e ci rientra alla chiusura (animazioni in CSS).
+  if (!state.navOpen) {
+    if (nav.hidden || nav.classList.contains("out")) return;
+    const done = () => { clearTimeout(navTimer); nav.hidden = true; nav.classList.remove("out", "in"); };
+    nav.classList.remove("in"); nav.classList.add("out");
+    navTimer = setTimeout(done, 240);
+    return;
+  }
+  if (nav.hidden || nav.classList.contains("out")) { clearTimeout(navTimer); nav.classList.remove("out"); nav.hidden = false; nav.classList.add("in"); }
+  // Lo scorrimento sta in un riquadro interno: gli angoli arrotondati restano del contenitore e la barra non li scavalca.
+  const scroller = nav.querySelector(".lnav-scroll") ?? nav.appendChild(Object.assign(document.createElement("div"), { className: "lnav-scroll" }));
   const chip = (id, label) => `<button class="chip" type="button" data-league="${esc(id)}" aria-pressed="${state.league === id}">${esc(label)}</button>`;
   const continents = state.continents.map((c) => {
     const inC = state.leagues.filter((l) => l.continent === c.id);
@@ -308,7 +319,7 @@ function renderLeagueNav() {
     }).join("");
     return `<section class="continent"><h3>${esc(c.name)}</h3>${items}</section>`;
   }).join("");
-  nav.innerHTML = `<div class="nav-all">${chip("all", "Tutti i campionati")}</div>${continents}`;
+  scroller.innerHTML = `<div class="nav-all">${chip("all", "Tutti i campionati")}</div>${continents}`;
 }
 /** Le giocate della giornata selezionata (campionati e ricerca applicati: quelle che vedi in lista) con una selezione salvabile. */
 function dayBets() { return state.day === "results" ? [] : visibleMatches().filter((m) => isOpen(m) && playOfList(m)); }
