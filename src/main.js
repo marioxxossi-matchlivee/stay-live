@@ -1332,8 +1332,13 @@ document.querySelector(".tabbar").addEventListener("click", (e) => {
 /* Ricerca partite e campionati (calcio): scrive nello stato e ridisegna la lista; il campo resta fuori dalla lista, quindi non perde il focus. */
 {
   const bar = $("#searchbar");
-  bar.innerHTML = `${icon("search", "sb-ic")}<input id="match-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Cerca squadra, partita o campionato" aria-label="Cerca partita o campionato" /><button class="sb-clear" id="match-q-clear" type="button" aria-label="Cancella la ricerca" hidden>${icon("close")}</button>`;
+  bar.innerHTML = `${icon("search", "sb-ic")}<input id="match-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Cerca squadra, partita o campionato" aria-label="Cerca partita o campionato" /><span class="sb-ph" aria-hidden="true"><span>Cerca squadra, partita o campionato</span></span><button class="sb-clear" id="match-q-clear" type="button" aria-label="Cancella la ricerca" hidden>${icon("close")}</button>`;
   const input = $("#match-q"), clear = $("#match-q-clear");
+  // Il suggerimento non ci sta tutto: scorre avanti e indietro. Di quanto, lo dice la misura reale (cambia con schermo e carattere).
+  const ph = bar.querySelector(".sb-ph"), phText = ph.firstElementChild;
+  const measure = () => { const d = Math.max(0, phText.scrollWidth - ph.clientWidth); ph.style.setProperty("--d", `${-d}px`); ph.classList.toggle("run", d > 0); };
+  new ResizeObserver(measure).observe(ph);
+  document.fonts?.ready.then(measure);
   let timer = null;
   const apply = (value) => { state.q = value; clear.hidden = !value; animateNext = false; render(); };
   input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => apply(input.value), 120); });
