@@ -66,3 +66,11 @@
 .listbar{grid-template-columns:minmax(0,1fr)!important;margin:0 0 10px}
 .listbar .chip-btn.lg-toggle{width:100%;justify-content:center;text-align:center;padding-inline:36px}
 .list .sch{margin:0 0 10px}
+
+/* Ricerca: il suggerimento scorre avanti e indietro, con una pausa ai due estremi; sparisce appena si scrive */
+.searchbar input::placeholder{color:transparent}
+.sb-ph{position:absolute;left:40px;right:14px;top:50%;transform:translateY(-50%);overflow:hidden;white-space:nowrap;pointer-events:none;color:var(--sl-faint);font:500 14.5px var(--sl-font)}
+.sb-ph>span{display:inline-block}
+.sb-ph.run>span{animation:sbScroll 8s ease-in-out infinite}
+.searchbar input:not(:placeholder-shown)~.sb-ph{display:none}
+@keyframes sbScroll{0%,20%{transform:translateX(0)}45%,70%{transform:translateX(var(--d))}95%,100%{transform:translateX(0)}}
