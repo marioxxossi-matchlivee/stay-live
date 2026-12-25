@@ -82,15 +82,17 @@
 .lgf-t{min-width:0;display:flex;flex-direction:column;gap:1px}
 .lgf-t small{font:600 11.5px var(--sl-font);color:var(--sl-mute)}
 .lgf-t b{font:800 14.5px var(--sl-font);color:var(--sl-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.listbar .chip-btn.lg-toggle.filtered,.listbar .chip-btn.lg-toggle[aria-expanded=true]{border-color:var(--sl-accent)!important}
 .listbar .lg-toggle.filtered .lgf-ic{background:var(--sl-accent);color:#fff}
 .listbar:has(.lg-toggle[aria-expanded=true]){margin-bottom:0}
 .listbar .chip-btn.lg-toggle[aria-expanded=true]{border-radius:14px 14px 0 0;box-shadow:none}
-.league-nav{max-height:60vh;overflow:hidden;padding:0;margin:0 0 12px;border:1px solid var(--sl-accent);border-top:0;border-radius:0 0 18px 18px;animation:none;display:flex;flex-direction:column}
+/* Il cassetto sta sopra la lista (non la sposta) e scorre solo con transform: niente ricalcoli a ogni fotogramma */
+.lnav-anchor{position:relative;height:0;z-index:15}
+.lnav-clip{position:absolute;top:0;left:-20px;right:-20px;padding:0 20px 30px;overflow:hidden;pointer-events:none}
+.league-nav{pointer-events:auto;max-height:60vh;overflow:hidden;padding:0;margin:0;border:1px solid var(--sl-line-2);border-top:0;border-radius:0 0 18px 18px;box-shadow:0 14px 24px -14px rgba(18,38,84,.35);animation:none;display:flex;flex-direction:column;will-change:transform}
 .league-nav[hidden]{display:none}
 /* margini interni: la barra di scorrimento resta staccata dal bordo e dagli angoli */
 .lnav-scroll{min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:0 4px 10px 0;padding:12px 10px 4px 14px;scrollbar-width:thin;scrollbar-color:var(--sl-s4) transparent}
-.league-nav.in{animation:lgOpen .34s cubic-bezier(.22,1,.36,1)}
-.league-nav.out{animation:lgClose .22s ease-in forwards}
-@keyframes lgOpen{from{max-height:0}to{max-height:60vh}}
-@keyframes lgClose{from{max-height:60vh}to{max-height:0;margin-bottom:10px;border-bottom-width:0}}
+.league-nav.in{animation:lgOpen .32s cubic-bezier(.25,.8,.25,1) both}
+.league-nav.out{animation:lgClose .23s cubic-bezier(.4,0,.8,.4) forwards}
+@keyframes lgOpen{from{transform:translate3d(0,-100%,0)}to{transform:translate3d(0,0,0)}}
+@keyframes lgClose{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,-100%,0)}}
