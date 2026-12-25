@@ -1053,9 +1053,10 @@ document.addEventListener("click", (e) => {
     const code = state.league.startsWith("n:") ? state.league.slice(2) : state.leagues.find((l) => l.id === state.league)?.country;
     const l = state.leagues.find((x) => x.country === code);
     if (l) openAcc.add(`nat:${l.continent}:${l.country}`);
-    state.navOpen = false; animateNext = true; render();
+    state.navOpen = false; animateNext = true;
+    renderLeagueNav(); setTimeout(render, 240);      // prima si chiude il cassetto, poi si ridisegna la lista: così non scatta
   }
-  if (t.closest("#nav-toggle")) { state.navOpen = !state.navOpen; render(); }
+  if (t.closest("#nav-toggle")) { state.navOpen = !state.navOpen; renderLeagueNav(); }      // solo il menu: ridisegnare tutte le partite bloccava l'animazione
   const day = t.closest("[data-day]"); if (day) { state.day = day.dataset.day; state.onlyNew = false; animateNext = true; render(); }
   if (t.closest("[data-np-clear]")) { np = { ...np, fresh: {} }; saveNewPicks(np); state.onlyNew = false; animateNext = true; render(); showToast("Pronostici segnati come visti"); }
   if (t.closest("[data-np-filter]")) { state.onlyNew = !state.onlyNew; animateNext = true; render(); }
