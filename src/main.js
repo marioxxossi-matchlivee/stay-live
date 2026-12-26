@@ -30,7 +30,7 @@ import { absorbClose, clvBadgeHtml, clvDetailHtml, closeItems, playClv } from ".
 import { accordionHtml, dayLabel, filterRows, groupByDay, playHeadHtml, searchRows, groupByDayLeague, splitRows } from "./playlist.js";
 import { showToast } from "./toast.js";
 import { changedPicks, detectNew, dismissNew, freshCount, isFreshPick, loadNewPicks, saveNewPicks } from "./newpicks.js";
-import { enableSheet } from "./sheet.js";
+import { closeSheet, enableSheet } from "./sheet.js";
 import { marketsHtml } from "./markets.js";
 import { SHOW_CORNERS, VISIBLE_GROUPS } from "./modelview.js";
 import { restoreBoardPayload } from "./snapshot.js";
@@ -364,35 +364,20 @@ function syncTiles() {
   $("#nav-toggle").setAttribute("aria-expanded", String(state.navOpen));
   $("#sch-tile").setAttribute("aria-expanded", String(schOpen));
 }
-const panelEl = (name) => $(name === "nav" ? "#league-nav" : "#sch-host");
-let panelAnims = [];
-/* Il pannello sta nel flusso della pagina (si scorre tutto insieme). Per non ricalcolare il layout a ogni fotogramma si anima
-   solo il ritaglio del pannello (col bordo arrotondato che sale e scende) e, in parallelo, la lista con transform. */
-function slidePanel(panel, open) {
-  for (const a of panelAnims) a.cancel();
-  panelAnims = [];
-  if (open) panel.hidden = false;
-  if (panel.hidden) return;
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !panel.animate) { panel.hidden = !open; return; }
-  const box = panel.getBoundingClientRect(), h = box.height, gap = parseFloat(getComputedStyle(panel).marginBottom) || 0;
-  const seen = Math.min(h, Math.max(0, innerHeight - box.top));       // si anima solo la parte che si vede
-  const clip = (bottom) => `inset(0px 0px ${bottom}px 0px round 18px)`;
-  const shut = [{ clipPath: clip(h) }, { transform: `translateY(${-(h + gap)}px)` }];
-  const full = [{ clipPath: clip(h - seen) }, { transform: `translateY(${-(h - seen)}px)` }];
-  const opt = { duration: open ? 320 : 260, easing: "cubic-bezier(.3,.7,.2,1)", fill: "both" };
-  panelAnims = [panel, $("#list")].map((el, i) => el.animate(open ? [shut[i], full[i]] : [full[i], shut[i]], opt));
-  const mine = panelAnims;
-  mine[0].finished.then(() => { if (!open) panel.hidden = true; for (const a of mine) a.cancel(); }).catch(() => {});
-}
+/* Campionati e Schedina si aprono nel foglio dal basso (chiusura, sfondo e trascinamento sono in sheet.js). */
 function setPanel(name) {
-  const prev = state.navOpen ? "nav" : schOpen ? "sch" : null;
+  const d = $("#panel");
+  if (!name) { closeSheet(d); return; }
   state.navOpen = name === "nav"; schOpen = name === "sch";
-  if (prev && name && prev !== name) panelEl(prev).hidden = true;
-  if (name === "nav") renderLeagueNav();
+  $("#league-nav").hidden = !state.navOpen; $("#sch-host").hidden = !schOpen;
+  $("#panel-title").textContent = state.navOpen ? "Campionati" : "Schedina";
+  if (state.navOpen) renderLeagueNav();
   syncTiles();
-  if (name) { slidePanel(panelEl(name), true); const box = name === "sch" && $("#sch-host [data-sch]"); if (box) setOpen(box, true); }
-  else if (prev) slidePanel(panelEl(prev), false);
+  if (!d.open) d.showModal();
+  $("#panel .panel-body").scrollTop = 0;
+  const box = schOpen && $("#sch-host [data-sch]"); if (box) setOpen(box, true);
 }
+function panelClosed() { state.navOpen = false; schOpen = false; syncTiles(); }
 function render() {
   renderLeagueNav();
   renderDays();
@@ -422,8 +407,7 @@ function render() {
   if (!schHtml) { schLast = null; schOpen = false; }
   const host = $("#sch-host");
   host.innerHTML = schHtml;
-  if (!schOpen && !panelAnims.some((a) => a.playState === "running")) host.hidden = true;
-  if (schOpen) host.hidden = false;
+  if (!schHtml && $("#panel").open && !state.navOpen) closeSheet($("#panel"));
   $("#sch-tile").hidden = !schHtml;
   syncSchTile(); syncTiles();
   listEl.innerHTML = state.loading && !state.matches.length ? Array.from({ length: 4 }, () => `<div class="row skel" aria-hidden="true"><i></i><i></i><i></i></div>`).join("")
@@ -1096,11 +1080,10 @@ document.addEventListener("click", (e) => {
     const l = state.leagues.find((x) => x.country === code);
     if (l) openAcc.add(`nat:${l.continent}:${l.country}`);
     animateNext = true;
-    const top = $("#tiles").getBoundingClientRect().top; if (top < 80) scrollBy(0, top - 80);      // se eri sceso nell'elenco, torni alle piastrelle
-    setPanel(null); setTimeout(render, 280);      // prima si chiude il pannello, poi si ridisegna la lista: così non scatta
+    setPanel(null); setTimeout(render, 280);      // prima si chiude il foglio, poi si ridisegna la lista: così non scatta
   }
-  if (t.closest("#nav-toggle")) setPanel(state.navOpen ? null : "nav");
-  if (t.closest("#sch-tile")) setPanel(schOpen ? null : "sch");
+  if (t.closest("#nav-toggle")) setPanel("nav");
+  if (t.closest("#sch-tile")) setPanel("sch");
   const day = t.closest("[data-day]"); if (day) { state.day = day.dataset.day; state.onlyNew = false; animateNext = true; render(); }
   if (t.closest("[data-np-clear]")) { np = { ...np, fresh: {} }; saveNewPicks(np); state.onlyNew = false; animateNext = true; render(); showToast("Pronostici segnati come visti"); }
   if (t.closest("[data-np-filter]")) { state.onlyNew = !state.onlyNew; animateNext = true; render(); }
@@ -1206,7 +1189,7 @@ document.addEventListener("focusin", (e) => { if (e.target.matches?.(".sch-num")
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches?.(".sch-num")) { e.preventDefault(); e.target.blur(); } });
 document.addEventListener("click", (e) => {
   const tg = e.target.closest?.("[data-sch-toggle]");
-  if (tg) { setPanel(null); return; }
+  if (tg) return;
   const md = e.target.closest?.("[data-sch-mode]");
   if (md) { const [k, v] = md.dataset.schMode.split(":"); schSetMode(k, v); return; }
   const mk = e.target.closest?.("[data-sch-mk]");
@@ -1228,6 +1211,7 @@ async function openDetailKeep() {
 }
 /* Fogli (dettaglio e preview): chiusura animata, Esc, sfondo e trascinamento verso il basso sono in sheet.js. */
 for (const d of document.querySelectorAll("dialog")) enableSheet(d);
+$("#panel").addEventListener("close", panelClosed);
 $("#detail").addEventListener("close", () => { clearTimeout(afTimer); clearTimeout(anTimer); });
 updatePlaysBadge();
 /* ---------- Navigazione ---------- */
