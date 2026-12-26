@@ -170,3 +170,15 @@
   .lv-enter .lvc,.lvg.just .lvc,.lv-enter .lvc-pb,.lv-enter .lvp-bar::after{animation:none}
   .lvg-b,.lvp-more,.lvc-pb i,.lvc-more .lv-caret,.lvg-h .lv-caret{transition:none}
 }
+
+/* Cronaca della partita */
+.lv-crb.on .lv-caret { transform: rotate(180deg); }
+.lv-cr { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 10px; }
+.lv-cr li { display: grid; grid-template-columns: 44px 10px 1fr; align-items: start; gap: 8px; }
+.lv-cr li > i { width: 10px; height: 14px; margin-top: 2px; border-radius: 3px; background: #94a3b8; }
+.lv-cr li.goal > i { height: 10px; margin-top: 4px; border-radius: 50%; background: #16a34a; }
+.lv-cr li.yellow > i { background: #eab308; }
+.lv-cr li.red > i, .lv-cr li.miss > i { background: #dc2626; }
+.lv-cr-m { font-variant-numeric: tabular-nums; text-align: right; }
+.lv-cr small { display: block; opacity: .7; }
+.lv-cr li.goal span > b { color: #15803d; }
