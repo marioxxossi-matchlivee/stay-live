@@ -182,3 +182,13 @@
 .lv-cr-m { font-variant-numeric: tabular-nums; text-align: right; }
 .lv-cr small { display: block; opacity: .7; }
 .lv-cr li.goal span > b { color: #15803d; }
+
+/* Campionati live: pulsanti a scheda, ben separati */
+.lvg { margin: 0 0 12px; }
+.lvg-h { min-height: 56px; margin: 0; padding: 10px 12px 10px 16px; gap: 10px; background: var(--sl-s1); border: 1.5px solid var(--sl-line-2); border-radius: var(--rad-md); box-shadow: var(--sh-2); transition: transform var(--t-fast), background var(--t-base), border-color var(--t-base); }
+.lvg-h:active { transform: scale(.98); background: var(--sl-s2); }
+.lvg:not(.shut) > .lvg-h { border-color: var(--sl-accent-line); background: var(--sl-accent-tint); box-shadow: none; }
+.lvg:not(.shut) > .lvg-b { margin-top: 10px; }
+.lvg-h .lvg-c { background: var(--sl-accent); color: var(--sl-accent-ink); }
+.lvg-h .lv-caret { width: 30px; height: 30px; padding: 7px; box-sizing: border-box; border-radius: 50%; background: var(--sl-s2); color: var(--sl-ink-2); }
+@media (prefers-reduced-motion: reduce) { .lvg-h { transition: none; } }
