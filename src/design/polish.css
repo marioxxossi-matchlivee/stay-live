@@ -56,9 +56,9 @@
 .searchbar input:not(:placeholder-shown)~.sb-ph{display:none}
 @keyframes sbScroll{0%,20%{transform:translateX(0)}45%,70%{transform:translateX(var(--d))}95%,100%{transform:translateX(0)}}
 
-/* Tre piastrelle: Salva resta sempre uguale; Campionati e Schedina si allargano (l'altra si stringe a icona) */
+/* Tre piastrelle uguali; Campionati e Schedina aprono il foglio dal basso */
 .tiles{display:flex;gap:8px;margin:0 0 10px}
-.tile{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:72px;padding:6px 4px;overflow:hidden;border:1px solid var(--sl-line-2);border-radius:18px;background:var(--sl-s1);box-shadow:var(--sh-1);color:var(--sl-ink);transition:flex-grow .3s cubic-bezier(.3,.7,.2,1),background-color .2s}
+.tile{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:72px;padding:6px 4px;overflow:hidden;border:1px solid var(--sl-line-2);border-radius:18px;background:var(--sl-s1);box-shadow:var(--sh-1);color:var(--sl-ink);transition:background-color .2s}
 .tile[hidden]{display:none}
 .tile .ic{flex:none;font-size:20px;color:var(--sl-accent)}
 .tile b{font:800 12.5px var(--sl-font);white-space:nowrap}
@@ -66,18 +66,18 @@
 .tile.filtered,.tile[aria-expanded=true]{background:var(--sl-accent-tint);border-color:var(--sl-accent-line)}
 .tile-save:disabled{opacity:1;background:var(--sl-s1);cursor:default}
 .tile-save:disabled .ic,.tile-save:disabled b{color:#1f7a4a}
-.tiles[data-panel=nav] .tile-nav,.tiles[data-panel=sch] .tile-sch{flex-grow:1.4}
-.tiles[data-panel=nav] .tile-sch,.tiles[data-panel=sch] .tile-nav{flex-grow:.6}
-.tiles[data-panel=nav] .tile-sch :is(b,small),.tiles[data-panel=sch] .tile-nav :is(b,small){display:none}
-/* Pannelli nel flusso della pagina: nessuno scorrimento interno, si scende dritti fino alle partite e si risale */
-.league-nav,.sch-host{position:relative;z-index:1;margin:0 0 10px}
-.league-nav{max-height:none;overflow:hidden;padding:0;border:1px solid var(--sl-line-2);border-radius:18px;background:var(--sl-s1);animation:none}
-.league-nav[hidden],.sch-host[hidden]{display:none}
-.lnav-scroll{padding:12px 14px 10px}
-.sch-host .sch{margin:0;border-radius:18px;border-color:var(--sl-line-2)}
-.sch-host .sch::before,.sch-host .sch-head{display:none}
-.sch-host .sch-body{transition:none}
-.sch-host .sch-bi{padding-top:12px}
-.sch-host .sch-tot::before,.sch-host .sch-tot::after{background:var(--sl-s1)}
-/* l'ombra segue il ritaglio: il bordo tondo si vede anche mentre il pannello sale e scende */
-.panel-edge{position:relative;z-index:1;filter:drop-shadow(0 1px 1.5px rgba(18,38,84,.22))}
+/* Foglio dal basso di Campionati e Schedina: alto quanto il contenuto, scorre al suo interno */
+#panel{height:auto;max-height:88dvh}
+#panel-title{flex:none;margin:6px 64px 10px 20px;font:800 19px var(--sl-font);color:var(--sl-ink)}
+#panel>.panel-body{min-height:0;flex:0 1 auto;padding:0 16px calc(24px + var(--safe-b))}
+#panel .league-nav{max-height:none;overflow:visible;margin:0;padding:0;border:0;background:none;animation:none}
+#panel :is(.league-nav,.sch-host)[hidden]{display:none}
+#panel .sch{margin:0;border:0;box-shadow:none;background:none}
+#panel .sch::before,#panel .sch-head{display:none}
+#panel .sch-body{transition:none}
+#panel .sch-bi{padding:0}
+#panel .sch-tot::before,#panel .sch-tot::after{background:var(--sl-bg)}
+#panel{height:fit-content}
+#panel :is(.league-nav,.sch){border-radius:0;box-shadow:none;filter:none}
+#panel .lnav-scroll{padding:0 2px}
+#panel .nation-head{padding-inline:6px}
