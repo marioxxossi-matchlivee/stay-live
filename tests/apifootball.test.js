@@ -73,9 +73,9 @@ test("abbinamento partita: orario e squadre; 'Milan' non diventa 'Inter'", () =>
 
 test("id mercati letti dall'elenco ufficiale, con ripiego sui valori noti", () => {
   const ids = betIdsFrom([{ id: 1, name: "Match Winner" }, { id: 5, name: "Goals Over/Under" }, { id: 45, name: "Corners Over Under" }, { id: 77, name: "Goals Over/Under First Half" }, { id: 56, name: "Corners 1x2" }]);
-  assert.deepEqual(ids, { goals: 5, corners: 45, winner: 1, doubleChance: 12, btts: 8, cornerWinner: 56 });
-  assert.deepEqual(betIdsFrom([{ id: 9, name: "Goals Over/Under" }, { id: 8, name: "Corners Over Under" }]), { goals: 9, corners: 8, winner: 1, doubleChance: 12, btts: 8, cornerWinner: 55 });
-  assert.deepEqual(betIdsFrom(undefined), { goals: 5, corners: 45, winner: 1, doubleChance: 12, btts: 8, cornerWinner: 55 });
+  assert.deepEqual(ids, { goals: 5, corners: 45, winner: 1, doubleChance: 12, btts: 8, firstGoal: 14, cornerWinner: 56 });
+  assert.deepEqual(betIdsFrom([{ id: 9, name: "Goals Over/Under" }, { id: 8, name: "Corners Over Under" }]), { goals: 9, corners: 8, winner: 1, doubleChance: 12, btts: 8, firstGoal: 14, cornerWinner: 55 });
+  assert.deepEqual(betIdsFrom(undefined), { goals: 5, corners: 45, winner: 1, doubleChance: 12, btts: 8, firstGoal: 14, cornerWinner: 55 });
 });
 
 const book = (name, bets) => ({ name, bets });

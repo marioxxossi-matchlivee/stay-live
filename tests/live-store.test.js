@@ -81,13 +81,13 @@ test("db: errori del database risalgono (il giro li registra) e le richieste son
 /* ---------- /api/live ---------- */
 const call = (o = {}) => onRequest({ request: new Request("https://app/api/live", { method: o.method ?? "GET" }), env: o.env ?? env });
 test("/api/live: forma della risposta, intestazione di cache, nessun calcolo", async () => {
-  await withStub({ live_config: [{ enabled: true, alerts_enabled: false }], live_board: [{ fixture_id: 1, board: {} }], live_signals: [{ signal_key: "k" }], live_signal_stats: [{ family: "ft:ou" }], live_runs: [{ ran_at: "t", credits: 2 }] }, async (calls) => {
+  await withStub({ live_config: [{ enabled: true, alerts_enabled: false }], live_board: [{ fixture_id: 1, board: {} }], live_signals: [{ signal_key: "k", p_coh: 0.8, p_mkt: 0.8 }], live_signal_stats: [{ family: "ft:ou" }], live_runs: [{ ran_at: "t", credits: 2 }] }, async (calls) => {
     const res = await call(); assert.equal(res.status, 200); assert.equal(res.headers.get("cache-control"), "private, max-age=15");
     const j = await res.json();
     assert.deepEqual([j.enabled, j.alerts, j.configured, j.board.length, j.signals.length, j.stats.length, j.lastRun.credits], [true, false, true, 1, 1, 1, 2]);
     const board = calls.find((c) => c.table === "live_board"); assert.match(board.params.updated_at, /^gte\./); assert.equal(board.params.limit, "80");
     assert.ok(calls.every((c) => c.method === "GET"), "solo letture");
-    assert.deepEqual([...new Set(calls.map((c) => c.table))].sort(), ["live_board", "live_catello_compare", "live_config", "live_runs", "live_shadow_games", "live_signal_markets", "live_signal_stats", "live_signals"], "solo tabelle del database (nessuna richiesta ad API-Football)");
+    assert.deepEqual([...new Set(calls.map((c) => c.table))].sort(), ["live_board", "live_config", "live_runs", "live_shadow_games", "live_signal_stats", "live_signals", "live_snapshots"], "solo tabelle del database (nessuna richiesta ad API-Football)");
   });
 });
 test("/api/live: metodo, configurazione mancante, tabelle assenti o database giù → risposta utile, mai un'eccezione", async () => {

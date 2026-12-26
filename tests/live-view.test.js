@@ -6,7 +6,7 @@ import { ageText, familyLabel, labelOf, liveHtml, matchCardHtml, reasonText } fr
 const NOW = Date.parse("2026-12-12T15:30:00Z");
 const board = (o = {}) => ({ fixture_id: 1, league: "premier", status: "2H", minute: 63, home: "Casa", away: "Ospite", home_score: 1, away_score: 0, red_home: 0, red_away: 0,
   board: { ok: true, fit: { h: 0.9, a: 0.5, err: 0.004, anchors: 2 }, probs: { home: 0.82, draw: 0.13, away: 0.05 }, signals: ["ft:ou:-:over:1.5"],
-    top: [{ key: "ft:ou:-:over:1.5", kind: "ou", period: "ft", who: null, sel: "over", line: 1.5, odds: 1.52, pCoh: 0.75, pMkt: 0.7, ev: 0.14 }, { key: "ft:btts:-:yes:-", kind: "btts", period: "ft", who: null, sel: "yes", line: null, odds: 2.4, pCoh: 0.38, pMkt: null, ev: -0.09 }] }, ...o });
+    top: [{ key: "ft:ou:-:over:1.5", kind: "ou", period: "ft", who: null, sel: "over", line: 1.5, odds: 1.52, pCoh: 0.75, pMkt: 0.7, ev: 0.14, tier: "alta" }, { key: "ft:btts:-:yes:-", kind: "btts", period: "ft", who: null, sel: "yes", line: null, odds: 2.4, pCoh: 0.38, pMkt: null, ev: -0.09, tier: "alta" }] }, ...o });
 const data = (o = {}) => ({ configured: true, enabled: true, alerts: false, lastRun: { ran_at: new Date(NOW - 20e3).toISOString(), credits: 2 }, board: [board()], signals: [], stats: [], ...o });
 const html = (d, extra = {}) => liveHtml(d, { now: NOW, leagueName: (x) => `Lega ${x}`, ...extra });
 
@@ -59,7 +59,7 @@ test("scheda partita: quote sospese, partita non ok, intervallo, espulsioni, bar
   assert.match(matchCardHtml(board({ red_home: 1, red_away: 2 })), /lv-cards[^>]*aria-label="Espulsi: 1"[\s\S]*lv-cards[^>]*aria-label="Espulsi: 2"/);
   const c = matchCardHtml(board()); assert.match(c, /lvp-bar/); assert.match(c, /82%/);
   assert.match(matchCardHtml(board({ board: { ok: true, fit: { h: 1, a: 1, err: 0.05 }, probs: null, top: [] } })), /scarsa/);
-  assert.match(matchCardHtml(board({ board: { ok: true, fit: null, probs: null, top: [] } })), /Nessuna giocata affidabile in questo momento/);
+  assert.match(matchCardHtml(board({ board: { ok: true, fit: null, probs: null, top: [] } })), /Nessuna occasione ad alta fiducia in questo momento/);
   assert.doesNotMatch(matchCardHtml(board({ minute: null, home_score: null })), /undefined|NaN|\bnull\b/);
   assert.doesNotMatch(matchCardHtml({ status: "2H" }), /undefined|NaN/);
 });
@@ -73,7 +73,7 @@ test("misure per famiglia: pochi dati segnalati, rendimento con segno, famiglie 
   const h = html(data({ stats: [{ family: "ft:ou", settled_n: 12, open_n: 1, wins: 7, avg_p: 0.62, roi: -0.04, avg_ev: 0.1 }, { family: "ft:btts", settled_n: 80, open_n: 0, wins: 50, avg_p: 0.6, roi: 0.05, avg_ev: 0.08 }, { family: "ft:dc", settled_n: 0, open_n: 3, wins: 0, avg_p: null, roi: null, avg_ev: null }] }));
   assert.match(h, /pochi dati/); assert.equal((h.match(/pochi dati/g) ?? []).length, 1);
   assert.match(h, /−4,0%/); assert.match(h, /\+5,0%/); assert.match(h, /58%/);       // 7/12 centrate assert.doesNotMatch(h, /Doppia chance/);
-  assert.match(html(data({ stats: [] })), /Le misure compaiono quando le partite con segnali finiscono/);
+  assert.match(html(data({ stats: [] })), /Le misure compaiono quando le partite con occasioni finiscono/);
 });
 test("fuzz: valori casuali nei dati non fanno cadere la vista", () => {
   let s = 5; const rnd = () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296;

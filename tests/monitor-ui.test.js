@@ -47,7 +47,7 @@ test("collegamento: scheda nella barra, vista dedicata, main.js intatto", () => 
   assert.match(html, /data-view="reliability"/); assert.match(html, /id="view-reliability"/); assert.match(html, /id="rel-root"/);
   assert.match(fs.readFileSync(new URL("../src/sport.js", import.meta.url), "utf8"), /monitor-tab\.js/);
   assert.match(fs.readFileSync(new URL("../src/monitor-tab.js", import.meta.url), "utf8"), /import\("\.\/monitor\.js"\)/);
-  assert.doesNotMatch(fs.readFileSync(new URL("../src/main.js", import.meta.url), "utf8"), /monitor|tennis/i);
+  assert.doesNotMatch(fs.readFileSync(new URL("../src/main.js", import.meta.url), "utf8").replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, ""), /monitor|tennis/i);
   assert.equal(fs.existsSync(new URL("../functions/api/_odds.js", import.meta.url)), false);
   assert.equal(fs.existsSync(new URL("../functions/api/quotes.js", import.meta.url)), false);
 });

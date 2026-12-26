@@ -27,7 +27,7 @@ test("quote coerenti con due Poisson: il fit le ritrova e non nasce nessun segna
   assert.equal(a.ok, true);
   assert.ok(Math.abs(a.fit.h - 0.9) < 0.06 && Math.abs(a.fit.a - 0.5) < 0.06, JSON.stringify(a.fit));
   assert.ok(a.fit.err < 0.01);
-  assert.equal(a.signals.length, 0);
+  assert.equal(a.signals.filter((s) => !s.anchor).length, 0);      // l'1X2 molto probabile può entrare come alta fiducia
   assert.ok(a.nPriced > 15 && a.rows.length === a.nPriced);
   assert.ok(Math.abs(a.probs.home + a.probs.draw + a.probs.away - 1) < 2e-3);
 });
@@ -37,7 +37,7 @@ test("i mercati di ancoraggio (1X2 e Over/Under principale) non generano mai seg
   const mainLine = a0.mainLine;
   for (const m of odds.markets) if (m.kind === "1x2" || (m.kind === "ou")) for (const s of m.selections) if (m.kind === "1x2" || s.line === mainLine) s.odd = +(s.odd * 1.6).toFixed(2);
   const a = analyzeLive({ fx: fx(), odds, prior, now: NOW, lastGoalAt: null });
-  assert.ok(a.signals.every((s) => !s.anchor));
+  assert.ok(a.signals.every((s) => !s.anchor || (s.kind === "1x2" && s.pAdj >= SIG.high.p)));
   assert.ok(a.rows.filter((r) => r.anchor).length >= 3);
 });
 test("un prezzo sballato in un mercato derivato produce un segnale con valore atteso positivo; alert solo oltre la soglia stretta", () => {
@@ -62,6 +62,7 @@ test("ordinamento per valore, limite per partita, chiavi stabili", () => {
 });
 
 /* ---------- Filtri anti falso positivo ---------- */
+const VALUE = { ...SIG, onlyHigh: false };      // i filtri sul valore si provano anche fuori dalla sola alta fiducia
 function mispriced() { const { rem, prior } = rem60(), odds = coherent(rem, { h: 1, a: 0 }); odds.markets[1].selections.find((s) => s.sel === "over" && s.line === 1.5).odd *= 1.25; return { odds, prior }; }
 test("filtri: dopo un gol, minuto fuori finestra, scarto del fit alto → nessun segnale (con il motivo)", () => {
   const { odds, prior } = mispriced();
@@ -77,7 +78,7 @@ test("filtri: dopo un gol, minuto fuori finestra, scarto del fit alto → nessun
 });
 test("quote assurde: valore atteso oltre il tetto, quote fuori intervallo, probabilità bassa → scartati", () => {
   const { rem, prior } = rem60();
-  const mk = (mut) => { const o = coherent(rem, { h: 1, a: 0 }); mut(o); return analyzeLive({ fx: fx(), odds: o, prior, now: NOW }); };
+  const mk = (mut) => { const o = coherent(rem, { h: 1, a: 0 }); mut(o); return analyzeLive({ fx: fx(), odds: o, prior, now: NOW }, VALUE); };
   assert.equal(mk((o) => { o.markets[1].selections.find((s) => s.sel === "over" && s.line === 1.5).odd *= 3; }).signals.some((s) => s.key === "ft:ou:-:over:1.5"), false, "ev > evMax: quota ferma/sbagliata");
   const bttsNo = (f) => mk((o) => { o.markets[2].selections[1].odd = +(o.markets[2].selections[1].odd * f).toFixed(2); }).signals.some((s) => s.key === "ft:btts:-:no:-");
   assert.equal(bttsNo(1.3), true, "controllo: un prezzo gonfiato del 30% è un segnale");
@@ -86,9 +87,9 @@ test("quote assurde: valore atteso oltre il tetto, quote fuori intervallo, proba
   assert.equal(mk((o) => { o.markets[4].selections[0].odd = 1.1; }).signals.some((s) => s.key === "ft:oddeven:-:odd:-"), false, "quota sotto il minimo");
 });
 test("scarto eccessivo dal mercato: se la nostra stima è troppo lontana dalla probabilità del mercato, sbaglia il modello → nessun segnale; senza coppia di mercato non si segnala", () => {
-  const { rem, prior } = rem60(), mk = (mut, P = SIG) => { const o = coherent(rem, { h: 1, a: 0 }); mut(o); return analyzeLive({ fx: fx(), odds: o, prior, now: NOW }, P); };
+  const { rem, prior } = rem60(), mk = (mut, P = VALUE) => { const o = coherent(rem, { h: 1, a: 0 }); mut(o); return analyzeLive({ fx: fx(), odds: o, prior, now: NOW }, P); };
   const bump = (f) => (o) => { const sel = o.markets[1].selections.find((s) => s.sel === "over" && s.line === 1.5); sel.odd = +(sel.odd * f).toFixed(2); };
-  const noEv = { ...SIG, evMax: 5 };                    // si isola il filtro sullo scarto da quello sul valore atteso
+  const noEv = { ...VALUE, evMax: 5 };                    // si isola il filtro sullo scarto da quello sul valore atteso
   const small = mk(bump(1.2), noEv), big = mk(bump(2), noEv);
   assert.ok(small.signals.some((x) => x.key === "ft:ou:-:over:1.5"), "scarto contenuto: segnale");
   const row = big.rows.find((r) => r.key === "ft:ou:-:over:1.5");

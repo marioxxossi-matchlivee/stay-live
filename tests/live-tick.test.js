@@ -103,14 +103,14 @@ test("segnale: si registra solo se resta valido in DUE giri consecutivi, una vol
 test("segnale che compare e sparisce (quota ferma un solo giro) non si registra", async () => {
   let bump = 1; const w = world({ odds: (id) => oddsFor(id, { bump }) }), st = newTickState();
   bump = 1.25; await cycle(w, st); bump = 1; tickMin(w); await cycle(w, st); bump = 1.25; tickMin(w); await cycle(w, st); bump = 1; tickMin(w); await cycle(w, st);
-  assert.equal(w.sigs.length, 0);
+  assert.equal(w.sigs.filter((s) => s.kind !== "1x2").length, 0);      // l'1X2 stabile e molto probabile è un'altra giocata
 });
 test("dopo un gol non nascono segnali per ~2,5 minuti, poi tornano", async () => {
   const w = world({ odds: (id) => oddsFor(id, { bump: 1.25 }) }), st = newTickState();
   await cycle(w, st); tickMin(w); await cycle(w, st);
   w.sigs.length = 0; st.recorded.clear(); st.streak.clear();
   w.live = [liveRow(1, { goals: { home: 1, away: 1 }, fixture: { id: 1, status: { short: "2H", elapsed: 61 } } })];
-  w.odds = (id) => oddsFor(id, { cur: { h: 1, a: 1 }, bump: 1.25, on: { sel: "dc1x" } });
+  w.odds = (id) => oddsFor(id, { cur: { h: 1, a: 1 }, bump: 1.25, on: { sel: "over", line: 2.5 } });
   tickMin(w); await cycle(w, st); tickMin(w); await cycle(w, st);
   assert.equal(w.sigs.length, 0, "dentro il cooldown");
   tickMin(w, 2); await cycle(w, st); tickMin(w); await cycle(w, st);
