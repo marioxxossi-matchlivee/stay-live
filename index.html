@@ -87,12 +87,10 @@ function go(){var w=Math.max(0,2000-(Date.now()-t0)),f=d.fonts&&d.fonts.ready;se
         <div class="searchbar" id="searchbar" role="search"></div>
         <div class="tiles" id="tiles">
           <button class="tile tile-save" id="save-day" type="button" hidden></button>
-          <button class="tile tile-nav" id="nav-toggle" type="button" aria-expanded="false" aria-controls="league-nav"></button>
-          <button class="tile tile-sch" id="sch-tile" type="button" aria-expanded="false" aria-controls="sch-host" hidden></button>
+          <button class="tile tile-nav" id="nav-toggle" type="button" aria-expanded="false" aria-controls="panel" aria-haspopup="dialog"></button>
+          <button class="tile tile-sch" id="sch-tile" type="button" aria-expanded="false" aria-controls="panel" aria-haspopup="dialog" hidden></button>
         </div>
         <div class="daybar"><button class="chip-btn complete-data" id="complete-data" type="button" hidden>Completa i dati</button></div>
-        <div class="panel-edge"><nav class="league-nav" id="league-nav" aria-label="Campionati per nazione" hidden></nav>
-        <div class="sch-host" id="sch-host" hidden></div></div>
         <div id="list" class="list"></div>
         <p class="foot">Stime statistiche sperimentali. Non sono garanzie né consigli finanziari.</p>
       </section>
@@ -172,6 +170,7 @@ function go(){var w=Math.max(0,2000-(Date.now()-t0)),f=d.fonts&&d.fonts.ready;se
     </nav>
 
     <dialog id="detail" aria-label="Dettaglio partita"><span class="grab" aria-hidden="true"></span><button class="close" data-close aria-label="Chiudi"><svg class="ic ic-close" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"><path d="M205.66 194.34a8 8 0 0 1-11.32 11.32L128 139.31 61.66 205.66a8 8 0 0 1-11.32-11.32L116.69 128 50.34 61.66A8 8 0 0 1 61.66 50.34L128 116.69l66.34-66.35a8 8 0 0 1 11.32 11.32L139.31 128Z"/></svg></button><div id="detail-body"></div></dialog>
+    <dialog id="panel" aria-labelledby="panel-title"><span class="grab" aria-hidden="true"></span><h2 id="panel-title"></h2><button class="close" data-close aria-label="Chiudi"><svg class="ic ic-close" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"><path d="M205.66 194.34a8 8 0 0 1-11.32 11.32L128 139.31 61.66 205.66a8 8 0 0 1-11.32-11.32L116.69 128 50.34 61.66A8 8 0 0 1 61.66 50.34L128 116.69l66.34-66.35a8 8 0 0 1 11.32 11.32L139.31 128Z"/></svg></button><div class="panel-body"><nav class="league-nav" id="league-nav" aria-label="Campionati per nazione" hidden></nav><div class="sch-host" id="sch-host" hidden></div></div></dialog>
     <script type="module" src="/src/authfetch.js"></script>
     <script type="module" src="/src/main.js"></script>
     <script type="module" src="/src/sport.js"></script>
