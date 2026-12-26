@@ -48,25 +48,6 @@
 :root body .acc.pl:is(.st-won,.st-lost,.st-void){position:relative;border-left-color:var(--stripe)}
 :root body .acc.pl:is(.st-won,.st-lost,.st-void)::before{content:"";position:absolute;inset:0;box-sizing:border-box;border:0 solid var(--stripe);border-left-width:5px;border-radius:inherit;pointer-events:none}
 
-/* Schedina: scheda compatta e chiara; il blu resta solo su icona e bordo */
-.sch,.sch.open{background:var(--sl-s1);border-color:var(--sl-accent-line)}
-/* il «button:active» globale rimpiccioliva l'intestazione dentro la scheda */
-.sch .sch-head,.sch .sch-head:not(:disabled):active{transform:none}
-.sch .sch-head{gap:10px;padding:8px 12px;border-radius:0}
-.sch .sch-head:active{background:var(--sl-accent-tint)}
-.sch .sch-ico{width:34px;height:34px;border-radius:11px;font-size:18px}
-.sch .sch-ht small{font-size:12px;line-height:1.3}
-.sch .sch-stack{display:none}
-.sch .sch-caret{color:var(--sl-accent)}
-.sch.open .sch-bi{padding-top:4px}
-.sch .sch-tot::before,.sch .sch-tot::after{background:var(--sl-s1)}
-
-/* Salva giocate, campionati e Schedina: stessi margini della ricerca e stesso spazio tra loro */
-.daybar{margin:0 0 10px}
-.listbar{grid-template-columns:minmax(0,1fr)!important;margin:0 0 10px}
-.listbar .chip-btn.lg-toggle{width:100%;justify-content:center;text-align:center;padding-inline:36px}
-.list .sch{margin:0 0 10px}
-
 /* Ricerca: il suggerimento scorre avanti e indietro, con una pausa ai due estremi; sparisce appena si scrive */
 .searchbar input::placeholder{color:transparent}
 .sb-ph{position:absolute;left:40px;right:14px;top:50%;transform:translateY(-50%);overflow:hidden;white-space:nowrap;pointer-events:none;color:var(--sl-faint);font:500 14.5px var(--sl-font)}
@@ -75,24 +56,28 @@
 .searchbar input:not(:placeholder-shown)~.sb-ph{display:none}
 @keyframes sbScroll{0%,20%{transform:translateX(0)}45%,70%{transform:translateX(var(--d))}95%,100%{transform:translateX(0)}}
 
-/* Filtro campionati: imbuto, etichetta e scelta corrente; il menu è un cassetto che esce dal pulsante */
-.listbar .chip-btn.lg-toggle{justify-content:flex-start;gap:10px;min-height:52px;padding:8px 40px 8px 12px;text-align:left;border:1px solid var(--sl-line-2)!important;box-shadow:var(--sh-1);background:var(--sl-s1)}
-.listbar .chip-btn.lg-toggle:active{transform:none;background:var(--sl-accent-tint)}
-.lgf-ic{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:var(--sl-accent-tint);color:var(--sl-accent);font-size:18px}
-.lgf-t{min-width:0;display:flex;flex-direction:column;gap:1px}
-.lgf-t small{font:600 11.5px var(--sl-font);color:var(--sl-mute)}
-.lgf-t b{font:800 14.5px var(--sl-font);color:var(--sl-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.listbar .lg-toggle.filtered .lgf-ic{background:var(--sl-accent);color:#fff}
-.listbar:has(.lg-toggle[aria-expanded=true]){margin-bottom:0}
-.listbar .chip-btn.lg-toggle[aria-expanded=true]{border-radius:14px 14px 0 0;box-shadow:none}
-/* Il cassetto sta sopra la lista (non la sposta) e scorre solo con transform: niente ricalcoli a ogni fotogramma */
-.lnav-anchor{position:relative;height:0;z-index:15}
-.lnav-clip{position:absolute;top:0;left:-20px;right:-20px;padding:0 20px 30px;overflow:hidden;pointer-events:none}
-.league-nav{pointer-events:auto;max-height:60vh;overflow:hidden;padding:0;margin:0;border:1px solid var(--sl-line-2);border-top:0;border-radius:0 0 18px 18px;box-shadow:0 14px 24px -14px rgba(18,38,84,.35);animation:none;display:flex;flex-direction:column;will-change:transform}
-.league-nav[hidden]{display:none}
-/* margini interni: la barra di scorrimento resta staccata dal bordo e dagli angoli */
-.lnav-scroll{min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:0 4px 10px 0;padding:12px 10px 4px 14px;scrollbar-width:thin;scrollbar-color:var(--sl-s4) transparent}
-.league-nav.in{animation:lgOpen .32s cubic-bezier(.25,.8,.25,1) both}
-.league-nav.out{animation:lgClose .23s cubic-bezier(.4,0,.8,.4) forwards}
-@keyframes lgOpen{from{transform:translate3d(0,-100%,0)}to{transform:translate3d(0,0,0)}}
-@keyframes lgClose{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,-100%,0)}}
+/* Tre piastrelle: Salva resta sempre uguale; Campionati e Schedina si allargano (l'altra si stringe a icona) */
+.tiles{display:flex;gap:8px;margin:0 0 10px}
+.tile{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:72px;padding:6px 4px;overflow:hidden;border:1px solid var(--sl-line-2);border-radius:18px;background:var(--sl-s1);box-shadow:var(--sh-1);color:var(--sl-ink);transition:flex-grow .3s cubic-bezier(.3,.7,.2,1),background-color .2s}
+.tile[hidden]{display:none}
+.tile .ic{flex:none;font-size:20px;color:var(--sl-accent)}
+.tile b{font:800 12.5px var(--sl-font);white-space:nowrap}
+.tile small{max-width:100%;font:600 11px var(--sl-font);color:var(--sl-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile.filtered,.tile[aria-expanded=true]{background:var(--sl-accent-tint);border-color:var(--sl-accent-line)}
+.tile-save:disabled{opacity:1;background:var(--sl-s1);cursor:default}
+.tile-save:disabled .ic,.tile-save:disabled b{color:#1f7a4a}
+.tiles[data-panel=nav] .tile-nav,.tiles[data-panel=sch] .tile-sch{flex-grow:1.4}
+.tiles[data-panel=nav] .tile-sch,.tiles[data-panel=sch] .tile-nav{flex-grow:.6}
+.tiles[data-panel=nav] .tile-sch :is(b,small),.tiles[data-panel=sch] .tile-nav :is(b,small){display:none}
+/* Pannelli nel flusso della pagina: nessuno scorrimento interno, si scende dritti fino alle partite e si risale */
+.league-nav,.sch-host{position:relative;z-index:1;margin:0 0 10px}
+.league-nav{max-height:none;overflow:hidden;padding:0;border:1px solid var(--sl-line-2);border-radius:18px;background:var(--sl-s1);animation:none}
+.league-nav[hidden],.sch-host[hidden]{display:none}
+.lnav-scroll{padding:12px 14px 10px}
+.sch-host .sch{margin:0;border-radius:18px;border-color:var(--sl-line-2)}
+.sch-host .sch::before,.sch-host .sch-head{display:none}
+.sch-host .sch-body{transition:none}
+.sch-host .sch-bi{padding-top:12px}
+.sch-host .sch-tot::before,.sch-host .sch-tot::after{background:var(--sl-s1)}
+/* l'ombra segue il ritaglio: il bordo tondo si vede anche mentre il pannello sale e scende */
+.panel-edge{position:relative;z-index:1;filter:drop-shadow(0 1px 1.5px rgba(18,38,84,.22))}
