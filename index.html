@@ -85,11 +85,14 @@ function go(){var w=Math.max(0,2000-(Date.now()-t0)),f=d.fonts&&d.fonts.ready;se
         <div id="banner" class="banner" role="status" hidden></div>
         <div class="days" id="day-strip" aria-label="Giornata"></div>
         <div class="searchbar" id="searchbar" role="search"></div>
-        <div class="daybar"><button class="chip-btn save-day" id="save-day" type="button" hidden></button><button class="chip-btn complete-data" id="complete-data" type="button" hidden>Completa i dati</button></div>
-        <div class="listbar">
-          <button class="chip-btn lg-toggle" id="nav-toggle" type="button" aria-expanded="false" aria-controls="league-nav"></button>
+        <div class="tiles" id="tiles">
+          <button class="tile tile-save" id="save-day" type="button" hidden></button>
+          <button class="tile tile-nav" id="nav-toggle" type="button" aria-expanded="false" aria-controls="league-nav"></button>
+          <button class="tile tile-sch" id="sch-tile" type="button" aria-expanded="false" aria-controls="sch-host" hidden></button>
         </div>
-        <div class="lnav-anchor"><div class="lnav-clip"><nav class="league-nav" id="league-nav" aria-label="Campionati per nazione" hidden></nav></div></div>
+        <div class="daybar"><button class="chip-btn complete-data" id="complete-data" type="button" hidden>Completa i dati</button></div>
+        <div class="panel-edge"><nav class="league-nav" id="league-nav" aria-label="Campionati per nazione" hidden></nav>
+        <div class="sch-host" id="sch-host" hidden></div></div>
         <div id="list" class="list"></div>
         <p class="foot">Stime statistiche sperimentali. Non sono garanzie né consigli finanziari.</p>
       </section>
