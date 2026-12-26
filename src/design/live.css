@@ -192,3 +192,16 @@
 .lvg-h .lvg-c { background: var(--sl-accent); color: var(--sl-accent-ink); }
 .lvg-h .lv-caret { width: 30px; height: 30px; padding: 7px; box-sizing: border-box; border-radius: 50%; background: var(--sl-s2); color: var(--sl-ink-2); }
 @media (prefers-reduced-motion: reduce) { .lvg-h { transition: none; } }
+
+/* Con pronostici (blu pieno, fulmine) e senza (grigio, tratteggio): si capisce senza leggere */
+.lv-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.lv-flag { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 28px; height: 28px; padding: 0 7px; box-sizing: border-box; border-radius: 99px; background: var(--sl-accent); color: var(--sl-accent-ink); font: 800 12px var(--sl-font); box-shadow: var(--glow); }
+.lv-flag svg { width: 15px; height: 15px; }
+.lvg.has > .lvg-h, .lvg.has:not(.shut) > .lvg-h { border: 2px solid var(--sl-accent); background: var(--sl-accent-tint); box-shadow: var(--glow); }
+.lvg.none > .lvg-h, .lvg.none:not(.shut) > .lvg-h { border: 1.5px dashed var(--sl-line-2); background: var(--sl-s2); box-shadow: none; }
+.lvg.none .lvg-n { color: var(--sl-mute); }
+.lvg-h .lvg-c { background: var(--sl-s3); color: var(--sl-ink-2); }
+.lvc.has { position: relative; border: 2px solid var(--sl-accent); box-shadow: var(--glow); }
+.lvc.has > .lv-flag { position: absolute; top: -10px; right: -6px; z-index: 1; }
+.lvc.none { border: 1.5px dashed var(--sl-line-2); background: var(--sl-s2); box-shadow: none; }
+.lvc.has > .lv-flag { top: -2px; right: auto; left: 50%; transform: translateX(-50%); height: 20px; min-width: 44px; border-radius: 0 0 12px 12px; box-shadow: none; }
