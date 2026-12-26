@@ -29,6 +29,20 @@ fab.innerHTML = `<span class="sf-ic sf-chart">${iconFill("radio")}</span><span c
 body.append(drawer, fab);
 const bodyEl = drawer.querySelector("#lv-body"), badge = fab.querySelector(".lf-badge");
 
+const cron = new Set(), chron = new Map();      // cronache aperte e ultima copia scaricata
+async function loadChron(id) {
+  const old = chron.get(id);
+  if (old?.busy || (old && Date.now() - old.at < 60e3)) return;
+  chron.set(id, { ...old, busy: true });
+  let data;
+  try {
+    const res = await fetch(`/api/live-events?fixture=${encodeURIComponent(id)}`, { headers: { accept: "application/json" } });
+    data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+  } catch (e) { data = { error: String(e?.message ?? e).slice(0, 120) }; }
+  chron.set(id, { at: Date.now(), data: data.error && old?.data?.events ? old.data : data });
+  if (cron.has(id)) paint();
+}
+
 async function load() {
   if (inFlight) return;
   inFlight = true; drawer.querySelector("[data-lv-refresh]")?.classList.add("busy");
@@ -37,6 +51,7 @@ async function load() {
     last = res.ok ? await res.json() : { error: `HTTP ${res.status}` };
   } catch (e) { last = { error: String(e?.message ?? e).slice(0, 120) }; }
   finally { inFlight = false; }
+  if (ctl?.isOpen()) for (const id of cron) if (visibleBoard(last).some((b) => String(b.fixture_id) === id && !shut.has(String(b.league ?? "?")))) void loadChron(id);
   const sig = last && !last.error ? JSON.stringify([last.board, last.signals, last.stats, last.lastRun, last.enabled, last.configured]) : "";
   const same = sig !== "" && sig === lastSig;
   lastSig = sig;
@@ -70,7 +85,7 @@ function paint() {
   // Campionati: all'apertura sono tutti chiusi (ne resta aperto uno solo alla volta); quelli che compaiono dopo partono chiusi.
   for (const b of visibleBoard(last)) { const id = String(b.league ?? "?"); if (!known.has(id)) { known.add(id); shut.add(id); } }
   const keep = drawer.querySelector(".sdr-body")?.scrollTop ?? 0;
-  bodyEl.innerHTML = liveHtml(last, { leagueName, leagueRank, leagueNation, now: Date.now(), animate: fresh && !!last && !last.error, goals: newGoals(), more, shut });
+  bodyEl.innerHTML = liveHtml(last, { leagueName, leagueRank, leagueNation, now: Date.now(), animate: fresh && !!last && !last.error, goals: newGoals(), more, shut, cron, chron });
   if (last && !last.error) fresh = false;       // l'entrata a cascata si fa una volta sola per apertura, con i dati veri (non con «Caricamento…»)
   const sb = drawer.querySelector(".sdr-body"); if (sb) sb.scrollTop = keep;
   applyFocus();
@@ -115,6 +130,13 @@ setInterval(tick, 1000);
 bodyEl.addEventListener("click", (e) => {
   const t = e.target instanceof Element ? e.target : null; if (!t) return;
   if (t.closest("[data-lv-refresh]")) { void load(); return; }
+  const c = t.closest("[data-lv-cr]");
+  if (c) {
+    const id = c.dataset.lvCr;
+    if (cron.has(id)) cron.delete(id); else { cron.add(id); void loadChron(id); }
+    paint();
+    return;
+  }
   const m = t.closest("[data-lv-more]");
   if (m) {
     const id = m.dataset.lvMore, on = !more.has(id); on ? more.add(id) : more.delete(id);

@@ -47,7 +47,37 @@ export function hasQuotes(b) {
   const bd = b?.board && typeof b.board === "object" ? b.board : null;
   return Boolean(bd) && (bd.ok === true || QUOTED_REASONS.has(bd.reason));
 }
-export const visibleBoard = (data) => arr(data?.board).filter((b) => b && typeof b === "object" && hasQuotes(b));
+export const visibleBoard = (data) => arr(data?.board).filter((b) => b && typeof b === "object" && b.board && typeof b.board === "object");
+
+const CARD = { "Yellow Card": "Ammonizione", "Red Card": "Espulsione", "Second Yellow card": "Seconda ammonizione" };
+/** Un evento di API-Football → [classe, titolo, riga dei nomi]. */
+function eventText(e) {
+  const t = e.type.toLowerCase(), d = e.detail;
+  if (t === "goal") return /missed/i.test(d) ? ["miss", "Rigore sbagliato", e.player] : ["goal", /own/i.test(d) ? "Autogol" : /penalty/i.test(d) ? "Gol su rigore" : "Gol", [e.player, e.assist && `assist ${e.assist}`].filter(Boolean).join(" · ")];
+  if (t === "card") return [/yellow card$/i.test(d) && !/second/i.test(d) ? "yellow" : "red", CARD[d] ?? d, e.player];
+  if (t === "subst") return ["sub", "Sostituzione", [e.player, e.assist].filter(Boolean).join(" ⇄ ")];
+  if (t === "var") return ["var", /cancel|disallow/i.test(d) ? "VAR: gol annullato" : /penalty confirmed/i.test(d) ? "VAR: rigore confermato" : `VAR: ${d}`, e.player];
+  return ["var", d || e.type, e.player];
+}
+
+/** Cronaca: pulsante e, se aperta, i momenti salienti dal più recente. */
+function chronHtml(b, entry, open) {
+  const id = esc(b.fixture_id);
+  const btn = `<button class="lvc-more lv-crb${open ? " on" : ""}" type="button" data-lv-cr="${id}" aria-expanded="${open}">Cronaca${caret()}</button>`;
+  if (!open) return btn;
+  const data = entry?.data;
+  const note = (x) => `<p class="lvc-fine">${esc(x)}</p>`;
+  let body;
+  if (!data) body = note("Caricamento…");
+  else if (data.error) body = note(`Cronaca non disponibile: ${data.error}`);
+  else if (!arr(data.events).length) body = note("Nessun evento comunicato finora da API-Football.");
+  else body = `<ol class="lv-cr">${[...data.events].reverse().map((e) => {
+    const [cls, title, who] = eventText(e);
+    return `<li class="${cls}${e.side === "away" ? " away" : ""}"><b class="lv-cr-m">${isNum(e.m) ? `${esc(e.m)}${isNum(e.extra) ? `+${esc(e.extra)}` : ""}’` : "—"}</b><i></i><span><b>${esc(title)}</b><small>${esc([who, e.side === "home" ? b.home : e.side === "away" ? b.away : null].filter(Boolean).join(" · "))}</small></span></li>`;
+  }).join("")}</ol>`;
+  const bars = data?.stats && !b.board?.stats ? (/<ul class="ls-bars">[\s\S]*?<\/ul>/.exec(liveStatsHtml(data.stats))?.[0] ?? "") : "";
+  return `${btn}${bars ? `<section class="ls" aria-label="Statistiche live">${bars}</section>` : ""}${body}`;
+}
 
 const REASON = {
   odds_blocked: "Quote sospese in questo momento.",
@@ -112,7 +142,7 @@ function probBar(p) {
     + `<div class="lvc-pl"><span><i></i>Casa <b>${esc(pct(p.home))}</b></span><span class="x"><i></i>X <b>${esc(pct(p.draw))}</b></span><span class="a"><i></i>Ospite <b>${esc(pct(p.away))}</b></span></div>`;
 }
 
-export function matchCardHtml(b, { leagueName = (x) => x, now = Date.now(), k = 0, goal = false, more = false, history = [] } = {}) {
+export function matchCardHtml(b, { leagueName = (x) => x, now = Date.now(), k = 0, goal = false, more = false, history = [], chron = null, chronOpen = false } = {}) {
   const bd = b?.board && typeof b.board === "object" ? b.board : {}, f = bd.fit && typeof bd.fit === "object" ? bd.fit : null, p = bd.probs && typeof bd.probs === "object" ? bd.probs : null, sigs = new Set(arr(bd.signals));
   const ids = bd.ids && typeof bd.ids === "object" ? bd.ids : {};
   const updatedAt = typeof b?.updated_at === "string" ? Date.parse(b.updated_at) : NaN;
@@ -121,7 +151,7 @@ export function matchCardHtml(b, { leagueName = (x) => x, now = Date.now(), k = 
   const head = `<div class="lvc-vs">${team(b.home, ids.h, b.red_home)}${centreHtml(b, { updatedAt, updateAge, now, goal })}${team(b.away, ids.a, b.red_away)}</div>`;
   const old = stale ? `<p class="lvc-old">${icon("warning")}Dati non recenti · aggiornati ${esc(ageText(updateAge))}</p>` : "";
   const open = `<article class="lvc" data-fx="${esc(b.fixture_id)}" style="--i:${Math.min(k, 9)}">`;
-  if (!bd.ok) return `${open}${head}${old}<p class="lvc-note">${icon("info")}${esc(reasonText(bd.reason) || "In attesa dei dati.")}</p></article>`;
+  if (!bd.ok) return `${open}${head}${old}<p class="lvc-note">${icon("info")}${esc(reasonText(bd.reason) || "In attesa dei dati.")}</p>${bd.stats ? liveStatsHtml(bd.stats) : ""}${chronHtml(b, chron, chronOpen)}</article>`;
   const pk = bd.pick && typeof bd.pick === "object" && bd.pick.tier === "alta" ? bd.pick : null;      // solo alta fiducia
   const picks = arr(bd.top).filter((r) => r && typeof r === "object" && r.tier === "alta" && r.key !== pk?.key);       // le altre occasioni: quella del momento sta in evidenza
   const row = (r) => pickRow({ ...r, pCoh: isNum(r.pAdj) ? r.pAdj : r.pCoh, ev: isNum(r.evAdj) ? r.evAdj : r.ev }, sigs.has(`${r.period}:${r.kind}:${r.who ?? "-"}:${r.sel}:${r.line ?? "-"}`));
@@ -135,7 +165,7 @@ export function matchCardHtml(b, { leagueName = (x) => x, now = Date.now(), k = 
   const hasMore = rest.length > 0 || exp || sus;
   const btn = hasMore ? `<button class="lvc-more${more ? " on" : ""}" type="button" data-lv-more="${esc(b.fixture_id)}" aria-expanded="${more}">${rest.length ? `Altre ${rest.length} ${rest.length === 1 ? "occasione" : "occasioni"} e dettagli` : "Dettagli del modello"}${caret()}</button>` : "";
   const box = hasMore ? `<div class="lvp-more${more ? " open" : ""}"${more ? "" : " inert"}><div>${rest.length ? `<ul class="lvp-list">${rest.map(row).join("")}</ul>` : ""}${exp}${sus}</div></div>` : "";
-  return `${open}${head}${old}${p ? probBar(p) : ""}${liveStatsHtml(bd.stats)}${list}${historyHtml(history, b)}${btn}${box}</article>`;
+  return `${open}${head}${old}${p ? probBar(p) : ""}${liveStatsHtml(bd.stats)}${chronHtml(b, chron, chronOpen)}${list}${historyHtml(history, b)}${btn}${box}</article>`;
 }
 
 /** Partite raggruppate per campionato: prima i campionati più in alto nell'elenco dell'app, dentro ogni gruppo il minuto più avanzato in cima. */
@@ -156,7 +186,7 @@ export function groupBoard(board, { leagueName = (x) => x, leagueRank = () => 99
 function groupHtml(g, ctx, state) {
   const shut = state.shut.has(g.id), nation = ctx.leagueNation(g.id);
   let k = state.k;
-  const cardsHtml = shut ? "" : g.items.map((b) => matchCardHtml(b, { leagueName: ctx.leagueName, now: ctx.now, k: k++, goal: state.goals.has(Number(b.fixture_id)), more: state.more.has(String(b.fixture_id)), history: ctx.sigBy.get(Number(b.fixture_id)) ?? [] })).join("");
+  const cardsHtml = shut ? "" : g.items.map((b) => matchCardHtml(b, { leagueName: ctx.leagueName, now: ctx.now, k: k++, goal: state.goals.has(Number(b.fixture_id)), more: state.more.has(String(b.fixture_id)), history: ctx.sigBy.get(Number(b.fixture_id)) ?? [], chron: ctx.chron.get(String(b.fixture_id)), chronOpen: ctx.cron.has(String(b.fixture_id)) })).join("");
   state.k = k;
   return `<section class="lvg${shut ? " shut" : ""}" data-lg="${esc(g.id)}"><button class="lvg-h" type="button" data-lv-g="${esc(g.id)}" aria-expanded="${!shut}"><span class="lvg-n">${esc(g.name)}${nation ? `<small>${esc(nation)}</small>` : ""}</span><span class="lvg-c">${esc(g.items.length)}</span>${caret()}</button><div class="lvg-b"${shut ? " inert" : ""}><div class="lvg-in">${cardsHtml}</div></div></section>`;
 }
@@ -245,7 +275,7 @@ function summaryHtml(data) {
 
 /** Schermata intera. data = risposta di /api/live (o { error }); now = ms.
  *  opzioni: animate (entrata a cascata, solo alla prima apertura), goals (fixtureId con gol appena segnato), more/shut (pannelli aperti / campionati chiusi, per non perderli a ogni aggiornamento). */
-export function liveHtml(data, { leagueName = (x) => x, leagueRank = () => 999, leagueNation = () => "", now = Date.now(), animate = false, goals = new Set(), more = new Set(), shut = new Set() } = {}) {
+export function liveHtml(data, { leagueName = (x) => x, leagueRank = () => 999, leagueNation = () => "", now = Date.now(), animate = false, goals = new Set(), more = new Set(), shut = new Set(), cron = new Set(), chron = new Map() } = {}) {
   if (!data) return `<p class="lv-note">Caricamento…</p>`;
   if (data.error) return `<p class="lv-note">Non riesco a leggere i dati live: ${esc(data.error)}</p>`;
   const board = visibleBoard(data);
@@ -256,7 +286,7 @@ export function liveHtml(data, { leagueName = (x) => x, leagueRank = () => 999, 
   const off = !data.configured ? `<p class="lv-note">La migrazione del database per il live non è stata applicata.</p>` : !data.enabled ? `<p class="lv-note">La modalità live è spenta: nessuna partita viene registrata e non si spendono crediti. Per accenderla: <code>update live_config set enabled = true where id = 1;</code></p>` : "";
   const sigBy = new Map();          // giocate per partita, dalla più recente
   for (const s of arr(data.signals)) if (s && typeof s === "object" && Number.isFinite(Number(s.fixture_id))) { const id = Number(s.fixture_id); if (!sigBy.has(id)) sigBy.set(id, []); sigBy.get(id).push(s); }
-  const ctx = { leagueName, leagueNation, now, sigBy };
+  const ctx = { leagueName, leagueNation, now, sigBy, cron, chron };
   const state = { goals, more, shut, k: 0 };
   const groups = groupBoard(board, { leagueName, leagueRank });
   const list = groups.length ? groups.map((g) => groupHtml(g, ctx, state)).join("") : data.enabled ? `<div class="lv-empty">${iconFill("radio")}<b>Nessuna partita in corso</b><span>Le partite dei tuoi campionati compariranno qui appena iniziano.</span></div>` : "";
