@@ -317,7 +317,9 @@ function renderSaveDay() {
   const btn = $("#save-day"); if (!btn) return;
   const all = dayBets(), done = all.filter((m) => isSaved(playOfList(m))).length;
   const st = saveDayState(all.length - done, done);
-  btn.hidden = st.hidden || state.day === "results" || state.loading || Boolean(state.error); btn.disabled = st.disabled;
+  // Le tre piastrelle restano sempre al loro posto (se nascoste, le altre si allargavano): quando non servono si spengono.
+  const off = state.day === "results" || state.loading || Boolean(state.error);
+  btn.disabled = off || st.disabled; btn.classList.toggle("done", !off && all.length === done && done > 0);
   const todo0 = all.length - done;
   btn.innerHTML = `${todo0 || !done ? iconFill("bookmark") : icon("check")}<b>${todo0 || !done ? "Salva" : "Salvate"}</b><small>${todo0 || done}</small>`;
   btn.setAttribute("aria-label", st.label);
@@ -408,7 +410,7 @@ function render() {
   const host = $("#sch-host");
   host.innerHTML = schHtml;
   if (!schHtml && $("#panel").open && !state.navOpen) closeSheet($("#panel"));
-  $("#sch-tile").hidden = !schHtml;
+  $("#sch-tile").disabled = !schHtml;
   syncSchTile(); syncTiles();
   listEl.innerHTML = state.loading && !state.matches.length ? Array.from({ length: 4 }, () => `<div class="row skel" aria-hidden="true"><i></i><i></i><i></i></div>`).join("")
     : list.length ? (state.onlyNew ? `<div class="np-bar"><span>${list.length === 1 ? "1 partita nuova" : `${list.length} partite nuove`}</span><button class="btn-s" type="button" data-np-clear>${icon("check")}Segna come viste</button></div>` : "") + list.map((m, k) => rowHtml(m, k)).join("")
