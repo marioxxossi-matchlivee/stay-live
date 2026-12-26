@@ -18,6 +18,29 @@ const adjOf = (s) => (isNum(s.p_coh) && isNum(s.p_mkt) ? s.p_mkt + shrinkK(s.min
 const HIT = new Set(["win", "half_win"]), MISS = new Set(["lose", "half_loss"]), COUNTED = new Set(["win", "half_win", "lose", "half_loss", "push"]);
 const BUCKETS = [["0–29’", 0, 30], ["30–59’", 30, 60], ["Dal 60’", 60, 1e3]];
 
+/** Partite in corso SENZA quote: il giro live non le mette in bacheca, ma registra punteggio e minuto in live_snapshots. Nomi da `matches`. Nessun credito. */
+async function unquoted(env, now, board) {
+  const snaps = await supabaseGet(env, "live_snapshots", { select: "fixture_id,taken_at,minute,status,home_score,away_score,red_home,red_away", reason: "eq.no_odds", taken_at: `gte.${new Date(now - 3 * 60e3).toISOString()}`, order: "taken_at.desc", limit: "400" });
+  const last = new Map();
+  for (const s of snaps) if (!last.has(s.fixture_id)) last.set(s.fixture_id, s);
+  // una bacheca con quote più recente (o di pochi minuti fa) vale più dell'istantanea senza quote
+  for (const b of board) { const s = last.get(b.fixture_id); if (s && Date.parse(b.updated_at) >= Date.parse(s.taken_at) - 3 * 60e3) last.delete(b.fixture_id); }
+  if (!last.size) return [];
+  const ids = [...last.keys()];
+  const maps = await supabaseGet(env, "af_fixture_map", { select: "game_id,fixture_id", fixture_id: `in.(${ids.join(",")})` }).catch(() => []);
+  const gameOf = new Map(ids.map((id) => [id, `af-${id}`]));
+  for (const m of maps) gameOf.set(Number(m.fixture_id), m.game_id);
+  const games = await supabaseGet(env, "matches", { select: "game_id,league,home_name,away_name,home_id,away_id", game_id: `in.(${[...gameOf.values()].map((g) => `"${g}"`).join(",")})` });
+  const by = new Map(games.map((g) => [g.game_id, g]));
+  const teamId = (x) => { const m = /^af-(\d+)$/.exec(String(x ?? "")); return m ? Number(m[1]) : null; };
+  return ids.flatMap((id) => {
+    const s = last.get(id), g = by.get(gameOf.get(id));
+    if (!g) return [];
+    return [{ fixture_id: id, league: g.league, status: s.status, minute: s.minute, home: g.home_name, away: g.away_name, home_score: s.home_score, away_score: s.away_score,
+      red_home: s.red_home, red_away: s.red_away, updated_at: s.taken_at, board: { ok: false, reason: "no_odds", ids: { h: teamId(g.home_id), a: teamId(g.away_id) } } }];
+  });
+}
+
 /** Statistiche per famiglia di mercato delle sole occasioni ad alta fiducia (le righe sono quelle già chiuse + le aperte delle ultime 24 ore). */
 function highStats(settledRows, open) {
   const by = new Map(), get = (f) => by.get(f) ?? by.set(f, { family: f, settled_n: 0, open_n: 0, wins: 0, pSum: 0, pN: 0, pay: 0, ev: 0, evN: 0 }).get(f);
@@ -63,6 +86,8 @@ export async function onRequest({ request, env }) {
       supabaseGet(env, "live_runs", { select: "ran_at,credits,fixtures,odds_fixtures,markets,signals,skipped,error", order: "ran_at.desc", limit: "1" }).catch(() => []),
       supabaseGet(env, "live_signals", { select: "minute,p_coh,p_mkt,result,payoff,family,ev", settled: "eq.true", order: "taken_at.desc", limit: "1500" }).catch(() => []),
     ]);
+    const extra = await unquoted(env, now, Array.isArray(board) ? board : []).catch(() => []);
+    const allBoard = [...(Array.isArray(board) ? board : []).filter((b) => !extra.some((x) => x.fixture_id === b.fixture_id)), ...extra];
     // cronologia delle giocate per le partite a schermo (oltre alle ultime 24 ore del riepilogo)
     const ids = [...new Set((Array.isArray(board) ? board : []).map((b) => b?.fixture_id).filter((x) => Number.isInteger(x)))];
     const perFixture = ids.length ? await supabaseGet(env, "live_signals", { select: SIG_COLS, fixture_id: `in.(${ids.join(",")})`, order: "taken_at.desc", limit: "300" }).catch(() => []) : [];
@@ -72,7 +97,7 @@ export async function onRequest({ request, env }) {
     // Effetto delle statistiche in ombra (vista live_shadow_games): null se la migrazione non c'è ancora.
     const shadowRows = await supabaseGet(env, "live_shadow_games", { select: "fixture_id,samples,brier_op,brier_sh,ll_op,ll_sh", limit: "1000" }).catch(() => null);
     const cfg = cfgRows?.[0] ?? null;
-    return json({ enabled: cfg?.enabled === true, alerts: cfg?.alerts_enabled === true, configured: cfg != null, updatedAt: new Date(now).toISOString(), lastRun: runs?.[0] ?? null, board, signals, stats: highStats(settledRows, signals.filter((x) => !x.settled)), shadow: Array.isArray(shadowRows) ? summarizeShadow(shadowRows) : null, calib: calibOf((Array.isArray(settledRows) ? settledRows : []).filter((x) => tierOf(x) === "alta")) }, 200, { "cache-control": "private, max-age=15" });
+    return json({ enabled: cfg?.enabled === true, alerts: cfg?.alerts_enabled === true, configured: cfg != null, updatedAt: new Date(now).toISOString(), lastRun: runs?.[0] ?? null, board: allBoard, signals, stats: highStats(settledRows, signals.filter((x) => !x.settled)), shadow: Array.isArray(shadowRows) ? summarizeShadow(shadowRows) : null, calib: calibOf((Array.isArray(settledRows) ? settledRows : []).filter((x) => tierOf(x) === "alta")) }, 200, { "cache-control": "private, max-age=15" });
   } catch (error) {
     return json({ error: errorMessage(error) }, 502);
   }
