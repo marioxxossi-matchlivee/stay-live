@@ -286,23 +286,13 @@ function scopeLabel() {
   const l = state.leagues.find((x) => x.id === state.league);
   return l ? `${l.nation} · ${l.name}` : "Tutti i campionati";
 }
-let navTimer = 0;
 function renderLeagueNav() {
   const toggle = $("#nav-toggle");
-  toggle.innerHTML = `<span class="lgf-ic">${icon("funnel")}</span><span class="lgf-t"><small>Filtra per campionato</small><b>${esc(scopeLabel())}</b></span>`;
+  toggle.innerHTML = `${icon("funnel")}<b>Campionati</b><small>${esc(state.league === "all" ? "Tutti" : scopeLabel())}</small>`;
+  toggle.setAttribute("aria-label", `Filtra per campionato: ${scopeLabel()}`);
   toggle.classList.toggle("filtered", state.league !== "all");
-  toggle.setAttribute("aria-expanded", String(state.navOpen));
+  if (!state.navOpen) return;                 // apertura e chiusura: vedi setPanel
   const nav = $("#league-nav");
-  // Cassetto: scende dal pulsante all'apertura e ci rientra alla chiusura (animazioni in CSS).
-  if (!state.navOpen) {
-    if (nav.hidden || nav.classList.contains("out")) return;
-    const done = () => { clearTimeout(navTimer); nav.hidden = true; nav.classList.remove("out", "in"); };
-    nav.classList.remove("in"); nav.classList.add("out");
-    navTimer = setTimeout(done, 240);
-    return;
-  }
-  if (nav.hidden || nav.classList.contains("out")) { clearTimeout(navTimer); nav.classList.remove("out"); nav.hidden = false; nav.classList.add("in"); }
-  // Lo scorrimento sta in un riquadro interno: gli angoli arrotondati restano del contenitore e la barra non li scavalca.
   const scroller = nav.querySelector(".lnav-scroll") ?? nav.appendChild(Object.assign(document.createElement("div"), { className: "lnav-scroll" }));
   const chip = (id, label) => `<button class="chip" type="button" data-league="${esc(id)}" aria-pressed="${state.league === id}">${esc(label)}</button>`;
   const continents = state.continents.map((c) => {
@@ -327,7 +317,10 @@ function renderSaveDay() {
   const btn = $("#save-day"); if (!btn) return;
   const all = dayBets(), done = all.filter((m) => isSaved(playOfList(m))).length;
   const st = saveDayState(all.length - done, done);
-  btn.hidden = st.hidden || state.day === "results" || state.loading || Boolean(state.error); btn.disabled = st.disabled; btn.textContent = st.label;
+  btn.hidden = st.hidden || state.day === "results" || state.loading || Boolean(state.error); btn.disabled = st.disabled;
+  const todo0 = all.length - done;
+  btn.innerHTML = `${todo0 || !done ? iconFill("bookmark") : icon("check")}<b>${todo0 || !done ? "Salva" : "Salvate"}</b><small>${todo0 || done}</small>`;
+  btn.setAttribute("aria-label", st.label);
   // «Completa i dati»: solo se nel giorno mostrato c'è qualcosa da completare (stato diverso da «completo»).
   const cd = $("#complete-data"); if (!cd) return;
   const todo = state.day === "results" ? 0 : state.matches.filter((m) => isOpen(m) && dayKey(m.kickoffAt) === state.day && m.dq && m.dq.status !== "complete").length;
@@ -358,7 +351,47 @@ function weekendBoxHtml() {
   const sch = schBuild();
   if (sch) schLast = sch;
   rememberValues(sch);
-  return schedinaHtml(sch, schTarget, { legs: schLegs, combos: schCombos, markets: schMarkets, modes: schModes, open: schOpen, ...schView(sch) });
+  return schedinaHtml(sch, schTarget, { legs: schLegs, combos: schCombos, markets: schMarkets, modes: schModes, open: true, ...schView(sch) });
+}
+/* ---------- Piastrelle: Campionati e Schedina si allargano e aprono il pannello sotto; una sola alla volta ---------- */
+function syncSchTile() {
+  const tile = $("#sch-tile"); if (!tile) return;
+  const s0 = schLast;
+  tile.innerHTML = `${icon("receipt")}<b>Schedina</b><small>${s0 ? `${s0.legs.length} · quota ${s0.est ? "~" : ""}${esc(num(s0.odds))}` : "—"}</small>`;
+}
+function syncTiles() {
+  $("#tiles").dataset.panel = state.navOpen ? "nav" : schOpen ? "sch" : "";
+  $("#nav-toggle").setAttribute("aria-expanded", String(state.navOpen));
+  $("#sch-tile").setAttribute("aria-expanded", String(schOpen));
+}
+const panelEl = (name) => $(name === "nav" ? "#league-nav" : "#sch-host");
+let panelAnims = [];
+/* Il pannello sta nel flusso della pagina (si scorre tutto insieme). Per non ricalcolare il layout a ogni fotogramma si anima
+   solo il ritaglio del pannello (col bordo arrotondato che sale e scende) e, in parallelo, la lista con transform. */
+function slidePanel(panel, open) {
+  for (const a of panelAnims) a.cancel();
+  panelAnims = [];
+  if (open) panel.hidden = false;
+  if (panel.hidden) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !panel.animate) { panel.hidden = !open; return; }
+  const box = panel.getBoundingClientRect(), h = box.height, gap = parseFloat(getComputedStyle(panel).marginBottom) || 0;
+  const seen = Math.min(h, Math.max(0, innerHeight - box.top));       // si anima solo la parte che si vede
+  const clip = (bottom) => `inset(0px 0px ${bottom}px 0px round 18px)`;
+  const shut = [{ clipPath: clip(h) }, { transform: `translateY(${-(h + gap)}px)` }];
+  const full = [{ clipPath: clip(h - seen) }, { transform: `translateY(${-(h - seen)}px)` }];
+  const opt = { duration: open ? 320 : 260, easing: "cubic-bezier(.3,.7,.2,1)", fill: "both" };
+  panelAnims = [panel, $("#list")].map((el, i) => el.animate(open ? [shut[i], full[i]] : [full[i], shut[i]], opt));
+  const mine = panelAnims;
+  mine[0].finished.then(() => { if (!open) panel.hidden = true; for (const a of mine) a.cancel(); }).catch(() => {});
+}
+function setPanel(name) {
+  const prev = state.navOpen ? "nav" : schOpen ? "sch" : null;
+  state.navOpen = name === "nav"; schOpen = name === "sch";
+  if (prev && name && prev !== name) panelEl(prev).hidden = true;
+  if (name === "nav") renderLeagueNav();
+  syncTiles();
+  if (name) { slidePanel(panelEl(name), true); const box = name === "sch" && $("#sch-host [data-sch]"); if (box) setOpen(box, true); }
+  else if (prev) slidePanel(panelEl(prev), false);
 }
 function render() {
   renderLeagueNav();
@@ -384,8 +417,17 @@ function render() {
   banner.innerHTML = state.error ? esc(state.error) : bp != null ? `<span class="bn-row"><span class="bn-t">${esc(state.banner)}</span><span class="bn-pct">${bp}%</span></span><i class="bn-bar" aria-hidden="true"><b style="width:${bp}%"></b></i>` : esc(state.banner ?? "");
   const listEl = $("#list");
   if (animateNext) { listEl.classList.add("anim"); animateNext = false; clearTimeout(animTimer); animTimer = setTimeout(() => listEl.classList.remove("anim"), 700); } else listEl.classList.remove("anim");   // un ridisegno senza cambio di filtro non rilancia l'ingresso delle righe
+  // La schedina vive nel suo riquadro, sopra la lista: la piastrella la apre e la chiude.
+  const schHtml = list.length && !state.onlyNew ? weekendBoxHtml() : "";
+  if (!schHtml) { schLast = null; schOpen = false; }
+  const host = $("#sch-host");
+  host.innerHTML = schHtml;
+  if (!schOpen && !panelAnims.some((a) => a.playState === "running")) host.hidden = true;
+  if (schOpen) host.hidden = false;
+  $("#sch-tile").hidden = !schHtml;
+  syncSchTile(); syncTiles();
   listEl.innerHTML = state.loading && !state.matches.length ? Array.from({ length: 4 }, () => `<div class="row skel" aria-hidden="true"><i></i><i></i><i></i></div>`).join("")
-    : list.length ? (state.onlyNew ? `<div class="np-bar"><span>${list.length === 1 ? "1 partita nuova" : `${list.length} partite nuove`}</span><button class="btn-s" type="button" data-np-clear>${icon("check")}Segna come viste</button></div>` : weekendBoxHtml()) + list.map((m, k) => rowHtml(m, k)).join("")
+    : list.length ? (state.onlyNew ? `<div class="np-bar"><span>${list.length === 1 ? "1 partita nuova" : `${list.length} partite nuove`}</span><button class="btn-s" type="button" data-np-clear>${icon("check")}Segna come viste</button></div>` : "") + list.map((m, k) => rowHtml(m, k)).join("")
     : `<div class="empty">${state.loading ? "Carico i dati…" : state.error ? "" : state.q.trim() ? `Nessuna partita trovata per «${esc(state.q.trim())}».` : "Nessuna partita per questa selezione."}</div>`;
   $("#refresh").disabled = state.loading;
   $("#refresh").classList.toggle("spin", state.loading || Boolean(state.syncing));
@@ -1053,10 +1095,12 @@ document.addEventListener("click", (e) => {
     const code = state.league.startsWith("n:") ? state.league.slice(2) : state.leagues.find((l) => l.id === state.league)?.country;
     const l = state.leagues.find((x) => x.country === code);
     if (l) openAcc.add(`nat:${l.continent}:${l.country}`);
-    state.navOpen = false; animateNext = true;
-    renderLeagueNav(); setTimeout(render, 240);      // prima si chiude il cassetto, poi si ridisegna la lista: così non scatta
+    animateNext = true;
+    const top = $("#tiles").getBoundingClientRect().top; if (top < 80) scrollBy(0, top - 80);      // se eri sceso nell'elenco, torni alle piastrelle
+    setPanel(null); setTimeout(render, 280);      // prima si chiude il pannello, poi si ridisegna la lista: così non scatta
   }
-  if (t.closest("#nav-toggle")) { state.navOpen = !state.navOpen; renderLeagueNav(); }      // solo il menu: ridisegnare tutte le partite bloccava l'animazione
+  if (t.closest("#nav-toggle")) setPanel(state.navOpen ? null : "nav");
+  if (t.closest("#sch-tile")) setPanel(schOpen ? null : "sch");
   const day = t.closest("[data-day]"); if (day) { state.day = day.dataset.day; state.onlyNew = false; animateNext = true; render(); }
   if (t.closest("[data-np-clear]")) { np = { ...np, fresh: {} }; saveNewPicks(np); state.onlyNew = false; animateNext = true; render(); showToast("Pronostici segnati come visti"); }
   if (t.closest("[data-np-filter]")) { state.onlyNew = !state.onlyNew; animateNext = true; render(); }
@@ -1110,6 +1154,7 @@ function schedinaUpdate() {
   if (!box) { render(); return; }
   const sch = schBuild(); schLast = sch;
   swapResults(box, { res: schedinaResultHtml(sch, schView(sch)), sub: schedinaSub(sch), stack: schedinaStack(sch) });
+  syncSchTile();
 }
 function schStep(kind, dir) {
   const before = kind === "target" ? schTarget : schLegs;
@@ -1161,7 +1206,7 @@ document.addEventListener("focusin", (e) => { if (e.target.matches?.(".sch-num")
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches?.(".sch-num")) { e.preventDefault(); e.target.blur(); } });
 document.addEventListener("click", (e) => {
   const tg = e.target.closest?.("[data-sch-toggle]");
-  if (tg) { const box = tg.closest("[data-sch]"); schOpen = !box.classList.contains("open"); setOpen(box, schOpen); return; }
+  if (tg) { setPanel(null); return; }
   const md = e.target.closest?.("[data-sch-mode]");
   if (md) { const [k, v] = md.dataset.schMode.split(":"); schSetMode(k, v); return; }
   const mk = e.target.closest?.("[data-sch-mk]");
