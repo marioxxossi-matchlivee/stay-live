@@ -64,8 +64,9 @@
 .tile b{font:800 12.5px var(--sl-font);white-space:nowrap}
 .tile small{max-width:100%;font:600 11px var(--sl-font);color:var(--sl-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile.filtered,.tile[aria-expanded=true]{background:var(--sl-accent-tint);border-color:var(--sl-accent-line)}
-.tile-save:disabled{opacity:1;background:var(--sl-s1);cursor:default}
-.tile-save:disabled .ic,.tile-save:disabled b{color:#1f7a4a}
+.tile:disabled{opacity:.55;background:var(--sl-s1);cursor:default}
+.tile-save.done:disabled{opacity:1}
+.tile-save.done .ic,.tile-save.done b{color:#1f7a4a}
 /* Foglio dal basso di Campionati e Schedina: alto quanto il contenuto, scorre al suo interno */
 #panel{height:auto;max-height:88dvh}
 #panel-title{flex:none;margin:6px 64px 10px 20px;font:800 19px var(--sl-font);color:var(--sl-ink)}
