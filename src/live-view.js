@@ -47,6 +47,8 @@ export function hasQuotes(b) {
   const bd = b?.board && typeof b.board === "object" ? b.board : null;
   return Boolean(bd) && (bd.ok === true || QUOTED_REASONS.has(bd.reason));
 }
+const hasPicks = (b) => b?.board?.ok === true && [b.board.pick, ...(Array.isArray(b.board.top) ? b.board.top : [])].some((r) => r?.tier === "alta");
+const flash = (n) => `<span class="lv-flag" role="img" aria-label="Con pronostici live">${iconFill("lightning")}${n > 1 ? `<b>${n}</b>` : ""}</span>`;
 export const visibleBoard = (data) => arr(data?.board).filter((b) => b && typeof b === "object" && b.board && typeof b.board === "object");
 
 const CARD = { "Yellow Card": "Ammonizione", "Red Card": "Espulsione", "Second Yellow card": "Seconda ammonizione" };
@@ -150,8 +152,9 @@ export function matchCardHtml(b, { leagueName = (x) => x, now = Date.now(), k = 
   const stale = updateAge != null && updateAge > STALE_MS;
   const head = `<div class="lvc-vs">${team(b.home, ids.h, b.red_home)}${centreHtml(b, { updatedAt, updateAge, now, goal })}${team(b.away, ids.a, b.red_away)}</div>`;
   const old = stale ? `<p class="lvc-old">${icon("warning")}Dati non recenti · aggiornati ${esc(ageText(updateAge))}</p>` : "";
-  const open = `<article class="lvc" data-fx="${esc(b.fixture_id)}" style="--i:${Math.min(k, 9)}">`;
-  if (!bd.ok) return `${open}${head}${old}<p class="lvc-note">${icon("info")}${esc(reasonText(bd.reason) || "In attesa dei dati.")}</p>${bd.stats ? liveStatsHtml(bd.stats) : ""}${chronHtml(b, chron, chronOpen)}</article>`;
+  const has = hasPicks(b);
+  const open = `<article class="lvc ${has ? "has" : "none"}" data-fx="${esc(b.fixture_id)}" style="--i:${Math.min(k, 9)}">${has ? flash(1) : ""}`;
+  if (!bd.ok) return `${open}${head}${old}<p class="lv-sr">${esc(reasonText(bd.reason) || "In attesa dei dati.")}</p>${bd.stats ? liveStatsHtml(bd.stats) : ""}${chronHtml(b, chron, chronOpen)}</article>`;
   const pk = bd.pick && typeof bd.pick === "object" && bd.pick.tier === "alta" ? bd.pick : null;      // solo alta fiducia
   const picks = arr(bd.top).filter((r) => r && typeof r === "object" && r.tier === "alta" && r.key !== pk?.key);       // le altre occasioni: quella del momento sta in evidenza
   const row = (r) => pickRow({ ...r, pCoh: isNum(r.pAdj) ? r.pAdj : r.pCoh, ev: isNum(r.evAdj) ? r.evAdj : r.ev }, sigs.has(`${r.period}:${r.kind}:${r.who ?? "-"}:${r.sel}:${r.line ?? "-"}`));
@@ -161,7 +164,7 @@ export function matchCardHtml(b, { leagueName = (x) => x, now = Date.now(), k = 
   const rest = picks;
   const list = pk
     ? `<div class="lvc-sh"><span>Occasione del momento</span>${pk.tier === "alta" ? `<em class="lv-tier">Alta fiducia</em>` : ""}</div><ul class="lvp-list">${row({ ...pk, ev: pk.evAdj })}</ul>${pkNote}`
-    : `<p class="lvc-note">${icon("info")}Nessuna occasione ad alta fiducia in questo momento.</p>`;
+    : `<p class="lv-sr">Nessuna occasione ad alta fiducia in questo momento.</p>`;
   const hasMore = rest.length > 0 || exp || sus;
   const btn = hasMore ? `<button class="lvc-more${more ? " on" : ""}" type="button" data-lv-more="${esc(b.fixture_id)}" aria-expanded="${more}">${rest.length ? `Altre ${rest.length} ${rest.length === 1 ? "occasione" : "occasioni"} e dettagli` : "Dettagli del modello"}${caret()}</button>` : "";
   const box = hasMore ? `<div class="lvp-more${more ? " open" : ""}"${more ? "" : " inert"}><div>${rest.length ? `<ul class="lvp-list">${rest.map(row).join("")}</ul>` : ""}${exp}${sus}</div></div>` : "";
@@ -188,7 +191,8 @@ function groupHtml(g, ctx, state) {
   let k = state.k;
   const cardsHtml = shut ? "" : g.items.map((b) => matchCardHtml(b, { leagueName: ctx.leagueName, now: ctx.now, k: k++, goal: state.goals.has(Number(b.fixture_id)), more: state.more.has(String(b.fixture_id)), history: ctx.sigBy.get(Number(b.fixture_id)) ?? [], chron: ctx.chron.get(String(b.fixture_id)), chronOpen: ctx.cron.has(String(b.fixture_id)) })).join("");
   state.k = k;
-  return `<section class="lvg${shut ? " shut" : ""}" data-lg="${esc(g.id)}"><button class="lvg-h" type="button" data-lv-g="${esc(g.id)}" aria-expanded="${!shut}"><span class="lvg-n">${esc(g.name)}${nation ? `<small>${esc(nation)}</small>` : ""}</span><span class="lvg-c">${esc(g.items.length)}</span>${caret()}</button><div class="lvg-b"${shut ? " inert" : ""}><div class="lvg-in">${cardsHtml}</div></div></section>`;
+  const n = g.items.filter(hasPicks).length;
+  return `<section class="lvg ${n ? "has" : "none"}${shut ? " shut" : ""}" data-lg="${esc(g.id)}"><button class="lvg-h" type="button" data-lv-g="${esc(g.id)}" aria-expanded="${!shut}"><span class="lvg-n">${esc(g.name)}${nation ? `<small>${esc(nation)}</small>` : ""}</span>${n ? flash(n) : ""}<span class="lvg-c">${esc(g.items.length)}</span>${caret()}</button><div class="lvg-b"${shut ? " inert" : ""}><div class="lvg-in">${cardsHtml}</div></div></section>`;
 }
 
 /** Esito già certo di una giocata ancora aperta, dal punteggio attuale: «won» / «lost», altrimenti null (si decide a fine partita). Solo tempo regolamentare e linee mezze (x,5). */
