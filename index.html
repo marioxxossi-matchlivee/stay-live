@@ -86,9 +86,9 @@ function go(){var w=Math.max(0,2000-(Date.now()-t0)),f=d.fonts&&d.fonts.ready;se
         <div class="days" id="day-strip" aria-label="Giornata"></div>
         <div class="searchbar" id="searchbar" role="search"></div>
         <div class="tiles" id="tiles">
-          <button class="tile tile-save" id="save-day" type="button" hidden></button>
-          <button class="tile tile-nav" id="nav-toggle" type="button" aria-expanded="false" aria-controls="panel" aria-haspopup="dialog"></button>
-          <button class="tile tile-sch" id="sch-tile" type="button" aria-expanded="false" aria-controls="panel" aria-haspopup="dialog" hidden></button>
+          <button class="tile tile-save" id="save-day" type="button" disabled><svg class="ic ic-bookmark" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"><path d="M184 32H72A16 16 0 0 0 56 48V224a8 8 0 0 0 12.24 6.78L128 193.43l59.77 37.35A8 8 0 0 0 200 224V48A16 16 0 0 0 184 32Z"/></svg><b>Salva</b><small>—</small></button>
+          <button class="tile tile-nav" id="nav-toggle" type="button" aria-expanded="false" aria-controls="panel" aria-haspopup="dialog"><svg class="ic ic-funnel" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"><path d="M230.6 49.53A15.81 15.81 0 0 0 216 40H40A16 16 0 0 0 28.19 66.76l.08.09L96 139.17V216a16 16 0 0 0 24.87 13.32l32-21.34A16 16 0 0 0 160 194.66V139.17l67.74-72.32.08-.09A15.8 15.8 0 0 0 230.6 49.53ZM40 56h0Zm106.18 74.58A8 8 0 0 0 144 136v58.66L112 216V136a8 8 0 0 0-2.16-5.47L40 56H216Z"/></svg><b>Campionati</b><small>Tutti</small></button>
+          <button class="tile tile-sch" id="sch-tile" type="button" aria-expanded="false" aria-controls="panel" aria-haspopup="dialog" disabled><svg class="ic ic-receipt" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"><path d="M72 104a8 8 0 0 1 8-8h96a8 8 0 0 1 0 16H80A8 8 0 0 1 72 104Zm8 40h96a8 8 0 0 0 0-16H80a8 8 0 0 0 0 16ZM232 56V208a8 8 0 0 1-11.58 7.15L192 200.94l-28.42 14.21a8 8 0 0 1-7.16 0L128 200.94 99.58 215.15a8 8 0 0 1-7.16 0L64 200.94 35.58 215.15A8 8 0 0 1 24 208V56A16 16 0 0 1 40 40H216A16 16 0 0 1 232 56Zm-16 0H40V195.06l20.42-10.22a8 8 0 0 1 7.16 0L96 199.06l28.42-14.22a8 8 0 0 1 7.16 0L160 199.06l28.42-14.22a8 8 0 0 1 7.16 0L216 195.06Z"/></svg><b>Schedina</b><small>—</small></button>
         </div>
         <div class="daybar"><button class="chip-btn complete-data" id="complete-data" type="button" hidden>Completa i dati</button></div>
         <div id="list" class="list"></div>
