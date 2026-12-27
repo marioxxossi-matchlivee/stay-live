@@ -13,6 +13,8 @@ const DC = { dc1x: "1X", dcx2: "X2", dc12: "12" };
 
 /** Gruppi di mercato selezionabili come «preferiti» (priorità per il motore). */
 export const SCH_MARKETS = [["1x2", "1X2"], ["dc", "Doppia chance"], ["ou15", "Over/Under 1,5"], ["ou25", "Over/Under 2,5"], ["ou35", "Over/Under 3,5"], ["gg", "Gol/NoGol"], ["combo", "Combo"], ["mg", "Multigol"], ["fg", "Primo gol"]];
+// Si mostrano solo i filtri per cui l'app calcola ancora dei dati: Over/Under e Gol/NoGol sono usciti dai mercati calcolati.
+export const SCH_CHIPS = SCH_MARKETS.filter(([k]) => !["ou15", "ou25", "ou35", "gg"].includes(k));
 /** Multigol e Primo gol si possono usare come giocata principale (gamba a sé) o dentro una combo con il pronostico. */
 export const SPECIAL = ["mg", "fg"];
 const ALL_GROUPS = new Set([...SCH_MARKETS.map((m) => m[0]), "mgc", "fgc"]);     // «mgc» e «fgc» = Multigol / Primo gol in combo
@@ -188,7 +190,7 @@ export function schedinaHtml(s, target, { legs: nLegs = 0, combos = true, market
       ${stepper({ kind: "target", label: "Quota obiettivo", value: t, mode: "decimal", attr: "data-sch-target", min: SCHEDINA.minTarget, max: SCHEDINA.maxTarget })}
       ${stepper({ kind: "legs", label: "Gambe", value: clampLegs(nLegs), mode: "numeric", attr: "data-sch-legs", min: 0, max: SCHEDINA.maxLegs })}
       <div class="sch-mk" role="group" aria-label="Mercati preferiti"><span class="sch-fl">Mercati preferiti</span>
-        <div class="sch-chips"><button type="button" class="sch-chip" data-sch-mk="" aria-pressed="${cleanMarkets(markets).length === 0}">${icon("lightning")}<span>Auto</span></button>${SCH_MARKETS.map(([k, l]) => `<button type="button" class="sch-chip" data-sch-mk="${k}" aria-pressed="${cleanMarkets(markets).includes(k)}">${icon("check")}<span>${l}</span></button>`).join("")}</div>
+        <div class="sch-chips"><button type="button" class="sch-chip" data-sch-mk="" aria-pressed="${cleanMarkets(markets).length === 0}">${icon("lightning")}<span>Auto</span></button>${SCH_CHIPS.map(([k, l]) => `<button type="button" class="sch-chip" data-sch-mk="${k}" aria-pressed="${cleanMarkets(markets).includes(k)}">${icon("check")}<span>${l}</span></button>`).join("")}</div>
         ${SPECIAL.map((k) => { const on = cleanMarkets(markets).includes(k), md = cleanModes(modes)[k], nm = k === "mg" ? "Multigol" : "Primo gol"; return `<div class="sch-mode" data-for="${k}"${on ? "" : " hidden"}><span>${nm}</span><div class="seg sch-seg2" role="group" aria-label="${nm}: come usarlo" style="--segn:2;--i:${md === "combo" ? 1 : 0}"><button type="button" data-sch-mode="${k}:main" aria-pressed="${md === "main"}">Giocata principale</button><button type="button" data-sch-mode="${k}:combo" aria-pressed="${md === "combo"}">In combo</button></div></div>`; }).join("")}
         <small class="sch-mkh">Il motore usa prima i mercati scelti e completa con gli altri solo se serve.</small></div>
       <label class="sch-sw"><input type="checkbox" data-sch-combo${combos ? " checked" : ""}><i class="sch-knob"></i><span>Includi combo <small>(quota stimata)</small></span></label>

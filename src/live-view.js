@@ -6,6 +6,8 @@ import { crest } from "./ui.js";
 import { icon, iconFill } from "./icons.js";
 import { liveStatsHtml, shadowHtml } from "./live-stats-view.js";
 
+/** Articolo davanti al risultato: «sullo 0–0», «sull’1–0», «sul 2–1». */
+export const onScore = (home) => { const n = Number(home); return n === 0 ? "sullo " : n === 1 || n === 8 || n === 11 ? "sull’" : "sul "; };
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
 const arr = (x) => (Array.isArray(x) ? x : []);
 const num = (x) => (isNum(x) ? fnum(x) : "—");           // mai «NaN» a schermo
@@ -220,7 +222,7 @@ function signalRow(s, { live = null, named = true } = {}) {
   const cls = !s.settled ? (prov === "won" ? "ok" : prov === "lost" ? "ko" : "open") : s.result === "win" || s.result === "half_win" ? "ok" : s.result === "lose" || s.result === "half_loss" ? "ko" : "mid";
   const ic = { open: icon("pulse"), ok: iconFill("check-circle"), ko: iconFill("x-circle"), mid: icon("minus") }[cls];
   const res = s.settled ? (RESULT[s.result] ?? "Conclusa") : prov === "won" ? "Già centrata" : prov === "lost" ? "Già persa" : "In corso";
-  const when = isNum(s.minute) ? `${esc(s.minute)}’ sull’${esc(s.score_h ?? 0)}–${esc(s.score_a ?? 0)}` : "";
+  const when = isNum(s.minute) ? `${esc(s.minute)}’ ${onScore(s.score_h ?? 0)}${esc(s.score_h ?? 0)}–${esc(s.score_a ?? 0)}` : "";
   const p = isNum(s.p_adj) ? ` · prob. ${esc(pct(s.p_adj))}` : "";
   const title = named ? `${esc(s.home)} – ${esc(s.away)}` : esc(labelOf(s));
   const sub = named ? `<span class="lvs-bet">${esc(labelOf(s))}</span> · quota ${esc(num(s.odds))}${when ? ` · ${when}` : ""}` : `${esc(kindLabel(s.kind, s.who))} · quota ${esc(num(s.odds))}${p}${when ? ` · ${when}` : ""}`;

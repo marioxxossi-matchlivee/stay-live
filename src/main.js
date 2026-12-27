@@ -20,10 +20,10 @@ import { efficiency, efficiencyHtml } from "./efficiency.js";
 import { leagueReliabilityHtml } from "./leaguereliability.js";
 import { budgetHtml } from "./budgetview.js";
 import { dqChipHtml, dqListHtml, saveDayState } from "./dataquality.js";
-import { absorbCorners, absorbResults, addPlay, evaluate, legFromItem, simulatedNet, loadPlays, pendingCornerIds, pendingMatchIds, playFromItem, savePlays, signature, duplicateMatchIds } from "./plays.js";
+import { absorbCorners, absorbResults, addPlay, evaluate, hasStarted, legFromItem, simulatedNet, loadPlays, pendingCornerIds, pendingMatchIds, playFromItem, savePlays, signature, duplicateMatchIds } from "./plays.js";
 import { cornerHtml } from "./corners.js";
 import { actionsHtml, comboHtml, comboListHtml, comboTag, combosOf, panelHtml, pickBannerHtml, probBarHtml } from "./cardparts.js";
-import { cleanMarkets, cleanModes, preferOf, buildSchedina, schedinaCandidates, schedinaHtml, schedinaResultHtml, schedinaSub, schedinaStack, stepTarget, stepLegs, parseTarget, parseLegs, fmtTarget, fmtLegs } from "./weekend.js";
+import { cleanMarkets, SCH_CHIPS, cleanModes, preferOf, buildSchedina, schedinaCandidates, schedinaHtml, schedinaResultHtml, schedinaSub, schedinaStack, stepTarget, stepLegs, parseTarget, parseLegs, fmtTarget, fmtLegs } from "./weekend.js";
 import { bump, holdRepeat, markSaved, rememberValues, setOpen, swapResults, syncChips, syncSteppers } from "./schedina-fx.js";
 import { icon, iconFill } from "./icons.js";
 import { absorbClose, clvBadgeHtml, clvDetailHtml, closeItems, playClv } from "./clv.js";
@@ -237,6 +237,7 @@ function rowSaveHtml(m) {
   const cand = isOpen(m) ? playOfList(m) : null;
   if (!cand) return "";
   const saved = isSaved(cand);
+  if (!saved && (m.status !== "scheduled" || hasStarted(cand))) return "";          // a partita iniziata non si salva più
   return `<button class="row-save${saved ? " done" : ""}" type="button" data-row-save="${esc(m.id)}" aria-label="${saved ? `Giocata salvata: ${esc(cand.label)}` : `Salva giocata: ${esc(cand.label)}`}" aria-pressed="${saved}"${saved ? " disabled" : ""}>${saved ? iconFill("bookmark") : icon("bookmark")}</button>`;
 }
 /** Le due squadre una accanto all'altra (stemma sopra il nome), con l'orario o il risultato al centro. */
@@ -276,7 +277,7 @@ function renderDays() {
   if (state.day !== "results" && !keys.includes(state.day)) state.day = keys[0] ?? (hasResults ? "results" : null);
   $("#day-strip").innerHTML = keys.map((k) => {
     const d = dayParts(k);
-    return `<button class="day" type="button" data-day="${k}" aria-pressed="${k === state.day}"><b>${d.wd}</b><span>${d.dm}</span><small>${counts.get(k)} gare</small></button>`;
+    return `<button class="day" type="button" data-day="${k}" aria-pressed="${k === state.day}"><b>${d.wd}</b><span>${d.dm}</span><small>${counts.get(k)} ${counts.get(k) === 1 ? "gara" : "gare"}</small></button>`;
   }).join("") + (hasResults ? `<button class="day" type="button" data-day="results" aria-pressed="${state.day === "results"}"><b>Ultimi</b><span>Risultati</span></button>` : "");
 }
 /* Menu campionati: continente > nazione (accordion) > campionati */
@@ -312,7 +313,7 @@ function renderLeagueNav() {
   scroller.innerHTML = `<div class="nav-all">${chip("all", "Tutti i campionati")}</div>${continents}`;
 }
 /** Le giocate della giornata selezionata (campionati e ricerca applicati: quelle che vedi in lista) con una selezione salvabile. */
-function dayBets() { return state.day === "results" ? [] : visibleMatches().filter((m) => isOpen(m) && playOfList(m)); }
+function dayBets() { return state.day === "results" ? [] : visibleMatches().filter((m) => { const c = m.status === "scheduled" ? playOfList(m) : null; return c && !hasStarted(c); }); }
 function renderSaveDay() {
   const btn = $("#save-day"); if (!btn) return;
   const all = dayBets(), done = all.filter((m) => isSaved(playOfList(m))).length;
@@ -333,7 +334,7 @@ function renderSaveDay() {
 const SCH_KEY = "stayLive.schedinaTarget";
 let schTarget = (() => { try { return Number(localStorage.getItem(SCH_KEY)) || 2; } catch { return 2; } })();
 const lsGet = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
-let schMarkets = (() => { try { return cleanMarkets(JSON.parse(lsGet("stayLive.schedinaMarkets", "[]"))); } catch { return []; } })();
+let schMarkets = (() => { try { return cleanMarkets(JSON.parse(lsGet("stayLive.schedinaMarkets", "[]"))).filter((k) => SCH_CHIPS.some((c) => c[0] === k)); } catch { return []; } })();
 let schModes = (() => { try { return cleanModes(JSON.parse(lsGet("stayLive.schedinaModes", "{}"))); } catch { return cleanModes({}); } })();
 let schLegs = Number(lsGet("stayLive.schedinaLegs", 0)) || 0, schCombos = lsGet("stayLive.schedinaCombos", "1") !== "0";
 let schOpen = false, schLast = null;
@@ -630,6 +631,7 @@ let playResults = {};
 const isSaved = (cand) => plays.some((p) => signature(p) === signature(cand));
 let lastReplaced = null;
 function commitPlay(cand) {
+  if (hasStarted(cand)) { showToast("Partita già iniziata: la giocata non si può salvare"); return false; }
   const r = addPlay(plays, cand);
   lastReplaced = r.replaced ?? null;
   if (r.added) {
@@ -1199,7 +1201,7 @@ document.addEventListener("click", (e) => {
   const st = e.target.closest?.("[data-sch-step]");
   if (st) { if (e.detail === 0 && !st.disabled) schStep(st.dataset.schStep, Number(st.dataset.dir)); return; }   // da tastiera (il tocco è già gestito da pointerdown)
   const sv = e.target.closest?.('[data-act="sch-save"]');
-  if (sv && schLast && !sv.disabled) { commitPlay(schedinaPlay(schLast)); markSaved(document.querySelector('[data-act="sch-save"]') ?? sv); }
+  if (sv && schLast && !sv.disabled) { if (commitPlay(schedinaPlay(schLast))) markSaved(document.querySelector('[data-act="sch-save"]') ?? sv); }
 });
 document.addEventListener("input", (e) => {
   const t = e.target;

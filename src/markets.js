@@ -10,6 +10,7 @@
 import { esc, num, pct } from "./format.js";
 import { icon } from "./icons.js";
 import { accordionHtml } from "./playlist.js";
+import { wholePercents } from "./forecast.js";
 import { SHORT_PICK, shortPick } from "./pickview.js";
 import { MULTIGOL_BANDS, firstGoalOf, multigolOf as multigolFromGoals, outcomes } from "../functions/api/model.js";
 
@@ -129,7 +130,7 @@ export function cornerMotivation(m, cv) {
 }
 
 /* ---------- HTML ---------- */
-const cell = (label, p, { top = false, bet = false, odd = null, rec = false, recBet = false, res = null, plain = false } = {}) => `<span class="c${top ? " top" : ""}${top && bet ? " bet" : ""}${rec ? (recBet ? " rec rec-bet" : " rec rec-soft") : ""}${res === true ? " ok" : res === false ? " ko" : ""}"><i>${rec ? (recBet ? `<em class="star" aria-label="Consigliato">★</em> ` : `${plain ? `<svg class="pick-star" viewBox="0 0 24 24" role="img" aria-label="Pronostico del modello"><path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.2 1.2-6.5L2.5 9.5l6.6-.9z"/></svg>` : `<em class="dot" aria-label="Più probabile, non consigliato">◦</em>`} `) : ""}${esc(label)}</i><b>${pct(p)}</b><small>${odd > 1 ? `quota ${num(odd)}` : p > 0 ? `equa ${num(1 / p)}` : "quota —"}</small></span>`;
+const cell = (label, p, { shown = null, top = false, bet = false, odd = null, rec = false, recBet = false, res = null, plain = false } = {}) => `<span class="c${top ? " top" : ""}${top && bet ? " bet" : ""}${rec ? (recBet ? " rec rec-bet" : " rec rec-soft") : ""}${res === true ? " ok" : res === false ? " ko" : ""}"><i>${rec ? (recBet ? `<em class="star" aria-label="Consigliato">★</em> ` : `${plain ? `<svg class="pick-star" viewBox="0 0 24 24" role="img" aria-label="Pronostico del modello"><path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.2 1.2-6.5L2.5 9.5l6.6-.9z"/></svg>` : `<em class="dot" aria-label="Più probabile, non consigliato">◦</em>`} `) : ""}${esc(label)}</i><b>${shown ?? pct(p)}</b><small>${odd > 1 ? `quota ${num(odd)}` : p > 0 ? `equa ${num(1 / p)}` : "quota —"}</small></span>`;
 const row = (g, cells) => `<div class="mx" data-g="${g.id ?? g}"><span class="mx-l">${esc(g.label ?? "").replace("/", "/<wbr>")}</span><span class="mx-c">${cells}</span></div>`;
 const none = (label, why, g = "") => `<div class="mx none" data-g="${g}"><span class="mx-l">${esc(label)}</span><span class="mx-na">${esc(why)}</span></div>`;
 
@@ -139,7 +140,8 @@ function groupRow(m, g, mode, ctx = {}) {   // ctx.plain: nessun evidenziato «B
   const top = mk.b?.[g.id] ?? null;
   // Solo BET: nel mercato si evidenzia l'esito BET (se diverso dal più probabile).
   const betKey = shown.find((k) => mk.x[k].v) ?? null, hi = mode === "bet" && betKey ? betKey : top;
-  return row(g, shown.map((k) => cell(optLabel(k), mk.x[k].p, { top: k === hi, bet: !ctx.plain && Boolean(mk.x[k].v), odd: mk.x[k].o, rec: k === ctx.recKey, recBet: !ctx.plain && ctx.recBet, plain: ctx.plain, res: ctx.final ? outcomes(ctx.final.h, ctx.final.a)[k] === 1 : null })).join(""));
+  const whole = g.id === "esito" && shown.length === 3 ? wholePercents(shown.map((k) => mk.x[k].p)) : null;
+  return row(g, shown.map((k, i) => cell(optLabel(k), mk.x[k].p, { shown: whole ? `${whole[i]}%` : null, top: k === hi, bet: !ctx.plain && Boolean(mk.x[k].v), odd: mk.x[k].o, rec: k === ctx.recKey, recBet: !ctx.plain && ctx.recBet, plain: ctx.plain, res: ctx.final ? outcomes(ctx.final.h, ctx.final.a)[k] === 1 : null })).join(""));
 }
 function multigolRow(m, final) {
   const mg = multigolOf(m.mk);

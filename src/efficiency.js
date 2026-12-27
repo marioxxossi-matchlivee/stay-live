@@ -5,7 +5,8 @@
  *  - `expected` = media della probabilità CENTRALE `p` dichiarata prima della partita: è il numero da confrontare con la percentuale reale (taratura).
  *  - `floor`    = media della probabilità PRUDENTE `pLow`: è volutamente pessimistica, la percentuale reale dovrebbe superarla quasi sempre.
  */
-import { legStatus } from "./plays.js";
+import { legStatus, savedLate } from "./plays.js";
+import { comboLabel, isComboKey } from "../functions/api/combo.js";
 
 const MARKETS = {
   home: "Esito 1X2", draw: "Esito 1X2", away: "Esito 1X2",
@@ -20,6 +21,11 @@ export const LABELS = {
 };
 export const marketOf = (key) => MARKETS[key] ?? null;
 export const knownKey = (key) => key in MARKETS;
+// Selezioni che esistono solo nelle giocate salvate (Multigol, Primo gol, combo): contano nelle statistiche personali.
+const FG = { fg1: "Primo gol casa", fg2: "Primo gol ospiti", fg0: "Nessun gol" };
+const extraMarket = (key) => (/^mg\d\d$/.test(key) ? "Multigol" : FG[key] ? "Primo gol" : isComboKey(key) || String(key).startsWith("cf:") ? "Combo" : null);
+const groupName = (key) => MARKETS[key] ?? extraMarket(key);
+const keyName = (key, saved) => LABELS[key] ?? FG[key] ?? (/^mg(\d)(\d)$/.test(key) ? `Multigol ${key[2]}-${key[3]}` : isComboKey(key) ? comboLabel(key) : saved ?? key);
 const mean = (xs) => (xs.length ? xs.reduce((t, x) => t + x, 0) / xs.length : null);
 
 /** Intervallo di Wilson al 95% della percentuale di successo: dice quanto fidarsi di un campione piccolo. */
@@ -32,11 +38,11 @@ export function wilson(won, n, z = 1.96) {
 /** Selezioni uniche (partita + tipo) già giudicabili: { key, status: "won" | "lost", p, pLow, odds }. */
 export function settledLegs(plays, results = {}) {
   const seen = new Map();
-  for (const play of plays) for (const leg of play.legs ?? []) {
+  for (const play of plays) if (!savedLate(play)) for (const leg of play.legs ?? []) {
     const id = `${leg.matchId}|${leg.key}`;
-    if (seen.has(id) || !knownKey(leg.key)) continue;
+    if (seen.has(id) || !groupName(leg.key)) continue;
     const status = legStatus(leg, results[leg.matchId]);
-    if (status === "won" || status === "lost") seen.set(id, { key: leg.key, status, p: Number.isFinite(leg.p) ? leg.p : null, pLow: Number.isFinite(leg.pLow) ? leg.pLow : null, odds: null });
+    if (status === "won" || status === "lost") seen.set(id, { key: leg.key, label: leg.label, status, p: Number.isFinite(leg.p) ? leg.p : null, pLow: Number.isFinite(leg.pLow) ? leg.pLow : null, odds: null });
   }
   return [...seen.values()];
 }
@@ -60,7 +66,7 @@ export function efficiencyFromLegs(legs) {
     for (const l of legs) { const k = fn(l); (m.get(k) ?? m.set(k, []).get(k)).push(l); }
     return [...m].map(([k, ls]) => ({ id: k, label: label(k), ...bucket(ls) })).sort((a, b) => b.n - a.n || a.label.localeCompare(b.label, "it"));
   };
-  return { total: bucket(legs), byMarket: group((l) => MARKETS[l.key], (k) => k), byKey: group((l) => l.key, (k) => LABELS[k] ?? k) };
+  return { total: bucket(legs), byMarket: group((l) => groupName(l.key), (k) => k), byKey: group((l) => l.key, (k) => keyName(k, legs.find((l) => l.key === k)?.label)) };
 }
 export const efficiency = (plays, results = {}) => efficiencyFromLegs(settledLegs(plays, results));
 

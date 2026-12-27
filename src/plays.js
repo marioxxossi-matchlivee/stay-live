@@ -26,11 +26,16 @@ export function outcomeOf(key, hs, as, fg = null) {
   const t = hs + as;
   const map = {
     home: hs > as, draw: hs === as, away: as > hs, dc1x: hs >= as, dcx2: as >= hs, dc12: hs !== as,
-    over15: t > 1.5, under15: t < 1.5, over25: t > 2.5, under25: t < 2.5, over35: t > 3.5, under35: t < 3.5,
+    over05: t > 0.5, over15: t > 1.5, under15: t < 1.5, over25: t > 2.5, under25: t < 2.5, over35: t > 3.5, under35: t < 3.5,
     btts: hs > 0 && as > 0, nobtts: hs === 0 || as === 0,
   };
   return key in map ? map[key] : null;
 }
+
+/** La partita è già iniziata? (per non salvare un pronostico a cose fatte) */
+export const hasStarted = (play, now = Date.now()) => (play?.legs ?? []).some((l) => Date.parse(l.kickoffAt) <= now);
+/** Giocata salvata a partita già iniziata: resta nell'elenco ma non conta nelle percentuali. */
+export const savedLate = (play) => (play?.legs ?? []).some((l) => Date.parse(play.savedAt) >= Date.parse(l.kickoffAt));
 
 /** Stato di una gamba: won | lost | pending | void (partita annullata). `leg.res` = [casa, trasferta] salvato quando era definitivo. */
 export function legStatus(leg, live) {
@@ -63,9 +68,9 @@ export function evaluate(plays, results = {}) {
   const rows = plays.map((play) => {
     const legs = play.legs.map((l) => ({ ...l, status: legStatus(l, results[l.matchId]), live: results[l.matchId] ?? null }));
     const status = playStatus(legs.map((l) => l.status));
-    return { play, legs, status, profit: profitOf(play, status) };
+    return { play, legs, status, profit: profitOf(play, status), late: savedLate(play) };
   });
-  const count = (s) => rows.filter((r) => r.status === s).length;
+  const count = (s) => rows.filter((r) => r.status === s && (s === "pending" || !r.late)).length;
   const won = count("won"), lost = count("lost");
   const settled = rows.filter((r) => r.profit != null);
   return { rows, total: {
@@ -178,7 +183,7 @@ export function legFromItem(item, sel = item.pick) {
 export function simulatedNet(rows, unit = 1) {
   let profit = 0, n = 0, settled = 0;
   for (const r of rows) {
-    if (r.play?.kind !== "single" || (r.status !== "won" && r.status !== "lost")) continue;
+    if (r.late || r.play?.kind !== "single" || (r.status !== "won" && r.status !== "lost")) continue;
     settled += 1;
     const odds = Number(r.play.odds) > 1 ? Number(r.play.odds) : Number(r.play.snap?.pick?.odds?.median);
     if (!(odds > 1)) continue;

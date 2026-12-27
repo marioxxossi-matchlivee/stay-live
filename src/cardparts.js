@@ -2,6 +2,7 @@
 // Funzioni pure sui dati già calcolati (m.pick, m.mk): nessun calcolo di probabilità del pronostico qui; le combo vengono da functions/api/combo.js.
 import { esc, num, pct } from "./format.js";
 import { icon } from "./icons.js";
+import { wholePercents } from "./forecast.js";
 import { bestCombos, comboOptions } from "../functions/api/combo.js";
 
 /** «1X · Casa o pareggio» → { key: "1X", sub: "Casa o pareggio" }. */
@@ -33,7 +34,8 @@ export function pickBannerHtml(m) {
 export function probBarHtml(m) {
   const x = m.mk?.x; if (!x?.home || !x?.draw || !x?.away) return "";
   const segs = [["1", "h", x.home.p], ["X", "d", x.draw.p], ["2", "a", x.away.p]], top = segs.reduce((a, b) => (b[2] > a[2] ? b : a))[0];
-  return `<div class="pb-1x2" role="img" aria-label="Probabilità 1X2: 1 ${esc(pct(x.home.p))}, X ${esc(pct(x.draw.p))}, 2 ${esc(pct(x.away.p))}">${segs.map(([k, c, v]) => `<span class="s-${c}${k === top ? " top" : ""}" style="flex:${Math.max(v, 0.05).toFixed(3)} 1 0"><b>${k}</b><i>${esc(pct(v))}</i></span>`).join("")}</div>`;
+  const shown = wholePercents(segs.map((s) => s[2])).map((v) => `${v}%`);       // i tre numeri fanno sempre 100
+  return `<div class="pb-1x2" role="img" aria-label="Probabilità 1X2: 1 ${shown[0]}, X ${shown[1]}, 2 ${shown[2]}">${segs.map(([k, c, v], i) => `<span class="s-${c}${k === top ? " top" : ""}" style="flex:${Math.max(v, 0.05).toFixed(3)} 1 0"><b>${k}</b><i>${shown[i]}</i></span>`).join("")}</div>`;
 }
 
 /** Etichetta della combo: solo un'icona (scudo = sicura, coppa = più ricca) che libera spazio al pronostico; il nome resta per i lettori di schermo. */
