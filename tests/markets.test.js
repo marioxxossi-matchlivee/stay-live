@@ -57,7 +57,9 @@ test("percentuali: tutte quelle mostrate sono quelle del motore", () => {
     const label = rawLabel.replace(/^★ /, "");
     const key = Object.entries({ 1: "home", X: "draw", 2: "away", GG: "btts", NG: "nobtts", "1X": "dc1x", X2: "dcx2", 12: "dc12", "Over 1,5": "over15", "Under 1,5": "under15", "Over 2,5": "over25", "Under 2,5": "under25", "Over 3,5": "over35", "Under 3,5": "under35" }).find(([l]) => l === label)?.[1];
     assert.ok(key, `etichetta sconosciuta ${label}`);
-    assert.equal(Number(p), Math.round(mk.x[key].p * 100), `${label}`);
+    // l'1X2 è arrotondato in modo che i tre numeri facciano 100: può scostarsi di un punto
+    if (["home", "draw", "away"].includes(key)) assert.ok(Math.abs(Number(p) - mk.x[key].p * 100) < 1, `${label}`);
+    else assert.equal(Number(p), Math.round(mk.x[key].p * 100), `${label}`);
   }
 });
 test("corner: modello Stay Live e quote dei bookmaker, mai BET", () => {

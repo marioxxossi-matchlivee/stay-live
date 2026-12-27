@@ -46,10 +46,11 @@ test("salvataggio: niente doppioni, rimozione, storage e riepilogo", () => {
   const mem = new Map();
   const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
   let plays = [];
-  let r = addPlay(plays, playFromItem(item("m1", "over25", "Over 2,5"), { odds: 1.9, stake: 10, source: "mercato" }));
+  const before = Date.parse("2026-11-05T10:00:00Z");            // si salva prima del calcio d'inizio
+  let r = addPlay(plays, playFromItem(item("m1", "over25", "Over 2,5"), { odds: 1.9, stake: 10, source: "mercato" }), before);
   plays = r.plays; assert.equal(r.added, true);
-  r = addPlay(plays, playFromItem(item("m1", "over25", "Over 2,5"))); assert.equal(r.added, false);
-  plays = addPlay(plays, { kind: "multiple", label: "Multipla", odds: 3, stake: 5, legs: [playFromItem(item("m2", "btts")).legs[0], playFromItem(item("m3", "home")).legs[0]] }).plays;
+  r = addPlay(plays, playFromItem(item("m1", "over25", "Over 2,5")), before); assert.equal(r.added, false);
+  plays = addPlay(plays, { kind: "multiple", label: "Multipla", odds: 3, stake: 5, legs: [playFromItem(item("m2", "btts")).legs[0], playFromItem(item("m3", "home")).legs[0]] }, before).plays;
   assert.equal(plays.length, 2);
   savePlays(plays, storage);
   assert.equal(loadPlays(storage).length, 2);
