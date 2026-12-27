@@ -13,7 +13,7 @@
  *
  * Variabili (secrets di GitHub): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, API_FOOTBALL_KEY; facoltative: SYNC_SECRET, FIXTURES_DAYS (7).
  */
-import { LEAGUES, SEASON, errorMessage, supabaseDelete, supabaseGet, supabaseGetAll, supabasePatch, supabaseUpsert } from "../functions/api/_lib.js";
+import { LEAGUES, SEASON, errorMessage, supabaseDelete, supabaseGet, supabaseGetAll, supabaseGetComplete, supabasePatch, supabaseUpsert } from "../functions/api/_lib.js";
 import { AF_LEAGUES, betIdsFrom, dayKey, loadSections, planFor, seasonFor, syncUsageFromProvider, ttlFor } from "../functions/api/_apifootball.js";
 import { loadBrainInputs } from "../functions/api/_brain.js";
 import { loadCornerOdds } from "../functions/api/_corners.js";
@@ -176,7 +176,7 @@ async function runRefreshInner(env, { mode = "full", trigger = "schedule", log =
     log("1 Campionati…");
     // Solo i campionati che ne hanno bisogno (risultati da leggere, partite nelle 48 ore, calendario vecchio di 11 ore): prima erano tutti, a ogni giro.
     const states0 = await supabaseGet(env, "sync_state", { select: "league,synced_at,last_error" }).catch(() => []);
-    const win0 = await supabaseGetAll(env, "matches", { select: "league,status,kickoff_at", season: `eq.${SEASON}`, status: "neq.final", and: `(kickoff_at.gte.${new Date(now0 - 14 * H).toISOString()},kickoff_at.lte.${new Date(now0 + 48 * H).toISOString()})` }).catch(() => []);
+    const win0 = await supabaseGetAll(env, "matches", { select: "league,status,kickoff_at", season: `gte.${SEASON}`, status: "neq.final", and: `(kickoff_at.gte.${new Date(now0 - 14 * H).toISOString()},kickoff_at.lte.${new Date(now0 + 48 * H).toISOString()})` }).catch(() => []);
     const onlyLeagues = mode === "recover"
       ? [...new Set([...due.filter((t) => t.component === "league").map((t) => t.league), ...leaguesDue(LEAGUES, win0, states0, now0, { staleMs: Infinity, nearMs: 0 })])]
       : leaguesDue(LEAGUES, win0, states0, now0);
@@ -201,7 +201,7 @@ async function runRefreshInner(env, { mode = "full", trigger = "schedule", log =
 
     const now = Date.now();
     const from = new Date(now - 36 * H).toISOString(), to = new Date(now + days * 86400e3).toISOString();
-    const window = await supabaseGetAll(env, "matches", { select: COLUMNS, season: `eq.${SEASON}`, status: "neq.superseded", and: `(kickoff_at.gte.${from},kickoff_at.lte.${to})`, order: "kickoff_at.asc,game_id.asc" });
+    const window = await supabaseGetAll(env, "matches", { select: COLUMNS, season: `gte.${SEASON}`, status: "neq.superseded", and: `(kickoff_at.gte.${from},kickoff_at.lte.${to})`, order: "kickoff_at.asc,game_id.asc" });
     const open = eligibleOpen(window, now, days);
     meta.matches.window = window.length; meta.matches.eligible = open.length;
     const policy = policyFor(now), freshFor = policy.freshFor, emptyFor = policy.emptyFor;
@@ -317,7 +317,7 @@ async function runRefreshInner(env, { mode = "full", trigger = "schedule", log =
     if (!FEATURES.corners) meta.cornerHistory = { disabled: true, stored: 0, backlog: 0, fetched: 0 };
     else try {
       const usage5 = await readUsage(env, Date.now());
-      const finals = await supabaseGetAll(env, "matches", { select: "game_id,league,kickoff_at,home_id,away_id", status: "eq.final", season: `eq.${SEASON}`, order: "kickoff_at.desc,game_id.asc" });   // con game_id (loadFinals non lo include)
+      const finals = await supabaseGetComplete(env, "matches", { select: "game_id,league,kickoff_at,home_id,away_id", status: "eq.final", season: `gte.${SEASON}`, order: "kickoff_at.desc,game_id.asc" });   // con game_id (loadFinals non lo include)
       const have = new Set((await supabaseGetAll(env, "match_corners", { select: "game_id", season: `eq.${SEASON}` }, 1000, 20)).map((r) => r.game_id));
       const noStats = new Set([...flags].filter(([, f]) => f.statistics === false).map(([id]) => id));     // il provider non fornisce statistiche per queste leghe: inutile spendere richieste
       const queue = selectBackfill(open, finals, have, { limit: 5000, now, skipLeagues: noStats });
