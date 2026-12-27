@@ -2,7 +2,7 @@ import { completenessOf } from "./_completeness.js";
 import {
   CONTINENTS, LEAGUES, SEASON, errorMessage, isActiveLeague, json, loadFinals, missingConfig, supabaseGet, supabaseGetAll, syncDue,
 } from "./_lib.js";
-import { VISIBLE_KEYS, analyzeMatch, buildContext, compactPick, marketsOf, ou25Of, rulesOf } from "./model.js";
+import { MODEL, VISIBLE_KEYS, analyzeMatch, buildContext, compactPick, marketsOf, ou25Of, rulesOf } from "./model.js";
 import { loadCornerOdds } from "./_corners.js";
 import { loadLogoIndex, needsTeamList, withLogos } from "./_crests.js";
 import { loadBrainInputs } from "./_brain.js";
@@ -56,7 +56,7 @@ export async function buildFixtures(env) {
     const from = new Date(now - 36 * 3600e3).toISOString();
     const to = new Date(now + days * 86400e3).toISOString();
     const [window, finals, states, logos, tasks] = await Promise.all([
-      supabaseGetAll(env, "matches", { select: COLUMNS, season: `eq.${SEASON}`, status: "neq.superseded", and: `(kickoff_at.gte.${from},kickoff_at.lte.${to})`, order: "kickoff_at.asc,game_id.asc" }),
+      supabaseGetAll(env, "matches", { select: COLUMNS, season: `gte.${SEASON}`, status: "neq.superseded", and: `(kickoff_at.gte.${from},kickoff_at.lte.${to})`, order: "kickoff_at.asc,game_id.asc" }),
       loadFinals(env),
       supabaseGet(env, "sync_state", { select: "*" }),
       loadLogoIndex(env),
@@ -85,7 +85,7 @@ export async function buildFixtures(env) {
       let pick = null, skipped = null, hasCalc = false, ou = null, mk = null;
       if (open) {
         const extra = br?.byGame.get(m.game_id) ?? null;
-        const key = `${sig}|${m.game_id}|${m.kickoff_at}|${m.status}|${extra ? JSON.stringify(extra) : ""}`;
+        const key = `${sig}|${MODEL.absenceMode}|${m.game_id}|${m.kickoff_at}|${m.status}|${extra ? JSON.stringify(extra) : ""}`;
         let hit = MEMO.get(key);
         if (!hit) { const analysis = analyzeMatch(m, ctx, { only: VISIBLE_KEYS, ...(extra ?? {}) }); hit = { pick: compactPick(analysis), skipped: analysis.skipped?.reason === "below_threshold" ? { key: analysis.skipped.key, label: analysis.skipped.label, p: analysis.skipped.p, min: analysis.skipped.min, confidence: analysis.confidence } : null, calc: Boolean(analysis.pick || analysis.skipped?.reason === "below_threshold"), ou: ou25Of(analysis), mk: marketsOf(analysis) }; if (MEMO.size > 3000) MEMO.clear(); MEMO.set(key, hit); }
         ({ pick, skipped, ou, mk } = hit); hasCalc = hit.calc ?? pick != null;

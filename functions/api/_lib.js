@@ -1,4 +1,6 @@
-export const SEASON = 2026;
+export const SEASON = 2026;                 // PRIMA stagione dell'app: si legge da qui in avanti (i campionati ad anno solare passano alla 2027 a gennaio, gli europei restano 2026)
+export const HISTORY_DAYS = 550;           // storico usato dai calcoli: circa una stagione e mezza
+const FINALS_MAX_PAGES = 45;               // tetto di sicurezza (45.000 partite): se si raggiunge si segnala, mai tagliare in silenzio
 
 /**
  * Campionati disponibili. `continent` e `country`/`nation` alimentano il menu ad accordion:
@@ -141,6 +143,13 @@ export async function supabaseGetAll(env, table, query = {}, pageSize = 1000, ma
   return out;
 }
 
+/** Come supabaseGetAll, ma se il tetto viene raggiunto si ferma con un errore invece di restituire dati incompleti. */
+export async function supabaseGetComplete(env, table, query = {}, maxPages = FINALS_MAX_PAGES) {
+  const rows = await supabaseGetAll(env, table, query, 1000, maxPages);
+  if (rows.length >= maxPages * 1000) throw new Error(`Supabase ${table}: raggiunto il tetto di ${maxPages * 1000} righe, i dati sarebbero incompleti.`);
+  return rows;
+}
+
 /** PATCH con filtro PostgREST (es. { game_id: "eq.x" }). Restituisce il numero di righe cambiate. */
 export async function supabasePatch(env, table, filter, body) {
   const url = new URL(`/rest/v1/${table}`, env.SUPABASE_URL);
@@ -193,10 +202,11 @@ export function loadFinals(env, now = Date.now()) {
   const key = env.SUPABASE_URL ?? "";
   const hit = finalsMemo.get(key);
   if (hit && now - hit.at < FINALS_TTL) return hit.promise;
-  const promise = supabaseGetAll(env, "matches", {
+  const promise = supabaseGetComplete(env, "matches", {
     select: "league,kickoff_at,home_id,away_id,home_name,away_name,home_score,away_score,neutral_site,decided_in",
     status: "eq.final",
-    season: `eq.${SEASON}`,
+    season: `gte.${SEASON}`,
+    kickoff_at: `gte.${new Date(now - HISTORY_DAYS * 86400e3).toISOString()}`,
     order: "kickoff_at.desc,game_id.asc",
   });
   finalsMemo.set(key, { at: now, promise });
